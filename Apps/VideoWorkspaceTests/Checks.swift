@@ -17,19 +17,35 @@ import Metal
       try Data([0]).write(to: url)
     }
     let output = dir.appendingPathComponent("out.mp4")
-    for mode in Workflow.Mode.allCases {
+    for mode in flow.checkpoint.modes {
       flow.mode = mode
       let args = try flow.arguments(output: output)
       precondition(args.contains("--image") && args.contains("--offline") && args.contains("--local"))
-      precondition(args.contains("--video") == (mode == .motion))
-      precondition(args.contains("--audio") == (mode == .voice))
+      precondition(args.contains("--video") == (mode == .motion || mode == .joint))
+      precondition(args.contains("--audio") == (mode == .voice || mode == .joint))
+      precondition(args.contains("--experimental-joint-references") == (mode == .joint))
       precondition(args.contains(flow.prompt))
       let restored = try JSONDecoder().decode(Workflow.self, from: JSONEncoder().encode(flow))
       precondition(restored.mode == mode && restored.image == flow.image)
       print(mode.rawValue, "OK")
     }
+    flow.mode = .joint
+    flow.frames = 21
+    precondition(!flow.ready)
+    flow.frames = 56
     flow.video = nil
     precondition(!flow.ready)
+    for kind in ["image", "avatar", "video"] {
+      flow.select(Checkpoint(file: "test.ckpt", name: "Test", kind: kind))
+      try Data([1]).write(to: dir.appendingPathComponent(flow.model))
+      flow.negative = "blur"
+      let args = try flow.arguments(output: output)
+      precondition(args.contains("--negative-prompt") && !args.contains("--config-json"))
+      precondition(args.contains("--image") == (kind != "image"))
+      precondition(args.contains("--cfg") == (kind == "avatar"))
+      flow.mode = .joint
+      precondition(!flow.ready)
+    }
     let sample = Sample.read(0, device: MTLCreateSystemDefaultDevice())
     print("GPU %, Metal GB, footprint GB, RSS GB, swap GB, pressure")
     print(sample.csv)

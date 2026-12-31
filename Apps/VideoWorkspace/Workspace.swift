@@ -7,8 +7,9 @@ import AVKit
 @main struct VideoWorkspace: App {
   @StateObject private var session = Session()
   var body: some Scene {
-    Window("Video Workspace", id: "canvas") {
+    Window("Lienzo", id: "canvas") {
       Workspace(session: session)
+        .preferredColorScheme(.light)
         .frame(minWidth: 990, minHeight: 680)
         .onAppear {
           NSApp.setActivationPolicy(.regular)
@@ -40,38 +41,118 @@ private struct Workspace: View {
       }
     }
   }
+  private func modelsFolder() {
+    if let folder = choose("Carpeta de modelos", [], directory: true) {
+      UserDefaults.standard.set(folder.path, forKey: "WorkspaceModels")
+      session.reload(folder)
+    }
+  }
+
+  private var library: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack {
+        Text("Modelos").font(.title2.bold())
+        Spacer()
+        Button("Elegir carpeta…") { modelsFolder() }
+        Button("Listo") { session.browsing = false }.keyboardShortcut(.defaultAction)
+      }
+      Text(session.flow.models.path).font(.caption).foregroundStyle(.secondary)
+      TextField("Buscar por nombre o archivo", text: $session.search)
+        .textFieldStyle(.roundedBorder)
+      List {
+        ForEach([true, false], id: \.self) { local in
+          Section(local ? "En la carpeta" : "Catálogo sin instalar") {
+            ForEach(session.catalog.filter { model in
+              session.installed.contains(model) == local && (session.search.isEmpty ||
+                (model.name + " " + model.file).localizedCaseInsensitiveContains(session.search))
+            }) { model in
+              Button {
+                session.flow.select(model)
+                session.browsing = false
+              } label: {
+                HStack {
+                  Image(systemName: model.kind == "image" ? "photo" : "film")
+                    .foregroundStyle(Color.accentColor)
+                  VStack(alignment: .leading) {
+                    Text(model.name).font(.headline)
+                    Text(model.file).font(.caption).foregroundStyle(.secondary)
+                  }
+                  Spacer()
+                  if local && model == session.flow.checkpoint { Image(systemName: "checkmark") }
+                }.contentShape(Rectangle())
+              }.buttonStyle(.plain).disabled(!local)
+            }
+          }
+        }
+      }.listStyle(.inset)
+      Text("Solo se pueden seleccionar archivos locales. El motor comprueba los componentes auxiliares al generar.")
+        .font(.caption).foregroundStyle(.secondary)
+    }.padding(20).frame(width: 580, height: 590)
+  }
+
   private var inspector: some View {
     Form {
+      Section("Modelo") {
+        if !session.installed.isEmpty {
+          Picker("Modelo", selection: Binding(get: { session.flow.checkpoint }, set: { session.flow.select($0) })) {
+            if !session.installed.contains(session.flow.checkpoint) {
+              Text("No disponible").tag(session.flow.checkpoint)
+            }
+            ForEach(session.installed) { Text($0.name).tag($0) }
+          }.labelsHidden().frame(maxWidth: .infinity)
+        }
+        HStack {
+          Button { session.search = ""; session.browsing = true } label: {
+            Label("Catálogo", systemImage: "magnifyingglass")
+          }
+          Spacer()
+          Button { modelsFolder() } label: { Label("Carpeta", systemImage: "folder") }
+        }.buttonStyle(.borderless)
+        if session.installed.isEmpty { Text("Selecciona una carpeta con modelos.").foregroundStyle(.secondary) }
+      }
       Section("Flujo") {
         TextField("Nombre", text: $session.flow.name)
-        Picker("Referencias", selection: $session.flow.mode) {
-          ForEach(Workflow.Mode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
-        }.labelsHidden().pickerStyle(.segmented)
-        input("Elegir imagen", "photo", [.image], $session.flow.image)
-        if session.flow.mode == .motion {
-          input("Video de movimiento", "film", [.movie], $session.flow.video)
+        Picker("Entrada", selection: $session.flow.mode) {
+          ForEach(session.flow.checkpoint.modes, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
         }
-        input(session.flow.mode == .voice ? "Voz o sonido" : "Pista opcional", "waveform", [.audio], $session.flow.audio)
-        Toggle("Usar pista original en el MP4", isOn: $session.flow.soundtrack)
-          .disabled(session.flow.audio == nil)
-        Text(session.flow.mode == .voice
-          ? "La imagen y el audio guían la generación."
-          : "El video guía el movimiento y la imagen aporta la referencia visual. El audio solo se monta al final.")
-          .font(.caption).foregroundStyle(.secondary)
+        if session.flow.mode != .still {
+          input("Elegir imagen", "photo", [.image], $session.flow.image)
+          if session.flow.mode == .motion || session.flow.mode == .joint {
+            input("Video de movimiento", "film", [.movie], $session.flow.video)
+          }
+          input(session.flow.mode == .voice || session.flow.mode == .joint ? "Voz o sonido" : "Pista opcional", "waveform", [.audio], $session.flow.audio)
+          Toggle("Incluir pista en el MP4", isOn: $session.flow.soundtrack).disabled(session.flow.audio == nil)
+          Text(session.flow.mode == .joint ? "Experimental. Imagen, movimiento y voz guían la generación. Sincronía sin verificar." : session.flow.mode == .voice ? "La voz guía la generación." : "La pista se añade al exportar.")
+            .font(.caption).foregroundStyle(.secondary)
+        }
       }
-      Section("MiniMax H3 · Ref2VA") {
-        Picker("Modelo", selection: $session.flow.eightBit) {
-          Text("4 bits").tag(false); Text("8 bits").tag(true)
+      Section("Generación") {
+        if session.flow.checkpoint.kind == "ref2va" {
+          Button("Perfil 768 × 1408 · 56 cuadros") {
+            session.flow.width = 768
+            session.flow.height = 1408
+            session.flow.frames = 56
+            session.flow.steps = 8
+            session.flow.seed = 1503
+            session.flow.turbo = true
+          }
         }
-        Picker("Tamaño", selection: $session.flow.large) {
-          Text("384 × 704").tag(false); Text("768 × 1408").tag(true)
+        Menu("Tamaño   \(session.flow.width) × \(session.flow.height)") {
+          ForEach([384,768,512,1024], id: \.self) { w in
+            let h = w == 384 ? 704 : w == 768 ? 1408 : w
+            Button("\(w) × \(h)") { session.flow.width = w; session.flow.height = h }
+          }
         }
+        Stepper("Ancho   \(session.flow.width)", value: $session.flow.width, in: 128...2048, step: 64)
+        Stepper("Alto   \(session.flow.height)", value: $session.flow.height, in: 128...2048, step: 64)
+        if session.flow.mode != .still {
+          Stepper("Cuadros   \(session.flow.frames)", value: $session.flow.frames, in: 2...257)
+        }
+        Stepper("Pasos   \(session.flow.steps)", value: $session.flow.steps, in: 1...100)
         TextField("Semilla", value: $session.flow.seed, format: .number.grouping(.never))
-        LabeledContent("Muestreo", value: "8 pasos · 56 cuadros")
-        LabeledContent("Turbo LoRA", value: "0,0625")
-        Button("Carpeta de modelos…") {
-          if let dir = choose("Modelos", [], directory: true) { session.flow.models = dir }
-        }.help(session.flow.models.path)
+        if session.flow.checkpoint.kind == "ref2va" {
+          Toggle("Turbo LoRA · 0,0625", isOn: $session.flow.turbo)
+        }
       }
       Section("Mis flujos") {
         HStack {
@@ -82,7 +163,7 @@ private struct Workspace: View {
           }
         }
         ForEach(session.saved) { flow in
-          Button(flow.name) { session.flow = flow; session.showingResult = false }
+          Button(flow.name) { session.flow = flow; session.reload(flow.models, restoring: true); session.showingResult = false }
         }
       }
     }.formStyle(.grouped).disabled(session.running)
@@ -90,7 +171,8 @@ private struct Workspace: View {
   private var canvas: some View {
     VStack(spacing: 0) {
       HStack {
-        Label("Lienzo", systemImage: "rectangle.on.rectangle")
+        Label(session.flow.mode.rawValue, systemImage: "rectangle.on.rectangle").font(.headline)
+        Button { session.monitoring.toggle() } label: { Image(systemName: "sidebar.right") }.help("Rendimiento")
         Spacer()
         if session.output != nil {
           Button(session.showingResult ? "Referencia" : "Resultado") { session.showingResult.toggle() }
@@ -101,12 +183,18 @@ private struct Workspace: View {
       }.buttonStyle(.borderless).padding(12)
       Divider()
       ZStack {
-        Color(nsColor: .underPageBackgroundColor)
+        Color(red: 0.925, green: 0.934, blue: 0.946)
+        if session.showingResult, let still = session.resultImage {
+          Image(nsImage: still).resizable().scaledToFit().padding(20).scaleEffect(session.zoom)
+        } else
         if session.showingResult, let player = session.player {
           VideoPlayer(player: player)
-        } else if let image = session.image {
+        } else if session.flow.mode != .still, let image = session.image {
           Image(nsImage: image).resizable().scaledToFit().padding(20).scaleEffect(session.zoom)
         } else {
+          Color.white.aspectRatio(CGFloat(session.flow.width) / CGFloat(session.flow.height), contentMode: .fit)
+            .shadow(color: .black.opacity(0.13), radius: 9, y: 3).padding(26)
+          if session.flow.mode != .still {
           VStack(spacing: 14) {
             Image(systemName: "photo.on.rectangle.angled").font(.system(size: 44, weight: .light))
             Text("Elige una imagen de referencia")
@@ -114,6 +202,7 @@ private struct Workspace: View {
               if let url = choose("Imagen", [.image]) { session.flow.image = url }
             }.disabled(session.running)
           }.foregroundStyle(.secondary)
+          }
         }
       }.clipped()
       Divider()
@@ -127,16 +216,20 @@ private struct Workspace: View {
           }
         }.disabled(session.running)
       }.padding(10)
-      TextEditor(text: $session.flow.prompt).font(.body).padding(6).frame(height: 108)
+      TextEditor(text: $session.flow.prompt).font(.body).padding(6).frame(height: 76)
         .disabled(session.running)
+      Divider()
+      TextField("Descripción negativa", text: $session.flow.negative).textFieldStyle(.plain)
+        .padding(12).disabled(session.running)
+      Divider()
       HStack {
         Text(session.status).lineLimit(3).font(.callout)
         Spacer()
         if session.running {
           Button("Cancelar", role: .destructive) { session.stop() }.disabled(session.status == "Montando audio")
         } else {
-          Button("Generar video") { session.showingResult = false; session.start() }
-            .buttonStyle(.borderedProminent).disabled(!session.flow.ready)
+          Button(session.flow.mode == .still ? "Generar imagen" : "Generar video") { session.showingResult = false; session.start() }
+            .buttonStyle(.borderedProminent).disabled(!session.flow.ready || !session.installed.contains(session.flow.checkpoint))
         }
       }.padding(12)
     }
@@ -144,7 +237,10 @@ private struct Workspace: View {
       session.image = url.flatMap { NSImage(contentsOf: $0) }; session.showingResult = false
     }
     .onChange(of: session.output) { url in
-      session.player?.pause(); session.player = url.map { AVPlayer(url: $0) }; session.showingResult = url != nil
+      session.player?.pause()
+      session.resultImage = url.flatMap { $0.pathExtension == "png" ? NSImage(contentsOf: $0) : nil }
+      session.player = url.flatMap { $0.pathExtension == "mp4" ? AVPlayer(url: $0) : nil }
+      session.showingResult = url != nil
     }
     .onChange(of: session.showingResult) { show in if !show { session.player?.pause() } }
   }
@@ -172,8 +268,8 @@ private struct Workspace: View {
       Text("La memoria unificada se comparte. Las cifras de Metal y del proceso se solapan.")
         .font(.caption).foregroundStyle(.secondary)
       Divider()
-      ProgressView(value: Double(session.step), total: 8)
-      Text("Paso \(session.step) de 8 · Local").font(.caption)
+      ProgressView(value: Double(min(session.step, session.flow.steps)), total: Double(session.flow.steps))
+      Text("Paso \(session.step) de \(session.flow.steps) · Local").font(.caption)
       Spacer()
       if let folder = session.folder {
         Button("Ver toma y mediciones") { NSWorkspace.shared.open(folder) }
@@ -184,7 +280,7 @@ private struct Workspace: View {
     HSplitView {
       inspector.frame(minWidth: 300, idealWidth: 330, maxWidth: 410)
       canvas.frame(minWidth: 398)
-      monitor.frame(minWidth: 245, idealWidth: 260, maxWidth: 360)
-    }.tint(.blue)
+      if session.monitoring { monitor.frame(minWidth: 245, idealWidth: 260, maxWidth: 360).background(.regularMaterial) }
+    }.tint(.blue).background(.white).sheet(isPresented: $session.browsing) { library }
   }
 }

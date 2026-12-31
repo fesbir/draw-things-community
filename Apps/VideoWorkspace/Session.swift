@@ -32,6 +32,12 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
 }
 
 @MainActor final class Session: ObservableObject {
+  @Published var installed: [Checkpoint] = []
+  @Published var catalog: [Checkpoint] = []
+  @Published var search = ""
+  @Published var browsing = false
+  @Published var monitoring = true
+  @Published var resultImage: NSImage?
   @Published var zoom = 1.0
   @Published var image: NSImage?
   @Published var player: AVPlayer?
@@ -53,6 +59,25 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   init() {
     if let data = UserDefaults.standard.data(forKey: defaultsKey),
       let flows = try? JSONDecoder().decode([Workflow].self, from: data) { saved = flows }
+    if let path = UserDefaults.standard.string(forKey: "WorkspaceModels") {
+      flow.models = URL(fileURLWithPath: path)
+    } else if let path = Bundle.main.object(forInfoDictionaryKey: "WorkspaceModels") as? String {
+      flow.models = URL(fileURLWithPath: NSString(string: path).expandingTildeInPath)
+    }
+    reload(flow.models)
+  }
+
+  func reload(_ directory: URL, restoring: Bool = false) {
+    guard !running else { return }
+    flow.models = directory
+    catalog = DrawThingsCLI.workspaceModels(in: directory).map {
+      Checkpoint(file: $0.file, name: $0.name, kind: $0.kind)
+    }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    installed = catalog.filter { FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0.file).path) }
+    if !restoring && !installed.contains(flow.checkpoint),
+       let next = installed.first(where: { $0.file == flow.model }) ?? installed.first {
+      flow.select(next)
+    }
   }
 
   func save() {
@@ -70,7 +95,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   }
 
   func start() {
-    guard !running, flow.ready else { return }
+    guard !running, installed.contains(flow.checkpoint), flow.ready else { return }
     running = true
     stopped = false
     output = nil
@@ -95,7 +120,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     do {
       let dir = fm.urls(for: .moviesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("VideoWorkspace").appendingPathComponent(UUID().uuidString)
-      let url = dir.appendingPathComponent("Toma.mp4")
+      let url = dir.appendingPathComponent(request.mode == .still ? "Toma.png" : "Toma.mp4")
       let args = try request.arguments(output: url)
       let first = Sample.read(0, device: device)
       guard let pressure = first.pressure, [1, 2].contains(pressure), first.footprint != nil else {
@@ -122,8 +147,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
             guard let self, self.running, !self.stopped, self.folder == dir else { return }
             switch mark {
             case .sampling(let n):
-              self.step = min(n+1, 8)
-              self.status = n >= 8 ? "Decodificando" : "Paso \(n+1) de 8"
+              self.step = min(n+1, request.steps)
+              self.status = n >= request.steps ? "Decodificando" : "Paso \(n+1) de \(request.steps)"
             case .imageDecoded: self.status = "Exportando"
             default: break
             }
@@ -157,11 +182,11 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         status = "El motor devolvió \(code). Revisa motor.log"; return
       }
       output = url
-      if request.soundtrack, let audio = request.audio {
+      if request.mode != .still, request.soundtrack, let audio = request.audio {
         status = "Montando audio"
         output = try await replaceSound(url, with: audio, in: dir)
       }
-      status = "Video listo"
+      status = request.mode == .still ? "Imagen lista" : "Video listo"
     } catch {
       status = (output == nil ? "" : "Toma guardada. Falló el montaje. ") + error.localizedDescription
     }

@@ -583,6 +583,10 @@ struct GenerateImageInputOptions: ParsableArguments {
   @Option(name: .long, help: generateVideoHelp)
   var video: String?
 
+  @Flag(name: .customLong("experimental-joint-references"),
+    help: "Test local H3 Ref2VA with a picture, motion clip and audio together.")
+  var jointReferences = false
+
   @Option(
     name: .long,
     help: "Audio file for LongCat driving audio or MiniMax H3 Ref2VA native audio references.")
@@ -4386,6 +4390,13 @@ extension DrawThingsCLI {
       if execution.offline && backend.isRemoteOrCloud {
         throw ValidationError("--offline cannot be combined with --remote or --cloud-compute.")
       }
+      if imageInput.jointReferences {
+        guard backend.local, execution.offline, !avc.enabled, !imagePaths.isEmpty,
+          imageInput.video != nil, imageInput.audio != nil
+        else {
+          throw ValidationError("Joint references require --local --offline --image --video --audio without --avc.")
+        }
+      }
       if avc.enabled {
         if backend.isRemoteOrCloud {
           throw ValidationError("--avc currently supports only local generation.")
@@ -4397,8 +4408,8 @@ extension DrawThingsCLI {
         throw ValidationError("--audio currently supports only local generation.")
       }
       if imageInput.video != nil {
-        if imageInput.audio != nil {
-          throw ValidationError("--video cannot be combined with --audio.")
+        if imageInput.audio != nil && !imageInput.jointReferences {
+          throw ValidationError("--video cannot be combined with --audio without explicit experimental opt-in.")
         }
         if backend.cloudCompute {
           throw ValidationError(
@@ -6260,3 +6271,22 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
     "Invalid weights_memory_management value in --config-json. Use enum raw value or one of: cached, justInTime."
   )
 }
+
+#if os(macOS)
+  extension DrawThingsCLI {
+    /// Read the same offline catalog as the generator, without loading any weights.
+    public static func workspaceModels(in directory: URL) -> [(file: String, name: String, kind: String)] {
+      ModelsDirectoryResolver.use(directory)
+      let specs = CommunityModelResolver(modelsDirectory: directory).allSpecifications(allowNetwork: false)
+      return specs.map { spec in
+        let kind: String
+        switch spec.version {
+        case .minimaxH3: kind = spec.modifier == .ref2va ? "ref2va" : "video"
+        case .longcatVideoAvatar1_5: kind = "avatar"
+        default: kind = ImageGeneratorUtils.isVideoModel(spec.version) ? "video" : "image"
+        }
+        return (spec.file, spec.name, kind)
+      }
+    }
+  }
+#endif
