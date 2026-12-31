@@ -190,7 +190,7 @@ def fixture(source):
     db.close()
 
 
-def place_layers(source, sketch=False, palette=False):
+def place_layers(source, sketch=False, palette=False, mixed=False):
     db = sqlite3.connect(source)
     db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=1", (node(1, 1, 1503, 12345, True),))
     db.execute("DELETE FROM tensordata")
@@ -203,7 +203,7 @@ def place_layers(source, sketch=False, palette=False):
         for slot, value in enumerate([x, y, width, height, 240], start=3):
             b.PrependInt32Slot(slot, value, 0)
         b.PrependInt64Slot(8, 12345 + index, 0)
-        b.PrependInt64Slot(9, 98765, 0)
+        b.PrependInt64Slot(9, 98765 + index if mixed else 98765, 0)
         if sketch:
             b.PrependInt64Slot(11, 12345, 0)
         if palette:
@@ -313,6 +313,29 @@ if __name__ == "__main__":
         custom = (root / "Test.vwproject" / flow["controlImage"]).read_bytes()
         assert custom != png and struct.unpack(">II", custom[16:24]) == (128, 128)
         assert "controlImage" not in entries[1]["flow"]
+        def replace_mask(pattern):
+            with sqlite3.connect(source) as db:
+                db.execute("UPDATE tensors SET data=? WHERE name='binary_mask_98765'",
+                           (bytes(pattern) * (128 * 128 // len(pattern)),))
+        replace_mask([0, 1, 2, 3, 4, 129, 250, 252])
+        complex_archive = run("Regions.vwproject", True)
+        assert complex_archive["format"] == 11
+        native = next(e["flow"] for e in complex_archive["entries"] if e["flow"]["seed"] == 1503)
+        assert native["packedMask"]
+        raw = (root / "Regions.vwproject" / native["maskImage"]).read_bytes()
+        assert raw[24:26] == bytes([8, 0])
+        assert struct.unpack(">II", raw[16:24]) == (128, 128)
+        with sqlite3.connect(source) as db:
+            db.execute("INSERT INTO tensors SELECT 'binary_mask_98766', type, format, datatype, dim, ? "
+                       "FROM tensors WHERE name='binary_mask_98765'", (bytes([2, 3]) * (128 * 64),))
+        place_layers(source, mixed=True)
+        moved = run("MixedRegions.vwproject", True)
+        native = next(e["flow"] for e in moved["entries"] if e["flow"]["seed"] == 1503)
+        assert native["packedMask"]
+        raw = (root / "MixedRegions.vwproject" / native["maskImage"]).read_bytes()
+        assert struct.unpack(">II", raw[16:24]) == (512, 768)
+        replace_mask([2, 3])
+        print("Native packed masks and positioned regions OK")
         place_layers(source)
         positioned = run("Layers.vwproject", True)
         assert positioned["format"] == 3

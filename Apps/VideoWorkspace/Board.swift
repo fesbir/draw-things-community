@@ -348,7 +348,9 @@ extension Workspace {
     .task(id:flow.maskImage) {
       maskPreview = nil
       if let url = flow.maskImage {
-        do { maskPreview = try rasterMask(url) }
+        do {
+          maskPreview = flow.packedMask == true ? try NativeMask(reading:url).image(preview:true) : try rasterMask(url)
+        }
         catch { session.status = "No se pudo abrir la máscara" }
       }
     }

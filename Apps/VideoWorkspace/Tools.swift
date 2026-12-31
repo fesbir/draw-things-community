@@ -283,6 +283,10 @@ extension Workspace {
           session.record(action:"Quitar " + title)
         }
       }
+      if plane == .mask && flow.packedMask == true {
+        Text("Máscara nativa · regiones y alfa").font(.caption).foregroundStyle(.secondary)
+          .help("La intensidad indica la zona editable según el alfa de Draw Things. El pincel marca zonas de generación y la goma protege los píxeles que toca.")
+      }
       if plane != .mask {
         HStack(spacing:5) {
           Slider(value:Binding(get:{ flow[plane].opacity },set:{ value in

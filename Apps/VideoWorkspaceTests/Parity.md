@@ -6,12 +6,12 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.68 | Diferencias pendientes |
+| Área | Video Workspace 0.69 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
 | Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
-| Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, máscaras complejas, calibración de coordenadas y sincronía audiovisual con clips reales |
+| Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, verificación de máscaras superpuestas, calibración de coordenadas y sincronía audiovisual con clips reales |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Intercambio de JSON del motor y listas de ConfigurationZoo. Falta verificar el tipo privado del portapapeles de Draw Things |
 | Salida avanzada | Dos pasadas con resolución inicial y fuerza editables, seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
@@ -482,3 +482,13 @@ La vista previa mantiene la composición original durante la selección. Se pued
 Esta implementación es propia. La accesibilidad del original no identifica todos los botones de la varita, por lo que queda pendiente confirmar la correspondencia exacta de sus acciones.
 
 Se revisó el panel flotante con una selección activa a 1024 × 768 y 760 × 580. Se corrigió el contraste del modo seleccionado y del control de contigüidad.
+
+## Máscaras nativas con regiones y alfa · 0.69
+
+El lector admite los códigos de región 0 a 4 de LocalImageGenerator y conserva los cinco bits superiores de alfa mediante un PNG monocromo de ocho bits. El formato portátil 11 identifica estas máscaras. Los proyectos que solo tienen máscaras convencionales siguen usando el formato previo que corresponda a sus demás datos.
+
+En Capas se indica cuándo la máscara contiene códigos nativos. La intensidad de la superposición refleja los bits de alfa y las zonas automáticas dependen de la combinación de regiones. El escalado usa el vecino más cercano. El pincel asigna 2 y la goma asigna 3. Fuera del trazo se conservan los bytes originales.
+
+Pruebas con tensores SQLite sintéticos, recorte con origen negativo, escala, alfa, edición, guardado y reapertura. Se comprobó el mapa de entrada del motor sin ejecutar inferencia. Se revisó el lienzo a 1024 × 768 con dos intensidades y el panel de capas abierto.
+
+Cuando se superponen planos se conserva la última región distinta de 3 y se protege el exterior. Es una decisión de composición del fork que requiere contraste con proyectos reales. Los códigos reservados 5 a 7 no se interpretan. La vista previa no simula el comportamiento de un decodificador transparente.

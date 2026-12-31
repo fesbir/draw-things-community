@@ -68,6 +68,7 @@ extension Workspace {
       guard flow.mode == .still, flow.hasReference, (try? rasterMask(url)) != nil,
         session.record() else { return }
       session.flow.maskPlane = nil
+      session.flow.packedMask = nil
       session.flow.maskImage = url
       session.flow.strokes?.removeAll { $0.mask }
       session.redoStrokes = []

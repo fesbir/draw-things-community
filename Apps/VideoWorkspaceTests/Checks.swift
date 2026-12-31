@@ -999,6 +999,44 @@ import Metal
       precondition(saved.colorAt(x:240,y:270)!.blueComponent > 0.9)
       print("Native layer clipping, signed offset, zoom, mask union, dragging and format 3 OK")
     }
+    do {
+      let codes:[UInt8] = [0,1,2,3,4,129,250,252]
+      let packed = try NativeMask(width:4,height:2,bytes:codes)
+      let url = try packed.write(to:dir)
+      let decoded = try NativeMask(reading:url)
+      precondition(decoded.bytes == codes)
+      let preview = try decoded.image(preview:true)
+      let pixels = preview.dataProvider!.data!
+      precondition(Array(UnsafeBufferPointer(start:CFDataGetBytePtr(pixels),count:8)) == [255,255,255,0,255,127,7,7])
+      precondition((try? NativeMask(width:1,height:1,bytes:[255])) == nil)
+      var request = Workflow.emptyCanvas()
+      request.imageSize = ImageSize(128,128)
+      request.maskImage = url
+      request.packedMask = true
+      let initial = try canvasMask(request)!
+      for y in 0..<128 {
+        for x in 0..<128 { precondition(initial.bytes[y*128+x] == codes[(y/64)*4+x/32]) }
+      }
+      var placed = try NativeMask.blank(request.imageSize)
+      placed.place(decoded,in:CGRect(x:-0.25,y:0.25,width:1,height:0.5))
+      precondition(placed.bytes[32*128] == 1 && placed.bytes[65*128+63] == 250 && placed.bytes[65*128+96] == 3)
+      let add = Workflow.Stroke(points:[CGPoint(x:0.88,y:0.25)],width:0.10,red:0,green:0,blue:0,erase:false,mask:true)
+      let erase = Workflow.Stroke(points:[CGPoint(x:0.38,y:0.75)],width:0.10,red:0,green:0,blue:0,erase:true,mask:true)
+      request.strokes = [add,erase]
+      let edited = try canvasMask(request)!
+      precondition(edited.bytes[32*128+112] == 2 && edited.bytes[96*128+48] == 3)
+      precondition(edited.bytes[96*128+80] == 250 && edited.bytes[96*128+112] == 252)
+      let revision = Revision(flow:request,initial:true)
+      let project = dir.appendingPathComponent("Regions.vwproject")
+      try ProjectArchive(active:revision.id,entries:[revision]).export(to:project)
+      let restored = try ProjectArchive.load(from:project,models:dir,store:RevisionStore(folder:dir.appendingPathComponent("RegionsStore")))
+      precondition(restored.format == 11 && restored.entries[0].flow.packedMask == true)
+      let final = try canvasMask(restored.entries[0].flow)!
+      precondition(final.bytes == edited.bytes)
+      request.removePlane(.mask)
+      precondition(request.packedMask == nil && !request.masked)
+      print("Packed mask alpha, nearest resizing, placement, edits and format 11 OK")
+    }
     let top = try ColorSelection(png:png,point:CGPoint(x:0.1,y:0.1),tolerance:0)
     precondition(top.count == 2 && Array(top.mask) == [255,255,0,0])
     let topLayer = NSBitmapImageRep(data:try top.png(asMask:false))!

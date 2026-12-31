@@ -460,8 +460,13 @@ struct NativeHistory:Codable,LocalImportRequest {
     let depths = !depthSet.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyDepths(database:copy,folder:folder,ids:depthSet) : [:]
     maskSet.remove(0)
+    var packedMasks = Set<URL>()
     let masks = !maskSet.isEmpty && db.contains("tensors")
-      ? try DrawThingsCLI.historyMasks(database:copy,folder:folder,ids:maskSet) : [:]
+      ? try DrawThingsCLI.historyMasks(database:copy,folder:folder,ids:maskSet,packed:{ _,w,h,values in
+        let url = try NativeMask(width:w,height:h,bytes:values).write(to:folder)
+        packedMasks.insert(url)
+        return url
+      }) : [:]
     ids.remove(0)
     let images = !ids.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:ids) : [:]
@@ -582,7 +587,25 @@ struct NativeHistory:Codable,LocalImportRequest {
         w.depthImage = url
       }
       if !planes.isEmpty { w.layers = planes }
-      if selections.count == 1, selections[0].1 == unit { w.maskImage = selections[0].0 }
+      if selections.isEmpty, let url = masks[mask] { selections.append((url,unit)) }
+      if selections.contains(where:{ packedMasks.contains($0.0) }) {
+        if selections.count == 1, selections[0].1 == unit {
+          w.maskImage = selections[0].0
+        } else {
+          var merged = try NativeMask.blank(w.imageSize)
+          for (url,rect) in selections {
+            if packedMasks.contains(url) {
+              merged.place(try NativeMask(reading:url),in:rect)
+            } else {
+              let binary = folder.appendingPathComponent(UUID().uuidString + ".png")
+              try TensorPlacement.mask([(url,rect)],canvas:w.imageSize).write(to:binary)
+              merged.place(try NativeMask(reading:binary,binary:true),in:unit)
+            }
+          }
+          w.maskImage = try merged.write(to:folder)
+        }
+        w.packedMask = true
+      } else if selections.count == 1, selections[0].1 == unit { w.maskImage = selections[0].0 }
       else if !selections.isEmpty {
         let url = folder.appendingPathComponent(UUID().uuidString + ".png")
         try TensorPlacement.mask(selections,canvas:w.imageSize).write(to:url)

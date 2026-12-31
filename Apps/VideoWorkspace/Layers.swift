@@ -58,7 +58,7 @@ extension Workflow {
 }
 
 // Keep erasing local to the paint plane, independent of the underlying photo.
-func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, raster: CGImage? = nil, clips:[URL:CGImage] = [:], in cg: CGContext) {
+func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, raster: CGImage? = nil, clips:[URL:CGImage] = [:], markErase:Bool = false, in cg: CGContext) {
   cg.saveGState()
   defer { cg.restoreGState() }
   cg.beginTransparencyLayer(auxiliaryInfo: nil)
@@ -90,8 +90,8 @@ func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, raster: CGIma
     }
     let width = stroke.width * size.width
     let start = CGPoint(x: first.x * size.width, y: first.y * size.height)
-    cg.setBlendMode(stroke.erase ? .clear : .normal)
-    let color = mask ? CGColor(gray: 1, alpha: 1) :
+    cg.setBlendMode(stroke.erase && !markErase ? .clear : .normal)
+    let color = mask ? CGColor(gray: stroke.erase && markErase ? 0 : 1, alpha: 1) :
       CGColor(red: stroke.red, green: stroke.green, blue: stroke.blue, alpha: 1)
     cg.setStrokeColor(color)
     cg.setFillColor(color)
@@ -109,6 +109,30 @@ func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, raster: CGIma
 
 func canvasMask(_ flow: Workflow) throws -> (width: Int, height: Int, bytes: [UInt8])? {
   guard flow.masked else { return nil }
+  if flow.packedMask == true, let url = flow.maskImage {
+    let original = try NativeMask(reading:url)
+    var raster = try original.resized(to:flow.imageSize)
+    let lines = (flow.strokes ?? []).filter(\.mask)
+    if !lines.isEmpty {
+      let w = raster.width, h = raster.height
+      guard let cg = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,
+        space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue),
+        let data = cg.data else { throw CocoaError(.fileWriteUnknown) }
+      cg.setFillColor(gray:0.5,alpha:1)
+      cg.fill(CGRect(x:0,y:0,width:w,height:h))
+      cg.translateBy(x:0,y:CGFloat(h))
+      cg.scaleBy(x:1,y:-1)
+      paint(lines,size:CGSize(width:w,height:h),mask:true,clips:try flow.loadClips(mask:true),markErase:true,in:cg)
+      cg.flush()
+      let edits = data.assumingMemoryBound(to:UInt8.self)
+      for i in raster.bytes.indices {
+        if edits[i] >= 192 { raster.bytes[i] = 2 }
+        else if edits[i] < 64 { raster.bytes[i] = 3 }
+      }
+    }
+    guard raster.hasEditableRegion else { throw MaskError.empty }
+    return (raster.width,raster.height,raster.bytes)
+  }
   return try rasterPlane(flow,sketch:nil)
 }
 
@@ -455,5 +479,101 @@ struct TensorPlacement {
       context.draw(try decode(url),in:target)
     }
     return try png(context)
+  }
+}
+
+// Preserve the low three region bits and five upper alpha bits. Never draw
+// these PNG samples through a color-managed context or interpolate their codes.
+struct NativeMask {
+  let width:Int
+  let height:Int
+  var bytes:[UInt8]
+
+  init(width:Int,height:Int,bytes:[UInt8]) throws {
+    guard (1...8192).contains(width), (1...8192).contains(height), bytes.count == width*height,
+      bytes.allSatisfy({ ($0 & 7) <= 4 }) else { throw CocoaError(.fileReadCorruptFile) }
+    self.width = width
+    self.height = height
+    self.bytes = bytes
+  }
+
+  init(reading url:URL,binary:Bool = false) throws {
+    try ProjectArchive.check(url)
+    guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
+      let image = CGImageSourceCreateImageAtIndex(source,0,nil),
+      (1...8192).contains(image.width), (1...8192).contains(image.height),
+      image.bitsPerPixel == 8, image.bitsPerComponent == 8, image.colorSpace?.model == .monochrome,
+      let data = image.dataProvider?.data, let ptr = CFDataGetBytePtr(data),
+      CFDataGetLength(data) >= image.bytesPerRow*image.height else { throw CocoaError(.fileReadCorruptFile) }
+    var values = [UInt8]()
+    values.reserveCapacity(image.width*image.height)
+    for y in 0..<image.height {
+      values.append(contentsOf:UnsafeBufferPointer(start:ptr+y*image.bytesPerRow,count:image.width))
+    }
+    try self.init(width:image.width,height:image.height,bytes:binary ? values.map { $0 >= 128 ? 2 : 3 } : values)
+  }
+
+  private var overwriteZero:Bool {
+    var flags = 0
+    for v in bytes { flags |= 1 << ((v & 7) == 4 ? 2 : Int(v & 7)) }
+    return flags & 4 == 0 || flags == 15
+  }
+
+  var hasEditableRegion:Bool { bytes.contains { $0 & 7 != 3 } }
+
+  func image(preview:Bool) throws -> CGImage {
+    let zero = preview && overwriteZero
+    let samples:[UInt8] = preview ? bytes.map { value in
+      let kind = value & 7
+      return kind == 3 || (kind == 0 && !zero) ? 0 : 255 - (value & 248)
+    } : bytes
+    guard let provider = CGDataProvider(data:Data(samples) as CFData),
+      let image = CGImage(width:width,height:height,bitsPerComponent:8,bitsPerPixel:8,bytesPerRow:width,
+        space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.none.rawValue),
+        provider:provider,decode:nil,shouldInterpolate:false,intent:.defaultIntent)
+    else { throw CocoaError(.fileWriteUnknown) }
+    return image
+  }
+
+  func write(to folder:URL) throws -> URL {
+    let url = folder.appendingPathComponent(UUID().uuidString + ".png")
+    guard let target = CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)
+    else { throw CocoaError(.fileWriteUnknown) }
+    CGImageDestinationAddImage(target,try image(preview:false),nil)
+    guard CGImageDestinationFinalize(target) else { throw CocoaError(.fileWriteUnknown) }
+    return url
+  }
+
+  func resized(to canvas:ImageSize) throws -> NativeMask {
+    guard canvas.valid else { throw CocoaError(.fileReadCorruptFile) }
+    if width == canvas.width && height == canvas.height { return self }
+    var output = try NativeMask.blank(canvas)
+    output.place(self,in:CGRect(x:0,y:0,width:1,height:1))
+    return output
+  }
+
+  static func blank(_ canvas:ImageSize) throws -> NativeMask {
+    guard canvas.valid else { throw CocoaError(.fileReadCorruptFile) }
+    return try NativeMask(width:canvas.width,height:canvas.height,
+      bytes:Array(repeating:3,count:canvas.width*canvas.height))
+  }
+
+  mutating func place(_ input:NativeMask,in rect:CGRect) {
+    let target = CGRect(x:rect.minX*CGFloat(width),y:rect.minY*CGFloat(height),
+      width:rect.width*CGFloat(width),height:rect.height*CGFloat(height))
+    guard target.width > 0, target.height > 0 else { return }
+    let x0 = max(0,Int(ceil(target.minX-0.5))), x1 = min(width,Int(ceil(target.maxX-0.5)))
+    let y0 = max(0,Int(ceil(target.minY-0.5))), y1 = min(height,Int(ceil(target.maxY-0.5)))
+    guard x1 > x0, y1 > y0 else { return }
+    let columns = (x0..<x1).map { x in
+      min(input.width-1,max(0,Int((CGFloat(x)+0.5-target.minX)*CGFloat(input.width)/target.width)))
+    }
+    for y in y0..<y1 {
+      let row = min(input.height-1,max(0,Int((CGFloat(y)+0.5-target.minY)*CGFloat(input.height)/target.height)))
+      for x in x0..<x1 {
+        let value = input.bytes[row*input.width+columns[x-x0]]
+        if value & 7 != 3 || bytes[y*width+x] & 7 == 3 { bytes[y*width+x] = value }
+      }
+    }
   }
 }

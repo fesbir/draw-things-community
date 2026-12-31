@@ -194,7 +194,8 @@ struct Workflow: Codable, Identifiable, Equatable {
     return true
   }
   var layers: [Layer]?
-  var maskImage: URL?
+  var maskImage: URL? { didSet { if maskImage == nil { packedMask = nil } } }
+  var packedMask: Bool?
   var strokes: [Stroke]?
   // Absent settings preserve the appearance of projects saved before plane controls.
   enum Plane: String, CaseIterable, Codable {

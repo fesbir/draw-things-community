@@ -6921,7 +6921,8 @@ extension DrawThingsCLI {
     return maps
   }
 
-  public static func historyMasks(database:URL,folder:URL,ids:Set<Int64>,sketch:Bool = false) throws -> [Int64:URL] {
+  public static func historyMasks(database:URL,folder:URL,ids:Set<Int64>,sketch:Bool = false,
+    packed:((Int64,Int,Int,[UInt8]) throws -> URL)? = nil) throws -> [Int64:URL] {
     var masks = [Int64:URL]()
     try DynamicGraph().openStore(database.path,flags:.readOnly) { store in
       for id in ids where id > 0 {
@@ -6931,7 +6932,13 @@ extension DrawThingsCLI {
         let h = mask.shape[0], w = mask.shape[1]
         guard (1...8192).contains(h), (1...8192).contains(w) else { continue }
         let bytes = mask.withUnsafeBytes { Array($0) }
-        guard bytes.count == w*h, sketch || (bytes.contains(2) && bytes.allSatisfy({ $0 == 2 || $0 == 3 })) else { continue }
+        guard bytes.count == w*h else { continue }
+        if !sketch && !bytes.allSatisfy({ $0 == 2 || $0 == 3 }) {
+          guard let packed, bytes.allSatisfy({ ($0 & 7) <= 4 }) else { continue }
+          masks[id] = try packed(id,w,h,bytes)
+          continue
+        }
+        guard sketch || bytes.contains(2) else { continue }
         let pixels = bytes.map { byte -> PNG.RGBA<UInt8> in
           let v:UInt8 = sketch ? byte : byte == 2 ? 255 : 0
           return PNG.RGBA<UInt8>(v,v,v,255)
