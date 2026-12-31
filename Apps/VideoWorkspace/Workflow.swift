@@ -134,7 +134,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var validParameters: Bool {
     guard (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
       (0...2147483647).contains(seed), (1...100).contains(steps),
-      [width,height].allSatisfy({ (128...4096).contains($0) && $0 % 64 == 0 }) else { return false }
+      imageSize.valid else { return false }
     guard (0...30).contains(shift ?? 1), (0...1).contains(strength ?? 1), (0...50).contains(guidance ?? 1),
       Self.samplers.indices.contains(sampler ?? 0) else { return false }
     for (file,weight) in controls ?? [:] {

@@ -23,7 +23,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/VideoWorkspace/{Workflow,Presets,PromptTools,Performance,RunMetrics,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/VideoWorkspace/{Workflow,ImageSize,Presets,PromptTools,Performance,RunMetrics,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 

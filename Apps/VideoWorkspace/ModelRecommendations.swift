@@ -24,7 +24,7 @@ struct ModelRecommendations: View {
           Text(flow.checkpoint.name).foregroundStyle(.secondary)
           if !loaded { ProgressView().controlSize(.small) }
           else if let value = recommendation {
-            let validSize = [value.width,value.height].allSatisfy { (128...4096).contains($0) && $0 % 64 == 0 }
+            let validSize = ImageSize(value.width,value.height).valid
             let validFrames = flow.mode != .still && flow.frameChoices.contains(value.frames)
             let validSampler = Workflow.samplers.indices.contains(value.sampler)
             let validSteps = (1...100).contains(value.steps)

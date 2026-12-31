@@ -155,12 +155,12 @@ extension Workspace {
           })) { Text("Texto a Imagen").tag(false); Text("Imagen a Imagen").tag(true) }.labelsHidden().pickerStyle(.segmented)
         }
         VStack(alignment:.trailing) {
-          Text((flow.fixedStrength ? 1 : flow.strength ?? 1).formatted(.percent)).font(.caption)
-          Slider(value: flow.fixedStrength ? .constant(1.0) : optional($session.flow.strength,1),in: 0...1,step: 0.01)
+          Text((flow.fixedStrength ? 1 : flow.strength ?? 1).formatted(.percent.precision(.fractionLength(1)))).font(.caption)
+          CoralSlider(value: flow.fixedStrength ? .constant(1.0) : Binding(get:{ flow.strength ?? 1 },set:{ session.flow.strength = ($0*1000).rounded()/1000 }),range: 0...1)
             .tint(coral).disabled(flow.fixedStrength || !flow.hasReference)
         }.padding(7)
       }
-      sizeCard
+      ImageSizeCard(session:session)
       references
       Card("Muestreo","La semilla fija el ruido inicial. Más pasos aumentan el tiempo de generación.") {
         HStack {
@@ -196,40 +196,6 @@ extension Workspace {
         Text(flow.models.path).font(.caption).textSelection(.enabled)
         Button("Actualizar catálogo") { session.reload(flow.models) }.well()
       }
-    }
-  }
-
-  func dimension(_ title: String, _ binding: Binding<Int>) -> some View {
-    VStack {
-      Stepper("\(title)   \(binding.wrappedValue)",value: binding,in: 128...4096,step: 64)
-      Slider(value: Binding(get: { Double(binding.wrappedValue) },set: { binding.wrappedValue = Int($0) }),in: 128...4096,step: 64)
-    }.padding(7)
-  }
-  var sizeCard: some View {
-    Card("Tamaño de Imagen","Elige una proporción o ajusta cada lado en múltiplos de 64 píxeles.") {
-      Menu("\(flow.width) × \(flow.height)") {
-        ForEach([384,768,512,1024],id:\.self) { w in
-          let h = w == 384 ? 704 : w == 768 ? 1408 : w
-          Button("\(w) × \(h)") { session.flow.width = w; session.flow.height = h }
-        }
-        Button("Intercambiar ancho y alto") {
-          let w = flow.width
-          session.flow.width = flow.height
-          session.flow.height = w
-        }
-      }.menuStyle(.borderlessButton).well()
-      LazyVGrid(columns:Array(repeating: GridItem(.flexible()),count: 5)) {
-        ForEach(["2:3","3:4","4:5","1:1","5:4","4:3","3:2","2:1","16:9","9:16"],id:\.self) { label in
-          let pair = label.split(separator:":").compactMap { Int($0) }
-          let factor = max(1,max(flow.width,flow.height)/64/max(pair[0],pair[1]))
-          Button(label) {
-            session.flow.width = max(128,64*factor*pair[0])
-            session.flow.height = max(128,64*factor*pair[1])
-          }.font(.caption)
-        }
-      }
-      dimension("Ancho",$session.flow.width)
-      dimension("Alto",$session.flow.height)
     }
   }
 }

@@ -7,6 +7,25 @@ import Metal
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
+    var resizing = Workflow()
+    resizing.imageSize = ImageSize(768,1408)
+    resizing.imageSize = ImageSize(769,1408)
+    precondition(resizing.imageSize == ImageSize(768,1408))
+    precondition(resizing.imageSize.flipped.ratio == "11:6")
+    precondition(ImageSize(512,512).closestTier(512) == .normal)
+    precondition(ImageSize(1,1).scaled(to:512) == ImageSize(512,512))
+    precondition(ImageSize(16,9).scaled(to:768) == ImageSize(1024,576))
+    precondition(Set(ImageSize.ratios.map { $0.scaled(to:512) }).count == 10)
+    for ratio in ImageSize.ratios {
+      for tier in ImageSize.Tier.allCases {
+        for base in [256,512,768,1024,2048] {
+          let size = ratio.scaled(to:tier.side(base))
+          precondition(size.valid && size.flipped.flipped == size)
+          precondition(size.flipped == ratio.flipped.scaled(to:tier.side(base)))
+        }
+      }
+    }
+    print("Image dimensions, aspect ratios, tiers and transposition OK")
     var source = Workflow()
     source.prompt = "private text"
     source.image = dir.appendingPathComponent("private.png")

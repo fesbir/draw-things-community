@@ -6314,7 +6314,12 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
 
 #if os(macOS)
   extension DrawThingsCLI {
+    public static var workspaceSizes: [(Int, Int)] {
+      DeviceCapability.scales.map { (Int($0.widthScale) * 64, Int($0.heightScale) * 64) }
+    }
+
     public struct WorkspaceModel {
+      public var defaultSide: Int = 512
       public let file: String
       public let name: String
       public let kind: String
@@ -6386,7 +6391,7 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
         }
         var files = ModelZoo.filesToDownload(spec).map(\.file)
         if kind == "avatar" { files.append("whisper_large_v3_f16.ckpt") }
-        return WorkspaceModel(file:spec.file,name:spec.name,kind:kind,
+        return WorkspaceModel(defaultSide:Int(spec.defaultScale) * 64,file:spec.file,name:spec.name,kind:kind,
           family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
           components:ModelDownloader.orderedSet(files),builtin:ModelZoo.isBuiltinModel(spec.file),prefix:spec.prefix)
       }

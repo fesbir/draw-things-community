@@ -6,13 +6,14 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.18 | Diferencias pendientes |
+| Área | Video Workspace 0.19 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace, servidor HTTP/gRPC y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
+| Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
 | Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor valida la combinación de entradas antes de la inferencia local de Control |
 | Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, borrar, deshacer, rehacer y enmascarar imágenes | Profundidad y validación de la edición regional con inferencia |
 | Archivos | Menús de Fotos, archivos y portapapeles para imagen, capa y máscara. Exportar la composición o recortar la región visible del lienzo en PNG | Sin validar la fototeca personal. Falta compartir con otras aplicaciones y contrastar el recorte en resultados de distinta proporción |
@@ -70,3 +71,11 @@ Se comprobaron las dos rutas en la copia aislada mediante Computer Use, así com
 Con Computer Use, el menú de Draw Things y el de prueba mostraron en el mismo orden las tres coincidencias para «MiniMax» y ocultaron las acciones durante la búsqueda. El panel independiente del original se pudo leer por accesibilidad, pero su geometría exacta queda por contrastar. En la aplicación de prueba se aplicó Ref2VA de 8 bits a 832 × 512, 124 cuadros y 50 pasos. Se comprobó la nueva versión, la duplicación de ajustes, la vista de recomendaciones y el regreso al perfil I con Turbo. No se ejecutó ninguna inferencia.
 
 El índice público de prueba contenía 68 entradas. La comprobación de lectura usa fichas sintéticas para los modelos ausentes. No acredita la ejecución de cada modelo. El menú solo aplica la variante exacta instalada. Las configuraciones con controles comunitarios no vacíos todavía no se importan.
+
+## Dimensiones · 0.19
+
+El desplegable de Draw Things y el del fork mostraron 44 resoluciones en el Mac de prueba. La aplicación consulta DeviceCapability.scales. Se contrastaron el orden de las proporciones, el marco seleccionado, el segmentado y los reguladores. La altura observada de la tarjeta fue de unos 315 puntos en ambas aplicaciones.
+
+Se verificaron por Computer Use el cambio a 1:1, la escala Normal del modelo instalado, la entrada de 768 × 512, el rechazo de 385 píxeles, la cancelación sin cambios, el arrastre de ancho de 384 a 1920, el incremento accesible a 1984 y el retorno mediante clic a 768 × 1408. No se ejecutó inferencia.
+
+Normal toma como referencia la escala predeterminada del modelo. Pequeña y Grande usan factores estimados de 0,75 y 1,5. Las dimensiones se ajustan a la cuadrícula de 64 píxeles, con prioridad para la proporción exacta cuando la desviación del lado equivalente no supera el 20 %. Esta regla es propia. No se cambiaron parámetros del proyecto original para medir el resultado de cada selección.
