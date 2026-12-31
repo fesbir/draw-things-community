@@ -12,6 +12,7 @@ struct VideoWorkspace: App {
       Workspace(session: session)
         .preferredColorScheme(.light)
         .frame(minWidth: 760, minHeight: 580)
+        .onDisappear { session.stopService() }
         .onAppear {
           NSApp.setActivationPolicy(.regular)
           NSApp.activate(ignoringOtherApps: true)

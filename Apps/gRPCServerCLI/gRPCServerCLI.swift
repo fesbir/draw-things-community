@@ -328,6 +328,9 @@ struct gRPCServerCLI: ParsableCommand {
   @Option(name: .shortAndLong, help: "The shared secret that can help to secure the server.")
   var sharedSecret: String = ""
 
+  @Flag(help: .hidden)
+  var workspaceLocal = false
+
   @Flag(help: "Disable TLS for the connection.")
   var noTLS = false
 
@@ -420,6 +423,15 @@ struct gRPCServerCLI: ParsableCommand {
   var echoOnQueue: Bool = false
 
   mutating func run() throws {
+    if workspaceLocal {
+      guard let key = readLine(), UUID(uuidString:key) != nil, (0...65535).contains(port),
+        join == nil else { throw ValidationError("Invalid local server setup.") }
+      address = "127.0.0.1"
+      sharedSecret = key
+      noFileUpload = true
+      noTLS = false
+      modelBrowser = false
+    }
     #if os(Linux)
       if supervised {
         // Run in supervised mode
@@ -540,6 +552,9 @@ struct gRPCServerCLI: ParsableCommand {
     }
     let queue = DispatchQueue(label: "com.draw-things.edit", qos: .userInteractive)
     let (tempDir, localImageGenerator) = createLocalImageGenerator(queue: queue)
+    defer {
+      if workspaceLocal { try? FileManager.default.removeItem(atPath:tempDir) }
+    }
     if let cacheUri = cacheUri {
       DeviceCapability.cacheUri = URL(fileURLWithPath: cacheUri)
     } else {
@@ -578,6 +593,9 @@ struct gRPCServerCLI: ParsableCommand {
     let privateKey = try? NIOSSLPrivateKey(
       bytes: [UInt8](BinaryResources.server_key_key), format: .pem)
     var TLS = TLS
+    if workspaceLocal && (!TLS || certificate == nil || privateKey == nil) {
+      throw ValidationError("Local TLS credentials unavailable.")
+    }
     if TLS, let certificate = certificate, let privateKey = privateKey {
       serverFuture = GRPC.Server.usingTLS(
         with: GRPCTLSConfiguration.makeServerConfigurationBackedByNIOSSL(
@@ -596,6 +614,28 @@ struct gRPCServerCLI: ParsableCommand {
     }
 
     let server: Server = try serverFuture.wait()
+    if workspaceLocal {
+      defer { try? server.close().wait() }
+      guard TLS, let boundPort = server.channel.localAddress?.port else {
+        throw ValidationError("TLS or port unavailable.")
+      }
+      // A real, authenticated Echo checks the same transport used by Draw Things clients.
+      let client = ImageGenerationClientWrapper(deviceName:"Video Workspace")
+      try client.connect(host:"127.0.0.1",port:boundPort,TLS:true,hostnameVerification:false,
+        sharedSecret:sharedSecret)
+      defer { try? client.disconnect() }
+      guard let service = client.client else { throw ValidationError("Missing client.") }
+      let options = CallOptions(timeLimit:.timeout(.seconds(8)))
+      let request = EchoRequest.with { $0.name = "Video Workspace"; $0.sharedSecret = sharedSecret }
+      let reply = try service.echo(request,callOptions:options).response.wait()
+      guard !reply.sharedSecretMissing, reply.message == "HELLO Video Workspace" else {
+        throw ValidationError("Local Echo failed.")
+      }
+      FileHandle.standardOutput.write(Data("WORKSPACE_READY \(boundPort)\n".utf8))
+      // Closing the parent's pipe also handles an unexpected exit of the GUI.
+      _ = readLine()
+      return
+    }
 
     if let localAddress = server.channel.localAddress, let port = localAddress.port {
       print("Server started on local address: \(localAddress), port \(port)")

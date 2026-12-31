@@ -190,24 +190,25 @@ extension Workspace {
         }.padding(.horizontal,9).padding(.bottom,6).disabled(flow.fixedStrength || !flow.hasReference)
       }
       ImageSizeCard(session:session)
-      if !flow.modelDisabled { references }
-      SamplingCards(flow:$session.flow)
+      if !flow.modelDisabled {
+        references
+        SamplingCards(flow:$session.flow)
+      }
     }
   }
 
   var advanced: some View {
     Group {
       AdvancedOutput(session:session)
+      ServiceCard(session:session)
       EmbeddingCard(session:session,negative:$negative)
-      ScheduleCard(session:session)
-      adapters(true)
-      TileCard(enabled:$session.flow.tiles,geometry:$session.flow.decodeGeometry,decode:true)
-      TileCard(enabled:$session.flow.diffusionTiles,geometry:$session.flow.diffusionGeometry,decode:false)
-      Card("Modelos locales","La generación utiliza únicamente archivos locales. Cambia la carpeta para actualizar el catálogo.") {
-        Button("Elegir carpeta…") { modelsFolder() }.well()
-        Text(flow.models.path).font(.caption).textSelection(.enabled)
-        Button("Actualizar catálogo") { session.reload(flow.models) }.well()
+      if !flow.modelDisabled {
+        ScheduleCard(session:session)
+        adapters(true)
+        TileCard(enabled:$session.flow.tiles,geometry:$session.flow.decodeGeometry,decode:true)
+        TileCard(enabled:$session.flow.diffusionTiles,geometry:$session.flow.diffusionGeometry,decode:false)
       }
+
     }
   }
 }

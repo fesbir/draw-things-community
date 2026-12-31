@@ -60,7 +60,7 @@ struct AnalysisCards: View {
     downloads = session.analysisDownloads
   }
 
-  var busy: Bool { session.running || session.analyzing || downloads.busy }
+  var busy: Bool { session.service != nil || session.running || session.analyzing || downloads.busy }
   var body: some View {
     Card("Intérprete de imagen","Analiza el lienzo con un modelo de lenguaje local y redacta una descripción que puedes editar antes de usarla.",symbol:"text.book.closed") {
       HStack {

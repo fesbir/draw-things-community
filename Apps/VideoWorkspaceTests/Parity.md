@@ -6,11 +6,11 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.24 | Diferencias pendientes |
+| Área | Video Workspace 0.25 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
-| Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace, servidor HTTP/gRPC y opciones dependientes de cada modelo |
+| Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace, servidor HTTP y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
 | Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
@@ -115,3 +115,11 @@ Al abrir la aplicación se presenta un lienzo vacío de 512 × 512 sin modelo, c
 Se contrastaron el estado inicial y las primeras familias del catálogo con la interfaz de accesibilidad de Draw Things. La captura de la ventana emergente original quedó parcialmente en blanco, de modo que sus dimensiones y los apartados para modelos locales son aproximados. Se comprobaron en la copia de prueba la restauración de Perfil I desde el historial, la cancelación de una recomendación y el cambio de Texto a Imagen a Imagen a Imagen al dibujar.
 
 El campo de porcentaje y los pesos de adaptadores admiten coma o punto. Se comprobó con teclado la correspondencia de 62,5 % y 38,2 % con 0,625 y 0,382 en el deslizador y la introducción de 0,0875 para Turbo. No se ejecutaron inferencias.
+
+## Orden de tarjetas y servidor gRPC · 0.25
+
+Sin modelo, Básico termina en Tamaño de Imagen y Todos continúa con las tarjetas de Avanzado. El acceso a la carpeta de modelos y la actualización del catálogo permanecen en Modelos. Las opciones de muestreo, Control, mosaicos y desplazamiento aparecen con un modelo activo. Se inspeccionó en Draw Things la posición del servidor entre Guardar medios generados en y T.I. Embedding, así como los protocolos gRPC y HTTP. El original permaneció desactivado.
+
+El fork incluye el servidor gRPC del repositorio como proceso auxiliar. El interruptor abre únicamente 127.0.0.1, con puerto configurable, TLS, clave nueva en cada arranque y sin publicación por Bonjour. El auxiliar verifica la respuesta autenticada del método Echo antes de mostrar la dirección. Se comprobaron el inicio, la dirección, la parada desde el panel flotante y desde la tarjeta, y el cierre al desconectar la entrada del proceso.
+
+Falta incorporar HTTP y validar solicitudes de inferencia externas. Las pruebas del servidor usaron Echo sin generación. Las mediciones del proceso principal no incluyen la memoria privada del auxiliar.

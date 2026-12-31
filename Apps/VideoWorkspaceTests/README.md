@@ -7,6 +7,7 @@ Panel experimental en SwiftUI para el motor público de Draw Things. Enlaza Draw
 Con las herramientas de Apple y un SDK de macOS compatible, ejecutar
 
 ```sh
+swift build -c release --product gRPCServerCLI
 swift build -c release --product VideoWorkspace
 swift run -c release VideoWorkspace
 ```
@@ -18,7 +19,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 - Imagen + audio usa la voz como referencia de inferencia. Para mantener el primer cuadro, usa una foto con la relación de aspecto del perfil. Con otra proporción, el motor puede usarla como referencia de estilo.
 - Imagen + video usa el clip como referencia de movimiento y las imágenes en el tablero de referencias. Requiere fuerza 1. El audio opcional solo sustituye la pista al exportar. La combinación de ambas referencias temporales requiere el modo conjunto experimental.
 - La pista original se limita a la duración del video. Si es corta, queda silencio al final. La toma base permanece aunque falle la mezcla. El montaje con AVFoundation puede recodificar la imagen.
-- Ajustes iniciales de 56 cuadros y 8 pasos. Los resultados se guardan en Películas/VideoWorkspace, en una carpeta única por ejecución.
+- El inicio es un lienzo de 512 × 512 sin modelo. El Perfil I configura 56 cuadros y 8 pasos. Los resultados se guardan en Películas/VideoWorkspace, en una carpeta única por ejecución.
 
 ## Verificación sin descargar modelos
 
@@ -132,3 +133,15 @@ Con una referencia o un trazo visible, pulsa la varita y elige un punto del lien
 ## Selector y valores decimales
 
 Abrir un lienzo nuevo al iniciar la app. Comprobar que Desactivado y 512 × 512 aparecen sin avisos de archivos faltantes. Dibujar y editar Fuerza con 62,5% seguido de Tabulador y 38.2 seguido de Retorno. El deslizador debe reflejar 0,625 y 0,382. Si está instalado el modelo compatible, elegir Perfil I desde el selector. Comprobar el peso 0,0625, desactivar el modelo y volver una revisión. No pulsar Generar. La prueba automática valida la persistencia sin modelo, el perfil y el cambio de arquitectura sin invocar el motor.
+
+## Servidor local gRPC
+
+Para empaquetar la aplicación, incluir gRPCServerCLI al lado de VideoWorkspace dentro de Contents/MacOS. Firmar el auxiliar antes de firmar el paquete. Para comprobar el ejecutable compilado en SwiftPM, ejecutar
+
+```sh
+python3 Apps/VideoWorkspaceTests/ServerChecks.py .build/release/gRPCServerCLI
+```
+
+La prueba inicia el servicio con una carpeta temporal vacía, comprueba el Echo autenticado y verifica el cierre del puerto cuando se corta la entrada del proceso. No solicita inferencias.
+
+El servicio se inicia manualmente en Avanzado o Todos. Seleccionar un puerto disponible entre 1024 y 65535 y activar Habilitar. El servidor escucha en 127.0.0.1 con TLS. Usar un cliente compatible con los certificados de Draw Things y configurar su secreto compartido con Copiar clave de sesión. La clave cambia en cada inicio. Los clientes autorizados pueden solicitar inferencias al motor. El proceso utiliza la carpeta de modelos del momento de la conexión. No se anuncian servicios por Bonjour y la carga de archivos del cliente está desactivada. Para volver a generar desde el panel, detener el servidor con el interruptor o el botón de parada de la barra flotante. No dejarlo activo si no se utiliza.

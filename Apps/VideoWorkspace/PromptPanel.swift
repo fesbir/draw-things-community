@@ -138,8 +138,19 @@ extension Workspace {
             Image(systemName:session.showingResult ? "photo" : "sparkles.rectangle.stack")
           }.buttonStyle(.plain).help(session.showingResult ? "Referencia" : "Resultado")
         }
-        SeedButton(flow:$session.flow)
-        generateControls
+        if let server = session.service {
+          Button {
+            section = 1
+            tab = 1
+            showLeft = true
+          } label: {
+            Label(server.ready ? "gRPC · \(String(server.port))" : "gRPC…",systemImage:"network")
+          }.buttonStyle(.plain).help("Abrir configuración del servidor local")
+          icon("stop.circle","Detener servidor local") { session.stopService() }.disabled(server.stopping)
+        } else {
+          SeedButton(flow:$session.flow)
+          generateControls
+        }
       }
     }.padding(.horizontal,12).frame(height:44).padding(.bottom,5)
   }

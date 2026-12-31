@@ -32,6 +32,9 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
 }
 
 @MainActor final class Session: ObservableObject {
+  @Published var service: WorkspaceService?
+  @Published var servicePort = "7859"
+  @Published var serviceError = ""
   @Published var installed: [Checkpoint] = []
   @Published var effects: [DrawThingsCLI.WorkspaceModel] = []
   let effectDownloads = ModelOperations()
@@ -241,6 +244,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   private var loadedDirectory: URL?
   func reload(_ directory: URL) {
     guard !running else { return }
+    if let service, service.directory != directory { stopService() }
     loadedDirectory = directory
     flow.models = directory
     availableFiles = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
@@ -284,7 +288,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   }
 
   var canStart: Bool {
-    !running && !analyzing && installed.contains(flow.checkpoint) && flow.ready && missingComponents.isEmpty
+    service == nil && !running && !analyzing && installed.contains(flow.checkpoint) && flow.ready && missingComponents.isEmpty
   }
 
   func start() {

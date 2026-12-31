@@ -98,7 +98,7 @@ struct AdvancedOutput: View {
     Card("Conservar original después de reparación","En imágenes fijas, vuelve a colocar los píxeles originales fuera de la máscara. Ajusta el borde para suavizar la transición.") {
       Toggle("Habilitar",isOn:Binding(get:{ flow.preserve ?? true },set:{ session.flow.preserve = $0 }))
         .toggleStyle(.switch).well()
-      if flow.mode == .still {
+      if flow.mode == .still && !flow.modelDisabled {
         Stepper("Desenfoque   \(Int(flow.maskBlur ?? 0)) px",value:Binding(
           get:{ flow.maskBlur ?? 0 },set:{ session.flow.maskBlur = $0 }),in:0...64).well()
         Stepper("Expansión   \(flow.maskOutset ?? 0) px",value:Binding(
