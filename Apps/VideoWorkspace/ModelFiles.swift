@@ -43,3 +43,15 @@ struct ImportPlan: Equatable {
     return args
   }
 }
+
+func copyFinalMedia(_ media: URL, to directory: URL) throws {
+  let fm = FileManager.default
+  guard directory.isFileURL, try directory.resourceValues(forKeys:[.isDirectoryKey]).isDirectory == true,
+    ["mp4","png"].contains(media.pathExtension.lowercased()) else { throw CocoaError(.fileWriteUnknown) }
+  let id = UUID().uuidString
+  let temporary = directory.appendingPathComponent("." + id + ".partial")
+  let target = directory.appendingPathComponent("Toma-" + id).appendingPathExtension(media.pathExtension)
+  defer { try? fm.removeItem(at:temporary) }
+  try fm.copyItem(at:media,to:temporary)
+  try fm.moveItem(at:temporary,to:target)
+}

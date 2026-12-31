@@ -1692,6 +1692,9 @@ enum ModelDownloader {
     try FileManager.default.createDirectory(
       at: localURL.deletingLastPathComponent(), withIntermediateDirectories: true)
     let expectedSHA = ModelZoo.fileSHA256ForModelDownloaded(file)
+      ?? UpscalerZoo.fileSHA256ForModelDownloaded(file)
+      ?? EverythingZoo.fileSHA256ForModelDownloaded(file)
+      ?? TextGenerationZoo.fileSHA256ForModelDownloaded(file)
     let semaphore = DispatchSemaphore(value: 0)
     var outputError: Error?
     let progressPrinter = DownloadProgressPrinter(
@@ -6319,6 +6322,20 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
       return entries
     }
 
+    public static func workspaceEffects() -> [WorkspaceModel] {
+      var effects = UpscalerZoo.availableSpecifications.map { spec in
+        WorkspaceModel(file:spec.file,name:spec.name,kind:"upscaler",family:"Escaladores",
+          version:String(spec.scaleFactor.rawValue),components:[spec.file],
+          builtin:UpscalerZoo.isBuiltinUpscaler(spec.file),prefix:"")
+      }
+      for spec in EverythingZoo.builtinSpecifications {
+        guard let parser = spec.parsenet else { continue }
+        effects.append(WorkspaceModel(file:spec.file,name:spec.name,kind:"face",family:"Restauración facial",
+          version:"1",components:[spec.file,parser],builtin:true,prefix:""))
+      }
+      return effects
+    }
+
     /// Only accept components described by the built-in catalogs. User filenames never go online.
     public static func installWorkspaceModel(_ model: WorkspaceModel, directory: URL,
       context: DrawThingsCLIContext) throws {
@@ -6330,7 +6347,11 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
       // A custom specification may shadow a built-in file identifier. Do not
       // request any custom dependency names from the distribution server.
       let expected: [String]
-      if model.kind == "analysis", let entry = analysisModels.first(where:{ $0.file == model.file }) {
+      if ["upscaler","face"].contains(model.kind), let effect = workspaceEffects().first(where:{
+        $0.builtin && $0.kind == model.kind && $0.file == model.file
+      }) {
+        expected = effect.components
+      } else if model.kind == "analysis", let entry = analysisModels.first(where:{ $0.file == model.file }) {
         expected = entry.components
       } else if model.kind == "lora", let spec = LoRAZoo.builtinSpecifications.first(where:{ $0.file == model.file }) {
         expected = LoRAZoo.filesToDownload(spec).map(\.file)

@@ -33,6 +33,11 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
 
 @MainActor final class Session: ObservableObject {
   @Published var installed: [Checkpoint] = []
+  @Published var effects: [DrawThingsCLI.WorkspaceModel] = []
+  let effectDownloads = ModelOperations()
+  @Published var destination = UserDefaults.standard.string(forKey:"MediaDestination").map { URL(fileURLWithPath:$0) } {
+    didSet { UserDefaults.standard.set(destination?.path,forKey:"MediaDestination") }
+  }
   @Published var models: [DrawThingsCLI.WorkspaceModel] = []
   @Published var components = ComponentIndex()
   @Published var catalog: [Checkpoint] = []
@@ -202,7 +207,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     availableFiles = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
       .filter { $0.hasSuffix(".ckpt") && $0 != Workflow.turboFile }.sorted()
     models = DrawThingsCLI.workspaceModels(in:directory)
-    components = ComponentIndex(directory:directory,files:Set(models.flatMap(\.components) + availableFiles + [Workflow.turboFile]))
+    effects = DrawThingsCLI.workspaceEffects()
+    components = ComponentIndex(directory:directory,files:Set((models + effects).flatMap(\.components) + availableFiles + [Workflow.turboFile]))
     catalog = models.filter { !$0.isAdapter }.map(\.checkpoint)
       .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     installed = catalog.filter { components.bytes[$0.file] != nil }
@@ -233,7 +239,11 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     var files = models.filter { selected.contains($0.file) }.flatMap(\.components)
     files += selected
     if flow.turbo && flow.checkpoint.kind == "ref2va" { files.append(Workflow.turboFile) }
-    return components.missing(files)
+    files += flow.effectFiles
+    var missing = components.missing(files)
+    if let upscaler = flow.upscaler, !effects.contains(where:{ $0.kind == "upscaler" && $0.file == upscaler }),
+      !missing.contains(upscaler) { missing.append(upscaler) }
+    return missing
   }
 
   func start() {
@@ -307,7 +317,9 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
               self.lastMark = (n, now)
               self.step = min(n+1, request.steps)
               self.status = n >= request.steps ? "Decodificando" : "Paso \(n+1) de \(request.steps)"
-            case .imageDecoded: self.status = "Exportando"
+            case .imageDecoded: self.status = "Imagen decodificada"
+            case .faceRestored: self.status = "Restauración facial completa"
+            case .imageUpscaled: self.status = "Ampliación completa"
             default: break
             }
           }
@@ -346,6 +358,14 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       }
       guard record(output) else { return }
       status = request.mode == .still ? "Imagen lista" : "Video listo"
+      if let destination, let final = output {
+        do {
+          try await Task.detached(priority:.utility) {
+            try copyFinalMedia(final,to:destination)
+          }.value
+          status += " · Copia guardada"
+        } catch { status += " · Falló la copia. " + error.localizedDescription }
+      }
     } catch {
       status = (output == nil ? "" : "Toma guardada. Falló el montaje. ") + error.localizedDescription
     }

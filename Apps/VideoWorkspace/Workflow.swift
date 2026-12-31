@@ -49,6 +49,37 @@ struct Workflow: Codable, Identifiable, Equatable {
   var adapters: [String: Double]?
   var controls: [String: Double]?
   var tiles: Bool?
+  var decodeGeometry: TileGeometry?
+  var diffusionTiles: Bool?
+  var diffusionGeometry: TileGeometry?
+  var upscaler: String?
+  var upscaleFactor: Int?
+  var restoreFace: Bool?
+  var preserve: Bool?
+  var maskBlur: Double?
+  var maskOutset: Int?
+  static let restorationFiles = ["restoreformer_v1.0_f16.ckpt","parsenet_v1.0_f16.ckpt"]
+  var effectFiles: [String] {
+    (upscaler.map { [$0] } ?? []) + (restoreFace == true ? Self.restorationFiles : [])
+  }
+  struct TileGeometry: Codable, Equatable {
+    var width: Int
+    var height: Int
+    var overlap: Int
+    var valid: Bool {
+      [width,height].allSatisfy { (384...2048).contains($0) && $0 % 64 == 0 } &&
+        (0...min(width,height)/3).contains(overlap) && overlap % 64 == 0
+    }
+    static let decoding = TileGeometry(width:640,height:640,overlap:128)
+    static let diffusion = TileGeometry(width:1024,height:1024,overlap:128)
+  }
+  var effectsValid: Bool {
+    guard effectFiles.allSatisfy({ !$0.hasPrefix(".") && $0.hasSuffix(".ckpt") && ($0 as NSString).lastPathComponent == $0 }),
+      [2,4].contains(upscaleFactor ?? 2), (0...64).contains(maskBlur ?? 0),
+      (-64...64).contains(maskOutset ?? 0), decodeGeometry?.valid != false,
+      diffusionGeometry?.valid != false else { return false }
+    return true
+  }
   var layers: [Layer]?
   var maskImage: URL?
   var strokes: [Stroke]?
@@ -83,7 +114,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var fixedStrength: Bool { mode == .motion || mode == .joint || mode == .voice }
   var model: String { checkpoint.file }
   var ready: Bool {
-    guard checkpoint.modes.contains(mode), !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+    guard effectsValid, checkpoint.modes.contains(mode), !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       (0...2147483647).contains(seed), (1...100).contains(steps),
       [width,height].allSatisfy({ (128...2048).contains($0) && $0 % 64 == 0 }) else { return false }
     guard (0...1).contains(strength ?? 1), (0...30).contains(guidance ?? 1),
@@ -99,6 +130,16 @@ struct Workflow: Codable, Identifiable, Equatable {
     sampler = nil
     strength = nil
     turboWeight = nil
+    upscaler = nil
+    upscaleFactor = nil
+    restoreFace = nil
+    preserve = nil
+    maskBlur = nil
+    maskOutset = nil
+    tiles = nil
+    decodeGeometry = nil
+    diffusionTiles = nil
+    diffusionGeometry = nil
     adapters = nil
     controls = nil
     checkpoint = next
@@ -136,6 +177,25 @@ struct Workflow: Codable, Identifiable, Equatable {
     var config = [String: Any]()
     if let sampler { config["sampler"] = sampler }
     if let tiles { config["tiledDecoding"] = tiles }
+    if let diffusionTiles { config["tiledDiffusion"] = diffusionTiles }
+    for (key,geometry) in [("decoding",tiles == true ? decodeGeometry : nil),
+      ("diffusion",diffusionTiles == true ? diffusionGeometry : nil)] {
+      guard let geometry else { continue }
+      config[key + "TileWidth"] = geometry.width
+      config[key + "TileHeight"] = geometry.height
+      config[key + "TileOverlap"] = geometry.overlap
+    }
+    files += effectFiles.map { models.appendingPathComponent($0) }
+    if let upscaler {
+      config["upscaler"] = upscaler
+      config["upscalerScaleFactor"] = upscaleFactor ?? 0
+    }
+    if restoreFace == true { config["faceRestoration"] = Self.restorationFiles[0] }
+    if mode == .still {
+      if let preserve { config["preserveOriginalAfterInpaint"] = preserve }
+      if let maskBlur { config["maskBlur"] = maskBlur }
+      if let maskOutset { config["maskBlurOutset"] = maskOutset }
+    }
     var loras = adapters ?? [:]
     if turbo && checkpoint.kind == "ref2va" {
       loras[Self.turboFile] = turboWeight ?? 0.0625

@@ -85,3 +85,11 @@ Proyectos reúne la edición actual, el último estado de cada historial y los f
 Exportar crea una carpeta .vwproject dentro del destino elegido. El formato propio contiene Project.json y copias de los medios, incluidos los resultados, las capas ocultas y las entradas de referencias. También incluye textos, nombres y parámetros. Revisa su contenido antes de compartirlo. La exportación completa incluye versiones anteriores y requiere que estén disponibles sus archivos. Para limitar los datos a la edición seleccionada usa Exportar solo esta versión. Los pesos de modelos se excluyen.
 
 Importar copia los medios a la biblioteca local, conserva las relaciones entre versiones y asigna nuevos identificadores al proyecto y su historial. Utiliza la carpeta de modelos actual. Solo admite archivos multimedia regulares sin enlaces simbólicos y un manifiesto de hasta 128 MiB. Usa proyectos de confianza. Las pruebas sintéticas comprueban la separación entre proyectos, el recorrido de ida y vuelta, la deduplicación de archivos, el rechazo de rutas externas y la conservación de máscaras.
+
+## Salida y memoria
+
+En Avanzado o Todos, Amplificador utiliza el catálogo UpscalerZoo. El tamaño final es una estimación según el factor nativo o el elegido. RestoreFormer requiere también ParseNet. Seleccionar un componente oficial ausente muestra una confirmación y requiere volver a elegirlo tras la instalación. Se comprobó la cancelación sin instalar pesos. El motor decide si aplica cada operación según el modelo y el tipo de salida.
+
+Conservar original después de reparación se aplica a imágenes fijas. La expansión puede ser negativa para reducir la zona de transición. Las tarjetas de mosaicos permiten usar los valores del modelo o fijar por separado ancho, alto y solapamiento para la difusión y la decodificación. Los tamaños se envían en píxeles, en múltiplos de 64. El ajuste de mosaicos no implica una mejora medida del rendimiento.
+
+Guardar medios generados en es una preferencia local de la aplicación. Cuando se elige una carpeta, se conserva la toma de trabajo y se copia el PNG o MP4 final con un identificador único. La carpeta adicional no recibe los registros, el flujo ni la tabla de medidas. Esta preferencia no viaja en los proyectos.

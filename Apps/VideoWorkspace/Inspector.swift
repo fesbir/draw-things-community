@@ -199,6 +199,7 @@ extension Workspace {
         }
         if !session.missingComponents.isEmpty {
           Button("Faltan archivos (\(session.missingComponents.count)) · Revisar") {
+            if !Set(session.missingComponents).isDisjoint(with:flow.effectFiles) { tab = 1; return }
             session.search = flow.model
             session.browsing = true
           }.buttonStyle(.plain).foregroundStyle(.orange).font(.caption).padding(.leading,9)
@@ -254,14 +255,10 @@ extension Workspace {
 
   var advanced: some View {
     Group {
+      AdvancedOutput(session:session)
       adapters(true)
-      Card("Decodificación por mosaicos","Divide la decodificación en regiones para reducir la memoria necesaria. El efecto depende del modelo.") {
-        Picker("Mosaicos",selection:$session.flow.tiles) {
-          Text("Modelo").tag(nil as Bool?)
-          Text("Sí").tag(Optional(true))
-          Text("No").tag(Optional(false))
-        }.pickerStyle(.segmented).labelsHidden().well()
-      }
+      TileCard(enabled:$session.flow.tiles,geometry:$session.flow.decodeGeometry,decode:true)
+      TileCard(enabled:$session.flow.diffusionTiles,geometry:$session.flow.diffusionGeometry,decode:false)
       Card("Modelos locales","La generación utiliza únicamente archivos locales. Cambia la carpeta para actualizar el catálogo.") {
         Button("Elegir carpeta…") { modelsFolder() }.well()
         Text(flow.models.path).font(.caption).textSelection(.enabled)

@@ -63,10 +63,53 @@ import Metal
     precondition(config["sampler"] as? Int == 16)
     precondition((config["controls"] as? [[String: Any]])?.first?["weight"] as? Double == 0.75)
     precondition((config["loras"] as? [[String: Any]])?.first?["weight"] as? Double == 0.2)
+    flow.upscaler = "realesrgan_x4plus_f16.ckpt"
+    flow.upscaleFactor = 2
+    flow.restoreFace = true
+    flow.preserve = false
+    flow.maskBlur = 6
+    flow.maskOutset = -4
+    flow.tiles = true
+    flow.decodeGeometry = .decoding
+    flow.diffusionTiles = true
+    flow.diffusionGeometry = .diffusion
+    do {
+      _ = try flow.arguments(output:output)
+      preconditionFailure("Missing postprocessing files should block inference")
+    } catch {}
+    for file in flow.effectFiles { try Data([1]).write(to:dir.appendingPathComponent(file)) }
+    let enhanced = try flow.arguments(output:output)
+    let options = try JSONSerialization.jsonObject(with:Data(enhanced[enhanced.firstIndex(of:"--config-json")!+1].utf8)) as! [String:Any]
+    precondition(options["faceRestoration"] as? String == "restoreformer_v1.0_f16.ckpt")
+    precondition(options["upscaler"] as? String == flow.upscaler && options["upscalerScaleFactor"] as? Int == 2)
+    precondition(options["preserveOriginalAfterInpaint"] as? Bool == false)
+    precondition(options["maskBlur"] as? Double == 6 && options["maskBlurOutset"] as? Int == -4)
+    precondition(options["decodingTileWidth"] as? Int == 640 && options["diffusionTileHeight"] as? Int == 1024)
+    precondition(options["diffusionTileOverlap"] as? Int == 128 && options["tiledDiffusion"] as? Bool == true)
+    let savedEffects = try JSONDecoder().decode(Workflow.self,from:JSONEncoder().encode(flow))
+    precondition(flow == savedEffects)
+    flow.decodeGeometry?.overlap = 512
+    precondition(!flow.ready)
+    flow.decodeGeometry = .decoding
+    flow.upscaler = "../outside.ckpt"
+    precondition(!flow.ready)
+    flow.upscaler = savedEffects.upscaler
+    let target = dir.appendingPathComponent("Final")
+    try FileManager.default.createDirectory(at:target,withIntermediateDirectories:false)
+    try copyFinalMedia(flow.image!,to:target)
+    try copyFinalMedia(flow.image!,to:target)
+    let copies = try FileManager.default.contentsOfDirectory(at:target,includingPropertiesForKeys:nil)
+    precondition(copies.count == 2 && copies.allSatisfy { $0.pathExtension == "png" })
+    for copy in copies {
+      let contents = try Data(contentsOf:copy)
+      precondition(contents == Data([0]))
+    }
+    print("Upscaling, RestoreFormer, mask boundaries, tile geometry and separate output copies OK")
     flow.sampler = 20
     precondition(!flow.ready)
     flow.select(.initial)
     precondition(flow.sampler == nil && flow.adapters == nil && flow.controls == nil)
+    precondition(flow.effectFiles.isEmpty && flow.tiles == nil && flow.diffusionTiles == nil)
     print("Sampler, CFG, img2img, LoRA, Control OK")
     flow.video = nil
     flow.width = 768
