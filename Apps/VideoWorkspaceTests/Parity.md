@@ -6,14 +6,14 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.60 | Diferencias pendientes |
+| Área | Video Workspace 0.61 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
 | Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
 | Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, máscaras complejas, calibración de coordenadas y sincronía audiovisual con clips reales |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
-| Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
+| Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Intercambio de JSON del motor y listas de ConfigurationZoo. Falta verificar el tipo privado del portapapeles de Draw Things |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia y entradas, descarga con confirmación, descarga HTTPS de SafeTensors, análisis e importación local | Mezcla de modelos, verificación de archivos sin huella publicada y pruebas de descarga y conversión con modelos completos |
 | LoRA | Catálogo local y oficial, conversión, copia entre catálogos y papelera recuperable | Faltan los decodificadores auxiliares y la verificación con pesos reales de cada familia |
@@ -406,3 +406,11 @@ La inspección de accesibilidad de Draw Things confirmó Auto, 100 %, dimensione
 Se inspeccionaron capturas SwiftUI aisladas de Básico, Avanzado y Todos, de la ventana de 760 × 580, de las dos descripciones a 987 × 740 y del lienzo a 1460 × 900. Las vistas aisladas no muestran los botones del marco de macOS. Siguen existiendo diferencias de texto, símbolos, tratamiento de materiales y accesos laterales. Flujos y Modelos conservan accesos propios.
 
 Desde macOS 14 el pellizco usa el punto inicial del gesto y actualiza el porcentaje durante la ampliación. En macOS 13 se mantiene el centro. Las pruebas comprueban que el punto conserva sus coordenadas relativas con tres ajustes, tres anclas y cinco factores de escala, incluidos los topes del 10 % y el 600 %. Falta contrastar el gesto en un trackpad físico con Draw Things.
+
+## Intercambio de configuraciones · 0.61
+
+Copiar conserva el formato privado de Video Workspace y, con modelo elegido, añade texto JSON con ajustes de JSGenerationConfiguration. Importar y pegar admiten un diccionario de ajustes, una configuración con nombre o una lista como custom_configs.json. Se pueden revisar las entradas individualmente y guardarlas en Mis configuraciones. Aplicar requiere el modelo instalado. La opción de exportar guarda una lista con nombre y excluye descripciones, imágenes, voz, vídeos, ubicaciones de archivos y nombres del proyecto. Los nombres de los archivos de modelo, LoRA y Control forman parte de la configuración.
+
+Se validó una configuración sintética con MiniMax H3, 768 × 1408, 56 cuadros, 8 pasos, semilla 1503, Turbo 0,0625 y un Control de prueba. La prueba aislada combinó el JSON con los valores por defecto de JSGenerationConfiguration, ejecutó createGenerationConfiguration y volvió a codificar el objeto nativo. El segundo ciclo dio el mismo diccionario. Los controles incluyen intervalos, prioridad, entrada y lista de bloques. Se verificaron las 68 fichas del catálogo local y se inspeccionaron el menú y la vista previa fuera de pantalla.
+
+Queda comprobar el intercambio con la aplicación comercial. El formato externo no representa las rutas multimedia, el modo experimental de referencias ni la secuencia propia de semillas. Si el modelo permite el modo actual, este se conserva. Se rechazan archivos de más de 4 MB, listas de más de 512 entradas, lotes paralelos, archivos repetidos dentro del mismo grupo y parámetros incompatibles. Los adaptadores se ordenan por archivo al enviar la configuración al motor. Los campos desconocidos del diccionario de generación se indican en la vista previa. Una semilla −1 conserva la semilla del proyecto.

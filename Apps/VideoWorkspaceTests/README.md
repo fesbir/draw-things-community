@@ -124,6 +124,8 @@ curl -fsS https://models.drawthings.ai/configs.json -o /tmp/VideoWorkspaceConfig
 CONFIG_INDEX=/tmp/VideoWorkspaceConfigs.json /tmp/VideoWorkspaceChecks
 ```
 
+Las pruebas de intercambio de ajustes usan archivos sintéticos y no acceden al portapapeles del sistema. Comprueban la entrada directa de JSON del motor y la lista de ConfigurationZoo, el modo de referencias, los parámetros de Control y LoRA, la exclusión de medios y descripciones y el rechazo de valores incompatibles. Para comparar la configuración manualmente, usar Configuraciones → … → Exportar JSON e Importar JSON. Revisar los campos omitidos antes de aplicar. No hace falta iniciar una generación.
+
 ## Encuadre y selección por color
 
 En un lienzo vacío se muestran las herramientas. El botón de texto permite pasar al editor de descripciones. Los accesos junto a Auto ajustan al ancho o rellenan la vista. El menú de porcentaje también permite cambiar el zoom y transferir la posición entre ventanas compatibles.

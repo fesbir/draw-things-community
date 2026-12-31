@@ -444,10 +444,27 @@ struct Workflow: Codable, Identifiable, Equatable {
       if mode == .joint { args.append("--experimental-joint-references") }
       if soundtrack, let audio { files.append(audio) }
     }
+    let config = try engineSettings()
+    if let file = extras?.refinerModel { files.append(models.appendingPathComponent(file)) }
+    files += effectFiles.map { models.appendingPathComponent($0) }
+    for control in [false,true] {
+      files += adapterWeights(control:control).keys.map { models.appendingPathComponent($0) }
+    }
+    if !config.isEmpty {
+      let json = try JSONSerialization.data(withJSONObject: config)
+      args += ["--config-json", String(decoding: json, as: UTF8.self)]
+    }
+    for url in files where !url.isFileURL || !FileManager.default.isReadableFile(atPath: url.path) {
+      throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: url.path])
+    }
+    return args
+  }
+
+  // Shared by the local CLI and settings exchange. No prompts, project paths or media.
+  func engineSettings() throws -> [String:Any] {
     var config = [String: Any]()
     if let extras {
       config = try JSONSerialization.jsonObject(with:JSONEncoder().encode(extras)) as? [String:Any] ?? [:]
-      if let file = extras.refinerModel { files.append(models.appendingPathComponent(file)) }
     }
     if let effectiveNoiseMode { config["seedMode"] = effectiveNoiseMode.rawValue }
     if let sampler { config["sampler"] = sampler }
@@ -462,7 +479,6 @@ struct Workflow: Codable, Identifiable, Equatable {
       config[key + "TileHeight"] = geometry.height
       config[key + "TileOverlap"] = geometry.overlap
     }
-    files += effectFiles.map { models.appendingPathComponent($0) }
     if let upscaler {
       config["upscaler"] = upscaler
       config["upscalerScaleFactor"] = upscaleFactor ?? 0
@@ -481,7 +497,6 @@ struct Workflow: Codable, Identifiable, Equatable {
       config[key] = try entries.keys.sorted().map { file -> [String: Any] in
         guard file.hasSuffix(".ckpt"), (file as NSString).lastPathComponent == file,
           let weight = entries[file], (-2...2).contains(weight) else { throw CocoaError(.fileReadUnknown) }
-        files.append(models.appendingPathComponent(file))
         var item: [String: Any] = ["file": file, "weight": weight]
         if key == "loras" { item["mode"] = adapterModes?[file] }
         if file == Self.turboFile { item["version"] = "minimax_h3" }
@@ -492,14 +507,7 @@ struct Workflow: Codable, Identifiable, Equatable {
         return item
       }
     }
-    if !config.isEmpty {
-      let json = try JSONSerialization.data(withJSONObject: config)
-      args += ["--config-json", String(decoding: json, as: UTF8.self)]
-    }
-    for url in files where !url.isFileURL || !FileManager.default.isReadableFile(atPath: url.path) {
-      throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: url.path])
-    }
-    return args
+    return config
   }
 }
 

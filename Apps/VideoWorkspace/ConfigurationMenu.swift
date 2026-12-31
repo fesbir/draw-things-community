@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct ConfigurationMenu: View {
   @ObservedObject var session: Session
@@ -13,6 +14,7 @@ struct ConfigurationMenu: View {
   @ViewState private var failure = ""
   @ViewState private var refreshing = false
   @ViewState private var hovered: String?
+  @ViewState private var imported:[Preset] = []
   @ViewState private var community: [Preset] = []
   @ViewState private var local: [Preset] = []
   @FocusState private var focused: Bool
@@ -42,19 +44,69 @@ struct ConfigurationMenu: View {
   private func copy() {
     do {
       let data = try JSONEncoder().encode(Preset(session.flow,name:"Configuración copiada"))
+      let item = NSPasteboardItem()
+      guard item.setData(data,forType:Self.pasteType) else { throw CocoaError(.fileWriteUnknown) }
+      if !session.flow.modelDisabled {
+        let json = try Preset.exportSettings(session.flow)
+        guard item.setString(String(decoding:json,as:UTF8.self),forType:.string) else {
+          throw CocoaError(.fileWriteUnknown)
+        }
+      }
       let board = NSPasteboard.general
       board.clearContents()
-      guard board.setData(data,forType:Self.pasteType) else { throw CocoaError(.fileWriteUnknown) }
+      guard board.writeObjects([item]) else { throw CocoaError(.fileWriteUnknown) }
       open = false
     } catch { failure = error.localizedDescription }
   }
-  private func paste() {
-    guard let data = NSPasteboard.general.data(forType:Self.pasteType), data.count <= 800_000,
-      let value = try? JSONDecoder().decode(Preset.self,from:data), value.model.isEmpty || Preset.validFile(value.model)
-    else { failure = "Configuración no válida"; return }
+
+  private func review(_ items:[Preset]) {
+    failure = ""
+    query = ""
     includeNegative = false
-    selected = value
+    imported = items
+    selected = items.count == 1 ? items.first : nil
   }
+
+  private func paste() {
+    let board = NSPasteboard.general
+    if let data = board.data(forType:Self.pasteType), data.count <= 800_000,
+      let value = try? JSONDecoder().decode(Preset.self,from:data),
+      value.model.isEmpty || Preset.validFile(value.model) {
+      review([value])
+    } else if let text = board.string(forType:.string), text.utf8.count <= 4_000_000,
+      let items = try? Preset.exchange(Data(text.utf8)) {
+      review(items)
+    } else { failure = "El portapapeles no contiene una configuración compatible." }
+  }
+
+  private func loadJSON() {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.json]
+    panel.title = "Revisar configuraciones de Draw Things"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do {
+      let handle = try FileHandle(forReadingFrom:url)
+      defer { try? handle.close() }
+      let bytes = try handle.read(upToCount:4_000_001) ?? Data()
+      review(try Preset.exchange(bytes))
+    } catch {
+      failure = "No se pudo leer la configuración. Comprueba el modelo, los parámetros y el tamaño del JSON (máximo 4 MB)."
+    }
+  }
+
+  private func saveJSON() {
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.json]
+    panel.nameFieldStringValue = "Configuración.json"
+    panel.message = "Guarda ajustes de generación para Draw Things sin textos, rutas ni medios del proyecto."
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do {
+      try Preset.exportSettings(session.flow,named:url.deletingPathExtension().lastPathComponent)
+        .write(to:url,options:.atomic)
+      open = false
+    } catch { failure = error.localizedDescription }
+  }
+
   private func refresh() async {
     refreshing = true
     defer { refreshing = false }
@@ -114,9 +166,22 @@ struct ConfigurationMenu: View {
             Divider().padding(5)
             row("Copiar configuración",symbol:"doc.on.doc",action:copy)
             row("Pegar configuración",symbol:"doc.on.clipboard",action:paste)
-              .disabled(NSPasteboard.general.types?.contains(Self.pasteType) != true)
+              .help("Admite configuraciones de Video Workspace y JSON de Draw Things")
+            row("Importar JSON…",symbol:"square.and.arrow.down",action:loadJSON)
+            row("Exportar JSON…",symbol:"square.and.arrow.up",action:saveJSON)
+              .disabled(session.flow.modelDisabled)
             row("Restablecer a lo recomendado",symbol:"arrow.counterclockwise") { open = false; recommend() }
               .disabled(session.flow.modelDisabled)
+            Divider().padding(5)
+          }
+          if !imported.isEmpty {
+            HStack {
+              Text("Por revisar (\(imported.count))").bold()
+              Spacer()
+              Button { imported = [] } label: { Image(systemName:"xmark.circle") }
+                .buttonStyle(.plain).help("Descartar lista importada")
+            }.padding(8)
+            items(imported)
             Divider().padding(5)
           }
           if local.contains(where:matches) {
@@ -131,7 +196,7 @@ struct ConfigurationMenu: View {
               .buttonStyle(.plain).disabled(refreshing).help("Actualizar configuraciones de Draw Things")
           }.font(.system(size:12)).foregroundStyle(.secondary).padding(8)
           items(community)
-          if !community.contains(where:matches) && !local.contains(where:matches) {
+          if !community.contains(where:matches) && !local.contains(where:matches) && !imported.contains(where:matches) {
             Text(refreshing ? "Actualizando…" : "Sin resultados").foregroundStyle(.secondary).padding()
           }
         }
@@ -142,29 +207,55 @@ struct ConfigurationMenu: View {
   @ViewBuilder private func preview(_ item: Preset) -> some View {
     Button("‹ Configuraciones") { selected = nil }
     Text(item.name).font(.headline)
-    Text(item.model.isEmpty ? "Desactivado" : item.model).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+    if item.name != item.model { Text(item.model.isEmpty ? "Desactivado" : item.model).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+    if let omitted = item.omitted, !omitted.isEmpty {
+      DisclosureGroup("Ajustes omitidos (\(omitted.count))") {
+        Text(omitted.joined(separator:", ")).font(.caption).textSelection(.enabled)
+      }.font(.caption).foregroundStyle(.secondary)
+    }
+    if imported.contains(where:{ $0.id == item.id }) {
+      Button("Guardar en Mis configuraciones") {
+        var saved = item
+        saved.id = UUID()
+        store([saved] + local)
+        guard local.first?.id == saved.id else { return }
+        imported.removeAll { $0.id == item.id }
+      }
+    }
     Divider()
     if let model = item.model.isEmpty ? Checkpoint.disabled : session.installed.first(where:{ $0.file == item.model }) {
       if let w = try? item.applying(to:session.flow,checkpoint:model,includeNegative:includeNegative) {
-        Text("\(w.width) × \(w.height)  ·  \(w.steps) pasos")
+        Text("\(String(w.width)) × \(String(w.height))  ·  \(w.steps) pasos")
         if w.mode != .still { Text("\(w.frames) cuadros  ·  \(w.mode.rawValue)") }
         if let sampler = w.sampler { Text(Workflow.samplers[sampler]) }
         if let guidance = w.guidance { Text("Guía  \(guidance.formatted())") }
         if let shift = w.shift { Text("Desplazamiento  \(shift.formatted())") }
         Text("Semilla  \(String(w.seed))")
         if let mode = w.effectiveNoiseMode { Text(mode.label) }
-        if (w.repetitions ?? 1) > 1 { Text(w.sequence.label) }
+        if let count = w.repetitions, count > 1 { Text("\(count) tomas · \(w.sequence.label)") }
         Text("LoRA  \(w.adapterWeights(control:false).count)  ·  Control  \(w.controls?.count ?? 0)")
+        ForEach(w.adapterWeights(control:false).keys.sorted(),id:\.self) { file in
+          Text("LoRA · \(file) · \((w.adapterWeights(control:false)[file] ?? 0).formatted())")
+            .font(.caption).textSelection(.enabled)
+        }
+        ForEach((w.controls ?? [:]).keys.sorted(),id:\.self) { file in
+          Text("Control · \(file) · \((w.controls?[file] ?? 0).formatted())")
+            .font(.caption).textSelection(.enabled)
+        }
         if let negative = item.negative, !negative.isEmpty {
           Toggle("Incluir descripción negativa",isOn:$includeNegative)
           Text(negative).font(.caption).lineLimit(4).help(negative)
         }
-        Button("Aplicar configuración") {
+        Button {
           guard !session.running, session.record() else { return }
           session.flow = w
           session.record(action:"Configuración · " + item.name)
           open = false
-        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        } label: {
+          Text("Aplicar configuración").foregroundStyle(.white).fontWeight(.medium)
+            .frame(maxWidth:.infinity,minHeight:30)
+            .background(Color(red:0.76,green:0.21,blue:0.15),in:RoundedRectangle(cornerRadius:7))
+        }.buttonStyle(.plain).keyboardShortcut(.defaultAction)
       } else { Text("Estos parámetros son incompatibles con el modelo o el flujo actual.") }
     } else {
       Text("Este modelo no está instalado. Puedes revisar sus componentes antes de descargarlo.")

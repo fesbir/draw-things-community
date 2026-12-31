@@ -239,6 +239,66 @@ import Metal
     let presetCopy = try saved.applying(to:presetTarget,checkpoint:presetTarget.checkpoint)
     precondition(presetCopy.width == 768 && presetCopy.controlImage == presetTarget.controlImage && presetCopy.models == presetTarget.models)
     precondition(presetCopy.id == presetTarget.id && presetCopy.negative == "keep" && presetCopy.image == nil)
+    do {
+      var input = source
+      input.mode = .motion
+      input.width = 768
+      input.height = 1408
+      input.frames = 56
+      input.seed = 1503
+      input.guidance = 1
+      input.maskBlur = 3.25
+      input.maskOutset = -2
+      input.preserve = false
+      input.negative = "private negative"
+      input.sampler = 16
+      input.repetitions = 3
+      input.controls = ["pose.ckpt":0.75]
+      input.controlSettings = ["pose.ckpt":ControlSettings(start:0.1,end:0.9,priority:.control,
+        input:"pose",pooling:true,downsampling:2,blocks:"one, two, three",noPrompt:true,
+        originalTargets:["one, two","three"])]
+      input.diffusionTiles = true
+      input.diffusionGeometry = .diffusion
+      input.extras = EngineOptions(teaCache:true,teaCacheStart:5,teaCacheEnd:-1,teaCacheMaxSkipSteps:3)
+      input.extras?.cropLeft = -32
+      input.extras?.colorCalibration = "lab"
+      input.extras?.stage2Steps = 21
+      input.extras?.solAttentionStart = 5
+      input.extras?.compressionArtifacts = "jpeg"
+      input.extras?.snapbackBlur = 8
+      input.extras?.imagePriorSteps = 4
+      input.extras?.cfgZeroInitSteps = 3
+      var dest = presetTarget
+      dest.mode = .joint
+      dest.video = dir.appendingPathComponent("selected.mov")
+      for name in [String?.none,"Settings"] {
+        let blob = try Preset.exportSettings(input,named:name)
+        let text = String(decoding:blob,as:UTF8.self)
+        precondition(!text.contains("private") && !text.contains(dir.path) && !text.contains("file://"))
+        let preset = try Preset.exchange(blob)[0]
+        precondition(preset.omitted == nil)
+        let next = try preset.applying(to:dest,checkpoint:dest.checkpoint)
+        precondition(next.seed == 1503 && next.mode == .joint && next.video == dest.video)
+        precondition(next.width == 768 && next.height == 1408 && next.frames == 56 && next.steps == 8)
+        precondition(next.guidance == 1 && next.repetitions == 3 && next.turbo && next.turboWeight == 0.0625)
+        precondition(next.controls == input.controls && next.controlSettings == input.controlSettings)
+        precondition(next.diffusionGeometry == .diffusion && next.extras?.teaCacheEnd == -1)
+        precondition(next.negative == "keep" && next.image == nil && next.models == dest.models)
+        precondition(next.maskBlur == 3.25 && next.maskOutset == -2 && next.preserve == false)
+        precondition(next.extras == input.extras)
+      }
+      let partial = try Preset.exchange(Data(#"{"model":"a.ckpt","steps":21,"seed":-1,"prompt":"ignore","source":"ignore"}"#.utf8))[0]
+      let result = try partial.applying(to:dest,checkpoint:Checkpoint(file:"a.ckpt",name:"Image",kind:"image"))
+      precondition(result.steps == 21 && result.seed == dest.seed && result.prompt == dest.prompt)
+      precondition(partial.omitted == ["prompt","source"])
+      let invalidSettings = [#"{"model":"../x.ckpt","steps":1}"#,
+        #"{"model":"x.ckpt","steps":true}"#, #"{"model":"x.ckpt","steps":1,"seed":4294967296}"#,
+        #"{"model":"x.ckpt","steps":1,"controls":[{"file":"c.ckpt","weight":1,"guidanceStart":0.8,"guidanceEnd":0.3}]}"#,
+        #"{"model":"x.ckpt","steps":1,"loras":[{"file":"a.ckpt","weight":1},{"file":"a.ckpt","weight":0}]}"#,
+        #"{"model":"x.ckpt","steps":1,"batchSize":2}"#]
+      for invalid in invalidSettings { precondition((try? Preset.exchange(Data(invalid.utf8))) == nil) }
+      print("ConfigurationZoo JSON, controls, Turbo, privacy and rejection checks OK")
+    }
     if let path = ProcessInfo.processInfo.environment["CONFIG_INDEX"] {
       let data = try Data(contentsOf:URL(fileURLWithPath:path))
       let presets = try Preset.community(data)
