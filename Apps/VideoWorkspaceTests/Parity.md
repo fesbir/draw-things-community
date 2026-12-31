@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.48 | Diferencias pendientes |
+| Área | Video Workspace 0.49 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
@@ -299,3 +299,13 @@ La tarjeta Flujos distingue la voz enviada al modelo de la pista que sustituye e
 Antes de cada toma, incluso en cola, se vuelven a comprobar las entradas audiovisuales activas. La voz requiere una primera lectura de muestras con AVAudioFile. El montaje requiere una pista con duración positiva y el movimiento requiere además decodificar el primer cuadro. La tarjeta compara las duraciones con la estimación basada en cuadros y frecuencia del modelo. Los avisos de recorte, silencio o prolongación del último cuadro son informativos.
 
 Se verificaron voz con y sin montaje, audio inactivo, pistas de tipo incorrecto y rechazo de URL remota con materiales de prueba locales. La comparación visual fuera de pantalla usó una pista WAV breve. La tarjeta es una ampliación propia. También se comprobó la lectura del primer cuadro y la duración de dos MP4 locales con el WAV de prueba en modo triple. Falta validar la sincronización de la inferencia y la interacción en ventana. La lectura inicial no garantiza que todo el archivo esté intacto.
+
+## 0.49 · Estado del intérprete y adaptación de las herramientas
+
+El borrador de descripción, la puntuación y el proceso de análisis pertenecen a la sesión. Al cambiar de panel o reducir la ventana se conserva la edición. El texto positivo invalida CLIP cuando cambia su contenido. La semilla, el texto negativo, las máscaras de generación y los nombres de las capas no cambian la imagen analizada. Se descartan los datos al restaurar una revisión, cambiar de proyecto o sustituir la imagen visible. Usar descripción guarda el texto en el historial. El borrador sin aplicar se mantiene en memoria.
+
+La barra del editor adapta la cantidad de accesos directos al espacio disponible. Las opciones de abrir y pegar imagen siguen en el menú de texto. Se ajustaron la cuadrícula, la ayuda de Modelo, el icono de lienzo vacío y la geometría de las tarjetas de herramientas frente a la referencia de 1024 × 768.
+
+Se comprobaron las reglas de invalidación con pruebas de Swift y la sesión con vistas fuera de pantalla. Los textos del editor son datos de prueba. Falta contrastar la interacción con el intérprete en una ventana activa y validar los demás modelos de análisis.
+
+Computer Use mostró en el original el interruptor de CLIP, tres pestañas y la versión Lienzo borrado. En una copia firmada y aislada de 0.49 se verificó en una ventana real que al ocultar herramientas aparecen Abrir imagen y Pegar imagen en la barra del editor. Al restaurar el panel se conserva el menú Opciones de texto. ScreenCaptureKit no permitió verificar el desplegable abierto. Se revisaron imágenes de SwiftUI a 760 × 580, 987 × 660 y 1024 × 768.

@@ -38,7 +38,7 @@ extension Workspace {
   }
 
   var versions: some View {
-    VStack(spacing:9) {
+    VStack(spacing:6) {
       Button { historyGallery = true } label: {
         HStack(spacing:4) {
           Image(systemName:"text.line.first.and.arrowtriangle.forward")

@@ -17,7 +17,7 @@ struct BoardGrid: View {
       let grid = CanvasGrid(frame:frame,pixelWidth:pixelWidth)
       let bounds = CGRect(origin:.zero,size:size)
       let step = grid.cell
-      context.fill(Path(bounds),with:.color(Color(red:0.956,green:0.96,blue:0.967)))
+      context.fill(Path(bounds),with:.color(Color(red:0.949,green:0.953,blue:0.961)))
       var squares = Path()
       for (row,y) in stride(from:grid.start.y,to:size.height,by:step).enumerated() {
         let first = grid.start.x + (row.isMultiple(of:2) ? 0 : step)
@@ -25,7 +25,7 @@ struct BoardGrid: View {
           squares.addRect(CGRect(x:x,y:y,width:step,height:step))
         }
       }
-      context.fill(squares,with:.color(Color(red:0.863,green:0.867,blue:0.881)),style:FillStyle(antialiased:false))
+      context.fill(squares,with:.color(Color(red:0.859,green:0.867,blue:0.875)),style:FillStyle(antialiased:false))
       var outside = Path(bounds)
       outside.addRoundedRect(in:frame,cornerSize:CGSize(width:7,height:7))
       context.fill(outside,with:.color(.black.opacity(0.084)),style:FillStyle(eoFill:true))
@@ -125,7 +125,7 @@ extension Workspace {
       } else if !drawing {
         Button { importPhoto() } label: {
           Label(flow.image == nil ? "Arrastra o pega una imagen" : "Volver a localizar imagen",systemImage:"paperclip")
-            .lineLimit(1).minimumScaleFactor(0.7).padding(8).background(.regularMaterial,in:RoundedRectangle(cornerRadius:7))
+            .font(.system(size:12,weight:.medium)).lineLimit(1).minimumScaleFactor(0.7).padding(8).background(.regularMaterial,in:RoundedRectangle(cornerRadius:7))
             .overlay(RoundedRectangle(cornerRadius:7).stroke(.secondary,style: StrokeStyle(lineWidth:0.8,dash:[5,4])))
         }.buttonStyle(.plain).disabled(session.running)
       }

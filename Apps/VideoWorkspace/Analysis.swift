@@ -69,11 +69,6 @@ struct BalanceGlyph: View {
 struct AnalysisCards: View {
   @ObservedObject var session: Session
   @ObservedObject var downloads: ModelOperations
-  @ViewState private var scoring = false
-  @ViewState private var caption = ""
-  @ViewState private var score = ""
-  @ViewState private var message = ""
-  @ViewState private var process: Process?
   @ViewState private var pending: DrawThingsCLI.WorkspaceModel?
   @ViewState private var confirm = false
   @AppStorage("WorkspaceImageInterpreter") private var interpreter = ""
@@ -90,16 +85,18 @@ struct AnalysisCards: View {
 
   var busy: Bool { session.service != nil || session.running || session.analyzing || downloads.busy }
   var body: some View {
-    Card("Intérprete de imagen","Un modelo de lenguaje local describe la imagen del lienzo. Puedes editar la descripción y usarla para generar imágenes con un estilo similar.",symbol:"character.book.closed.fill") {
+    Card("Intérprete de imagen","Un modelo de lenguaje describe la imagen del lienzo. Puedes editar el texto y usarlo para generar imágenes con un estilo similar.",symbol:"character.book.closed.fill",spacing:15.5) {
       HStack {
-        Button("Interrogar") { begin(false) }.frame(maxWidth:.infinity)
+        Button { begin(false) } label: {
+          Text("Interrogar").frame(maxWidth:.infinity,minHeight:30).contentShape(Rectangle())
+        }
         Divider().frame(height:20)
         Menu {
           ForEach(models,id:\.file) { model in
             let local = session.components.missing(model.components).isEmpty
             Button {
+              if selected.file != model.file { session.analysis.editing = false; session.analysis.caption = "" }
               interpreter = model.file
-              caption = ""
               downloads.message = ""
               prepare(model)
             } label: {
@@ -117,72 +114,72 @@ struct AnalysisCards: View {
           Text(selected.name).font(.system(size:10)).lineLimit(1).minimumScaleFactor(0.9)
         }.font(.caption).foregroundStyle(Color(red:0.33,green:0.36,blue:0.41)).padding(.horizontal,8)
       }
-      if !caption.isEmpty {
-        TextEditor(text:$caption).frame(height:92)
-        Button("Usar descripción") {
-          session.record()
-          session.flow.prompt = caption
-          session.record(action:"Descripción de imagen")
+      if session.analysis.editing {
+        TextEditor(text:$session.analysis.caption).frame(height:92).accessibilityLabel("Descripción del intérprete")
+        HStack {
+          Button {
+            session.analysis.editing = false
+            session.analysis.caption = ""
+          } label: {
+            Image(systemName:"xmark.circle")
+          }.buttonStyle(.plain).help("Descartar descripción").accessibilityLabel("Descartar descripción")
+          Spacer(minLength:0)
+          Button("Usar descripción") {
+            guard session.preserveChanges() else { return }
+            session.flow.prompt = session.analysis.caption
+            session.record(action:"Descripción de imagen")
+          }.disabled(session.analysis.caption.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
         }.well().disabled(busy)
       }
     }
     Card("Puntuación CLIP","Compara la imagen con la descripción positiva. La similitud coseno se expresa de 0 a 100 y los valores negativos se muestran como cero.",symbol:"balance") {
       HStack {
-        Text(scoring ? "Activado" : "Desactivado")
+        Text(session.analysis.scoring ? "Activado" : "Desactivado")
         Spacer()
-        Toggle("Puntuación CLIP",isOn:Binding(get:{ scoring },set:{ value in
-          score = ""
-          message = ""
-          scoring = value && session.components.missing(scorer.components).isEmpty
+        Toggle("Puntuación CLIP",isOn:Binding(get:{ session.analysis.scoring },set:{ value in
+          session.analysis.score = ""
+          session.analysis.message = ""
+          session.analysis.scoring = value && session.components.missing(scorer.components).isEmpty
           if value { begin(true) }
         })).toggleStyle(.switch).labelsHidden()
       }.well().disabled(busy)
-      if scoring {
-        if !score.isEmpty { Text(score).monospacedDigit().well() }
+      if session.analysis.scoring {
+        if !session.analysis.score.isEmpty { Text(session.analysis.score).monospacedDigit().well() }
         Button("Calcular puntuación") { begin(true) }.well().disabled(busy)
       }
     }
-    .onChange(of:session.flow) { _ in invalidate() }
-      .onChange(of:session.showingResult) { _ in invalidate() }
-      .onChange(of:session.output) { _ in invalidate() }
-      .onDisappear { stop() }
+      .onChange(of:session.components.missing(scorer.components)) { missing in
+        if !missing.isEmpty { session.analysis.scoring = false }
+      }
+      .onAppear {
+        if !session.components.missing(scorer.components).isEmpty { session.analysis.scoring = false }
+      }
       .alert("Descargar componentes",isPresented:$confirm,presenting:pending) { model in
         Button("Descargar") { downloads.download(model,session:session) }
         Button("Cancelar",role:.cancel) {}
       } message: { model in
         Text(([model.name] + session.components.missing(model.components) + [session.flow.models.path]).joined(separator:"\n"))
       }
-    if session.analyzing || !message.isEmpty || !downloads.message.isEmpty || downloads.cancellable {
+    if session.analysisWorker != nil || !session.analysis.message.isEmpty || !downloads.message.isEmpty || downloads.cancellable {
       analysisStatus
     }
   }
 
   private var analysisStatus: some View {
     VStack(alignment:.leading) {
-      if session.analyzing {
+      if session.analysisWorker != nil {
         ProgressView("Analizando…").controlSize(.small)
-        Button("Cancelar") { stop() }
+        Button("Cancelar") { session.stopAnalysis() }
       }
-      if !message.isEmpty { Text(message).textSelection(.enabled) }
+      if !session.analysis.message.isEmpty { Text(session.analysis.message).textSelection(.enabled) }
       if !downloads.message.isEmpty { Text(downloads.message) }
       if downloads.cancellable { Button("Cancelar descarga") { downloads.cancel() } }
     }.font(.caption).fixedSize(horizontal:false,vertical:true)
   }
 
-  func stop() {
-    if let process, process.isRunning { process.terminate() }
-    process = nil
-  }
-  func invalidate() {
-    stop()
-    if !session.components.missing(scorer.components).isEmpty { scoring = false }
-    score = ""
-    caption = ""
-    message = ""
-  }
   func prepare(_ model:DrawThingsCLI.WorkspaceModel) {
     if session.components.missing(model.components).isEmpty {
-      message = ""
+      session.analysis.message = ""
     } else {
       pending = model
       confirm = true
@@ -191,23 +188,24 @@ struct AnalysisCards: View {
   func begin(_ clip: Bool) {
     guard !busy else { return }
     downloads.message = ""
-    message = ""
+    session.analysis.message = ""
     let model = clip ? scorer : selected
     guard session.components.missing(model.components).isEmpty else { prepare(model); return }
     let flow = session.flow
     let prompt = flow.prompt.trimmingCharacters(in:.whitespacesAndNewlines)
-    if clip && prompt.isEmpty { message = "Escribe una descripción positiva."; return }
+    if clip && prompt.isEmpty { session.analysis.message = "Escribe una descripción positiva."; return }
     let still = session.showingResult && session.resultImage != nil ? session.output : nil
     guard still != nil || (!session.showingResult && flow.hasReference) else {
-      message = "Selecciona una imagen fija o pinta en el lienzo."
+      session.analysis.message = "Selecciona una imagen fija o pinta en el lienzo."
       return
     }
     let worker = Process()
-    process = worker
+    session.analysisWorker = worker
+    session.analyzingPrompt = clip
     session.analyzing = true
     Task { @MainActor in
-      defer { session.analyzing = false; process = nil }
-      guard process === worker else { return }
+      defer { session.analyzing = false; session.analysisWorker = nil }
+      guard session.analysisWorker === worker else { return }
       do {
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -218,9 +216,9 @@ struct AnalysisCards: View {
         let request = AnalysisRequest(directory:flow.models,image:image,prompt:clip ? prompt : nil,
           interpreter:clip ? nil : model.file)
         let value = try await request.execute(process:worker)
-        guard process === worker else { return }
-        if clip { score = value } else { caption = value }
-      } catch { if process === worker { message = error.localizedDescription } }
+        guard session.analysisWorker === worker else { return }
+        if clip { session.analysis.score = value } else { session.analysis.caption = value; session.analysis.editing = true }
+      } catch { if session.analysisWorker === worker { session.analysis.message = error.localizedDescription } }
     }
   }
 }

@@ -49,7 +49,7 @@ struct VideoWorkspace: App {
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in
           session.preserveChanges()
         }
-        .onDisappear { session.preserveChanges(); session.stopService(); if session.trainingWorker != nil { session.stop() } }
+        .onDisappear { session.preserveChanges(); session.stopAnalysis(); session.stopService(); if session.trainingWorker != nil { session.stop() } }
         .onAppear {
           NSApp.setActivationPolicy(.regular)
           NSApp.activate(ignoringOtherApps: true)
@@ -287,16 +287,18 @@ struct Card<Content: View>: View {
   let note: String
   let content: Content
   let accessory: AnyView?
+  let spacing: CGFloat
   @ViewState private var expanded = true
-  init(_ title: String, _ note: String, symbol: String? = nil, accessory: AnyView? = nil, @ViewBuilder content: () -> Content) {
+  init(_ title: String, _ note: String, symbol: String? = nil, accessory: AnyView? = nil, spacing: CGFloat = 11, @ViewBuilder content: () -> Content) {
     self.title = title
     self.symbol = symbol
+    self.spacing = spacing
     self.accessory = accessory
     self.note = note
     self.content = content()
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 11) {
+    VStack(alignment: .leading, spacing: spacing) {
       HStack(spacing:4) {
         if symbol == "balance" { BalanceGlyph() }
         else if let symbol { Image(systemName:symbol).font(.system(size:12)) }

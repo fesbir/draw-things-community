@@ -63,8 +63,24 @@ struct RevisionThumbnail: View {
           .overlay(alignment:.topLeading) { Circle().frame(width:4,height:4).offset(x:9,y:8) }
           .frame(width:32,height:32).foregroundStyle(Color(red:0.56,green:0.59,blue:0.65))
           .accessibilityHidden(true)
+      } else if !entry.flow.hasReference && entry.output == nil {
+        Path { path in
+          path.addRect(CGRect(x:1,y:1,width:13,height:13))
+          path.move(to:CGPoint(x:1,y:7.5))
+          path.addLine(to:CGPoint(x:14,y:7.5))
+          path.move(to:CGPoint(x:7.5,y:1))
+          path.addLine(to:CGPoint(x:7.5,y:14))
+          for origin in [CGPoint(x:1,y:7.5),CGPoint(x:7.5,y:1)] {
+            for gap in [0.0,3.25] {
+              path.move(to:CGPoint(x:origin.x+gap,y:origin.y))
+              path.addLine(to:CGPoint(x:origin.x+6.5,y:origin.y+6.5-gap))
+            }
+            path.move(to:CGPoint(x:origin.x,y:origin.y+3.25))
+            path.addLine(to:CGPoint(x:origin.x+3.25,y:origin.y+6.5))
+          }
+        }.stroke(lineWidth:1).frame(width:15,height:15).accessibilityHidden(true)
       } else {
-        Image(systemName:entry.flow.hasReference || entry.output != nil ? "photo" : "square.grid.2x2")
+        Image(systemName:"photo")
           .font(.system(size:large ? 30 : 15)).symbolVariant(.none).foregroundStyle(.gray)
       }
     }.clipShape(RoundedRectangle(cornerRadius:5))

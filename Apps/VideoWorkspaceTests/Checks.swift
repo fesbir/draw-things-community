@@ -16,6 +16,32 @@ import Metal
     precondition(TrainingLayers("krea2")!.issue(layers:[1],text:"") != nil)
     precondition(TrainingLayers("unknown") == nil)
     precondition(TrainingEMA().valid && !TrainingEMA(lower:0.1,upper:0.1).valid)
+    do {
+      var base = Workflow.emptyCanvas()
+      base.image = URL(fileURLWithPath:"/test/base.png")
+      base.layers = [.init(url:URL(fileURLWithPath:"/test/overlay.png"))]
+      var edited = base
+      edited.seed = 901
+      edited.negative = "ruido"
+      edited.layers?[0].name = "Renombrada"
+      edited.maskImage = URL(fileURLWithPath:"/test/mask.png")
+      precondition(AnalysisDraft.change(from:base,to:edited,showingResult:false) == .none)
+      edited.prompt = "nuevo"
+      var draft = AnalysisDraft(scoring:true,editing:true,caption:"borrador",score:"21")
+      draft.invalidate(AnalysisDraft.change(from:base,to:edited,showingResult:false))
+      precondition(draft.editing && draft.caption == "borrador" && draft.score.isEmpty)
+      edited.layers?[0].angle = 12
+      precondition(AnalysisDraft.change(from:base,to:edited,showingResult:true) == .prompt)
+      draft.invalidate(AnalysisDraft.change(from:base,to:edited,showingResult:false))
+      precondition(!draft.editing && draft.caption.isEmpty && draft.scoring)
+      edited = base
+      edited[.base].visible = false
+      precondition(AnalysisDraft.change(from:base,to:edited,showingResult:false) == .image)
+      edited = base
+      edited.id = UUID()
+      precondition(AnalysisDraft.change(from:base,to:edited,showingResult:true) == .image)
+      print("Analysis draft checks OK")
+    }
     var layout = PanelLayout()
     for width in [1024,987,986,760,987,1440] {
       layout.width = CGFloat(width)

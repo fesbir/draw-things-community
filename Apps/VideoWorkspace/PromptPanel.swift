@@ -95,11 +95,13 @@ extension Workspace {
   }
 
   private var textActions: some View {
-    ScrollView(.horizontal,showsIndicators:false) {
+    GeometryReader { area in
+      let count = area.size.width >= 228 ? 5 : area.size.width >= 183 ? 4 : 3
+      let width = min(40,max(22,(area.size.width-8-CGFloat(count-1)*5)/CGFloat(count)))
       HStack(spacing:5) {
-        promptAction("scroll","Estilos de prompt") { styles = true }
+        promptAction(width,"scroll","Estilos de prompt") { styles = true }
           .popover(isPresented:$styles,arrowEdge:.top) { StyleLibrary(texts:$session.flow.texts,shown:$styles) }
-        promptAction("square.dashed.inset.filled","Insertar inversión textual") { promptEmbeddings = true }
+        promptAction(width,"square.dashed.inset.filled","Insertar inversión textual") { promptEmbeddings = true }
           .disabled(session.analyzing)
           .sheet(isPresented:$promptEmbeddings) { EmbeddingPanel(session:session,negative:$negative) }
         Menu {
@@ -117,19 +119,19 @@ extension Workspace {
           Button("Vaciar texto negativo") { session.flow.negative = "" }.disabled(flow.negative.isEmpty)
           Button("Vaciar ambos textos") { session.flow.texts = PromptPair(positive:"",negative:"") }.disabled(flow.texts.empty)
         } label: { Label("Opciones de texto",systemImage:"text.badge.plus").labelStyle(.iconOnly) }
-          .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width:40,height:30)
+          .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width:width,height:30)
           .overlay(Capsule().stroke(.black.opacity(0.14)).allowsHitTesting(false))
           .accessibilityLabel("Opciones de texto")
-        promptAction("paperclip","Abrir imagen") { importPhoto() }
-        promptAction("doc.on.clipboard","Pegar imagen") { pastePhoto() }
+        if count >= 4 { promptAction(width,"paperclip","Abrir imagen") { importPhoto() } }
+        if count == 5 { promptAction(width,"doc.on.clipboard","Pegar imagen") { pastePhoto() } }
       }.padding(1)
     }.frame(height:34)
       .overlay(alignment:.trailing) { Divider().frame(height:36).allowsHitTesting(false) }
   }
 
-  private func promptAction(_ symbol:String,_ label:String,_ action:@escaping ()->Void) -> some View {
+  private func promptAction(_ width:CGFloat,_ symbol:String,_ label:String,_ action:@escaping ()->Void) -> some View {
     Button(action:action) {
-      Image(systemName:symbol).font(.system(size:14)).frame(width:40,height:30)
+      Image(systemName:symbol).font(.system(size:14)).frame(width:width,height:30)
         .contentShape(Capsule()).overlay(Capsule().stroke(.black.opacity(0.14)))
     }.buttonStyle(.plain).help(label).accessibilityLabel(label)
   }

@@ -218,7 +218,9 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     if keepBranch { timelineHead = head }
   }
 
-  @Published var canvasEpoch = UUID()
+  @Published var canvasEpoch = UUID() {
+    didSet { invalidateAnalysis(.image) }
+  }
   func restore(_ next: Workflow, result: URL? = nil, revision: UUID? = nil) {
     guard !running else { return }
     canvasEpoch = UUID()
@@ -259,8 +261,30 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var zoom = 1.0
   @Published var image: NSImage?
   @Published var player: AVPlayer?
-  @Published var showingResult = false
-  @Published var flow = Workflow.emptyCanvas()
+  @Published var showingResult = false {
+    didSet { if oldValue != showingResult { invalidateAnalysis(.image) } }
+  }
+  @Published var flow = Workflow.emptyCanvas() {
+    didSet {
+      if analysisWorker != nil || analysis.editing || !analysis.caption.isEmpty || !analysis.score.isEmpty || !analysis.message.isEmpty {
+        invalidateAnalysis(AnalysisDraft.change(from:oldValue,to:flow,showingResult:showingResult))
+      }
+    }
+  }
+  @Published var analysis = AnalysisDraft()
+  @Published var analysisWorker: Process?
+  var analyzingPrompt = false
+  func stopAnalysis() {
+    if let worker = analysisWorker, worker.isRunning { worker.terminate() }
+    analysisWorker = nil
+  }
+  func invalidateAnalysis(_ change:AnalysisDraft.Change) {
+    guard change != .none else { return }
+    if change == .image || analyzingPrompt { stopAnalysis() }
+    if analysis.editing || !analysis.caption.isEmpty || !analysis.score.isEmpty || !analysis.message.isEmpty {
+      analysis.invalidate(change)
+    }
+  }
   @Published var saved: [Workflow] = []
   let analysisDownloads = ModelOperations()
   @Published var analyzing = false
@@ -274,7 +298,9 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var status = "Listo"
   @Published var samples: [Sample] = []
   @Published var step = 0
-  @Published var output: URL?
+  @Published var output: URL? {
+    didSet { if showingResult && output != oldValue { invalidateAnalysis(.image) } }
+  }
   @Published var folder: URL?
   private let defaultsKey = "VideoWorkspace.flows.v1"
   private var context: DrawThingsCLIContext?

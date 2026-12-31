@@ -187,7 +187,7 @@ extension Workspace {
             recommendAfterPick = true
             session.search = ""
             quickPicker = true
-          }.buttonStyle(.plain).font(.caption).padding(.leading,9).padding(.bottom,5)
+          }.buttonStyle(.plain).font(.caption).padding(.leading,9)
             .help("Elige un modelo para consultar sus recomendaciones")
         } else { ModelRecommendations(session:session,showing:$recommend) }
 

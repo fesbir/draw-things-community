@@ -24,7 +24,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ReferenceMedia,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,TrainingLayers,TrainingDataset,GenerationQueue,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,AnalysisDraft,ReferenceMedia,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,TrainingLayers,TrainingDataset,GenerationQueue,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
