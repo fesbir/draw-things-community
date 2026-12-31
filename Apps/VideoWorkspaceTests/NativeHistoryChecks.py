@@ -400,6 +400,78 @@ if __name__ == "__main__":
         # The first sample on the first row has no predictors for any PNG filter.
         assert first_row[4] == 0 and first_row[8] == 255
         print("Snapshot keeps transparent and opaque pixels OK")
+        plane_db = root / "Planes.sqlite3"
+        def plane(name, bounds, source, original, **settings):
+            info = dict(image=0, original=0, base=False, opacity=1, name=name, bounds=bounds)
+            info.update(settings)
+            return dict(png=source,original=original,info=info)
+        whole = [[0,0],[128,128]]
+        primary = plane("Base",whole,plan["png"],plan["png"],base=True)
+        upper = plane("Giro 🌙",whole,alpha.as_uri(),plan["png"],angle=27.5,scale=0.625,
+                      opacity=0.5,x=-0.125,y=0.25)
+        corner = plane("Detalle",[[32,-16],[64,96]],alpha.as_uri(),alpha.as_uri(),
+                       x=0,y=-0.25,extent=[0.5,0.75])
+        planes = dict(flow=prepared,mask=plan["mask"],planes=[primary,upper,corner],destination=plane_db.as_uri())
+        export_snapshot(planes,True)
+        with sqlite3.connect(plane_db) as check:
+            rows = check.execute("SELECT __pk2,p FROM tensordata ORDER BY __pk2").fetchall()
+            assert [r[0] for r in rows] == [0,1,2]
+            for i, payload in rows:
+                table = flatbuffers.table.Table(payload,struct.unpack_from("<I",payload)[0])
+                coords = [table.GetSlot(4+2*n,0,flatbuffers.number_types.Int32Flags) for n in range(3,8)]
+                assert coords == ([32,-16,64,96,120] if i==2 else [0,0,128,128,120])
+                assert (table.GetSlot(22,0,flatbuffers.number_types.Int64Flags) > 0) == (i==0)
+            assert check.execute("SELECT count(*) FROM tensors").fetchone() == (3,)
+        check.close()
+        assert str(root).encode() not in plane_db.read_bytes()
+        result = run("Planes.vwproject",True,plane_db)
+        layered = next(e["flow"] for e in result["entries"] if e["id"] == result["active"])
+        assert layered["packedMask"] and [l["name"] for l in layered["layers"]] == ["Giro 🌙","Detalle"]
+        editable = layered["layers"][0]
+        assert editable["url"] == layered["image"]
+        for prop in ["x","y","scale","opacity","angle"]:
+            assert editable[prop] == upper["info"][prop]
+        assert layered["layers"][1]["nativeExtent"] == [0.5,0.75]
+        with sqlite3.connect(plane_db) as check:
+            check.execute("DELETE FROM dictitem_v_dflat_internal__ WHERE __pk1='video_workspace_layer'")
+        check.close()
+        fallback = run("Standard.vwproject",True,plane_db)
+        plain = next(e["flow"] for e in fallback["entries"] if e["id"] == fallback["active"])
+        assert len(plain["layers"]) == 3 and plain["layers"][2]["y"] == -0.25
+        assert plain["layers"][0]["url"] != plain["layers"][1]["url"] == plain["layers"][2]["url"]
+        partial = root / "Partial.sqlite3"
+        export_snapshot(dict(planes,planes=[corner],destination=partial.as_uri()),True)
+        with sqlite3.connect(partial) as check:
+            assert check.execute("SELECT count(*) FROM tensordata").fetchone() == (2,)
+        check.close()
+        moved = run("Partial.vwproject",True,partial)
+        current = next(e["flow"] for e in moved["entries"] if e["id"] == moved["active"])
+        assert (root / "Partial.vwproject" / current["maskImage"]).read_bytes() == raw
+        bad_db = root / "InvalidLayer.sqlite3"
+        bad = dict(upper,info=dict(upper["info"],bounds=[[1.5,0],[128,128]]))
+        export_snapshot(dict(planes,planes=[bad],destination=bad_db.as_uri()),False)
+        assert not bad_db.exists()
+        paint = dict(upper,info=dict(upper["info"],paint=True,name="Trazos"))
+        stroke = dict(points=[[0.25,0.5],[0.2,0.7]],width=0.25,red=0.1,green=0.6,blue=0.8,
+                      erase=False,mask=False)
+        ink = [stroke,dict(stroke,mask=True),dict(stroke,erase=True)]
+        brush = dict(prepared,strokes=ink,maskImage=None,packedMask=None,paintPlane=dict(visible=True,opacity=0.5))
+        brushes = root / "Brushes.sqlite3"
+        export_snapshot(dict(planes,flow=brush,planes=[primary,paint],destination=brushes.as_uri()),True)
+        painted = run("Brushes.vwproject",True,brushes)
+        current = next(e["flow"] for e in painted["entries"] if e["id"] == painted["active"])
+        assert current["strokes"] == ink and current["paintPlane"]["opacity"] == 0.5
+        assert "maskImage" not in current and "layers" not in current
+        clipped = root / "Clipped.sqlite3"
+        secret = (root / "private-selection.png").as_uri()
+        limited = dict(brush,strokes=[dict(stroke,clip=secret),ink[1]])
+        export_snapshot(dict(planes,flow=limited,planes=[primary,paint],destination=clipped.as_uri()),True)
+        assert b"private-selection" not in clipped.read_bytes()
+        painted = run("Clipped.vwproject",True,clipped)
+        current = next(e["flow"] for e in painted["entries"] if e["id"] == painted["active"])
+        assert current["strokes"] == [ink[1]] and current["layers"][0]["name"] == "Trazos"
+        print("Editable brush, mask, eraser and clipped raster fallback OK")
+        print("Editable layer order, independent mask, native fallback and transforms OK")
         blank = root / "Empty.sqlite3"
         export_snapshot(dict(flow=prepared,destination=blank.as_uri()), True)
         reopened = run("Empty.vwproject", True, blank)

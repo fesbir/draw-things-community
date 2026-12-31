@@ -446,6 +446,7 @@ struct NativeHistory:Codable,LocalImportRequest {
       let sketch:Int64
       let custom:Int64
       let placement:TensorPlacement?
+      var edit:NativeLayerInfo?
     }
     var boards = [Key:[(id:Int64,weight:Double)]]()
     var moodIDs = Set<Int64>()
@@ -458,6 +459,22 @@ struct NativeHistory:Codable,LocalImportRequest {
     }
     let moods = !moodIDs.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:moodIDs,kind:.moodboard) : [:]
+    var strokes = [String:NativeStrokes]()
+    for value in try db.rows("dictitem_v_dflat_internal__","WHERE __pk1 = 'video_workspace_strokes'") {
+      guard try value.string(1) == "video_workspace_strokes", try value.byte(3) == 6,
+        let key = try value.string(0), let (start,count) = try value.vector(10), count <= 8 << 20,
+        let draft = try? JSONDecoder().decode(NativeStrokes.self,from:value.data[start..<(start+count)]),
+        draft.valid else { warnings.insert("trazos editables"); continue }
+      strokes[key] = draft
+    }
+    var edits = [String:NativeLayerInfo]()
+    for value in try db.rows("dictitem_v_dflat_internal__","WHERE __pk1 = 'video_workspace_layer'") {
+      guard try value.string(1) == "video_workspace_layer", try value.byte(3) == 5,
+        let key = try value.string(0), let json = try value.string(9),
+        let info = try? JSONDecoder().decode(NativeLayerInfo.self,from:Data(json.utf8)),
+        info.image > 0, info.original > 0 else { warnings.insert("ajustes de capa"); continue }
+      edits[key] = info
+    }
     var layers = [Key:[Plane]]()
     var paletteSet = Set<Int64>()
     var sketchSet = Set<Int64>()
@@ -468,7 +485,13 @@ struct NativeHistory:Codable,LocalImportRequest {
         origin:CGPoint(x:Int(item.value(3,Int32(0))),y:Int(item.value(4,Int32(0)))),
         pixels:CGSize(width:Int(item.value(5,Int32(0))),height:Int(item.value(6,Int32(0)))),
         scale:item.value(7,Int32(120)))
-      let plane = try Plane(id:item.long(8),mask:item.long(9),depth:item.long(10),palette:item.long(13),sketch:item.long(11),custom:item.long(14),placement:placement)
+      var plane = try Plane(id:item.long(8),mask:item.long(9),depth:item.long(10),palette:item.long(13),sketch:item.long(11),custom:item.long(14),placement:placement)
+      let address = try "\(key.lineage),\(key.time),\(item.long(2))"
+      if let info = edits[address], info.image == plane.id, placement.scale == 120,
+        info.bounds == CGRect(origin:placement.origin,size:placement.pixels) {
+        plane.edit = info
+        ids.insert(info.original)
+      }
       layers[key,default:[]].append(plane)
       if plane.id > 0 { ids.insert(plane.id) }
       if plane.mask > 0 { maskSet.insert(plane.mask) }
@@ -581,11 +604,26 @@ struct NativeHistory:Codable,LocalImportRequest {
       let unit = CGRect(x:0,y:0,width:1,height:1)
       var planes = [Workflow.Layer](), selections = [(URL,CGRect)]()
       var incomplete = false
+      var restoredPaint:Int64 = 0
+      let draft = strokes["\(line),\(time)"]
+      let generated = try row.byte(23,1) != 0
       for (index,source) in sources.enumerated() {
         let name = "Capa " + String(index+1)
         let rect = try source.placement?.rect(canvas:w.imageSize,offset:offset,zoom:zoom)
         if let url = images[source.id] {
-          if let rect {
+          if !generated, offset == .zero, zoom == 120, let edit = source.edit,
+            let original = images[edit.original], let layer = edit.layer(original),
+            !edit.base || (index == 0 && w.image == nil) {
+            if edit.paint == true, !edit.base, draft?.paint == source.id, restoredPaint == 0,
+              draft?.lines.contains(where:{ !$0.mask && !$0.erase }) == true {
+              restoredPaint = source.id
+              w.paintPlane = Workflow.PlaneSettings(visible:true,opacity:layer.opacity)
+            } else if edit.base {
+              w.image = original
+              w.basePlane = Workflow.PlaneSettings(visible:true,opacity:layer.opacity)
+            } else { planes.append(layer) }
+          } else if let rect {
+            if source.edit != nil { warnings.insert("ajustes de capa") }
             planes.append(Workflow.Layer(url:url,x:rect.midX-0.5,y:rect.midY-0.5,nativeExtent:rect.size,name:name))
           } else if planes.isEmpty && w.image == nil { w.image = url }
           else { planes.append(Workflow.Layer(url:url,name:name)) }
@@ -672,6 +710,14 @@ struct NativeHistory:Codable,LocalImportRequest {
         try TensorPlacement.mask(selections,canvas:w.imageSize).write(to:url)
         w.maskImage = url
       }
+      if let draft, !generated, offset == .zero, zoom == 120 {
+        let restoreMask = draft.mask > 0 && selections.count == 1 && selections[0].1 == unit &&
+          sources.contains(where:{ $0.mask == draft.mask }) &&
+          draft.lines.contains(where:{ $0.mask && !$0.erase })
+        if restoreMask { w.maskImage = nil }
+        let lines = draft.lines.filter { $0.mask ? restoreMask : restoredPaint > 0 }
+        if !lines.isEmpty { w.strokes = lines }
+      }
       if try row.number(40) > sources.count || (row.number(40) > 0 && layers[key] == nil) {
         incomplete = true
         warnings.insert("capas ausentes")
@@ -684,7 +730,6 @@ struct NativeHistory:Codable,LocalImportRequest {
         if !board.isEmpty { w.moodboard = board }
         if board.count != moodCount { warnings.insert("tablero de referencias") }
       }
-      let generated = try row.byte(23,1) != 0
       let actions = ["Edición","Generación","Imagen importada","Pincel","Máscara","Boceto","Tablero de referencias","Profundidad","Lienzo borrado"]
       let reason = try row.number(108)
       let action = actions.indices.contains(reason) && reason > 0 ? actions[reason] : (generated ? "Generación" : "Edición")

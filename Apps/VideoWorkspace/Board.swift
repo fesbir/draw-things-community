@@ -84,7 +84,12 @@ struct LayerPreview: View {
             .position(x:box.size.width/2,y:box.size.height/2)
         }
       }
-      else { Text("Referencia no disponible") }
+      else {
+        ViewThatFits(in:.horizontal) {
+          Text("Referencia no disponible").fixedSize()
+          Image(systemName:"photo.badge.exclamationmark").help("Referencia no disponible")
+        }
+      }
     }.task(id: layer.url) { image = NSImage(contentsOf: layer.url) }
   }
 }
@@ -381,9 +386,6 @@ extension Workspace {
     .onChange(of: session.running) { running in if running { endSelection() } }
     .onChange(of: compact) { _ in endSelection(); draft = nil; session.textHistory.append(flow.texts) }
     .onChange(of: session.flow.mode) { _ in draft = nil; brush = .move }
-    .onChange(of: session.flow.image) { url in
-      session.image = url.flatMap { NSImage(contentsOf: $0) }
-    }
     .onChange(of: session.output) { url in
       session.player?.pause()
       session.resultImage = url.flatMap { $0.pathExtension.lowercased() == "png" ? NSImage(contentsOf: $0) : nil }

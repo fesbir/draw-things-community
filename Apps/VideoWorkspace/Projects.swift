@@ -125,8 +125,8 @@ extension Workspace {
     panel.title = history ? "Exportar historial SQLite experimental" : "Exportar instantánea SQLite experimental"
     panel.prompt = "Exportar copia"
     panel.message = history
-      ? "Se incluirán las ramas, los resultados de imagen y el historial de texto. Cada versión combina las capas visibles en un plano. Para conservar archivos auxiliares, capas editables y clips, exporta el proyecto completo."
-      : "Se guardarán el lienzo de entrada con transparencia, la máscara visible, los textos y los ajustes. Se combinarán las capas. Para guardar el historial, archivos auxiliares y resultados usa Exportar el proyecto."
+      ? "Incluye ramas, resultados y textos. En las versiones sin resultado se guardan las capas visibles completas, incluso las zonas fuera del lienzo. Los trazos con selección se guardan como imagen. Para conservar capas ocultas y clips, exporta el proyecto completo."
+      : "Incluye máscara, textos, ajustes y capas visibles completas, incluso las zonas fuera del lienzo. Los trazos con selección se guardan como imagen. Para conservar capas ocultas, historial y resultados, exporta el proyecto completo."
     guard panel.runModal() == .OK, let folder = panel.url else { return }
     let prefix = history ? "Historial-" : "Lienzo-"
     let file = folder.appendingPathComponent(prefix + UUID().uuidString.prefix(8) + ".sqlite3")
@@ -261,7 +261,7 @@ extension Workspace {
         }
       }
       if flow.mode == .still {
-        Card("Intercambio SQLite","Guarda una instantánea del lienzo o el historial con sus ramas. Las capas visibles se combinan por versión. Formato experimental para proyectos de imagen.",symbol:"externaldrive") {
+        Card("Intercambio SQLite","Guarda una instantánea del lienzo o el historial con sus ramas. Conserva las capas visibles y la máscara. Los trazos sin selección siguen siendo editables. Formato experimental.",symbol:"externaldrive") {
           Button { exportSnapshot(flow,history:true) } label: {
             Label("Exportar historial…",systemImage:"clock.arrow.circlepath")
               .frame(maxWidth:.infinity).contentShape(Rectangle())

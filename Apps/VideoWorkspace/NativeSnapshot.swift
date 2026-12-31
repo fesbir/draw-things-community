@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import DrawThingsCLILib
 import FlatBuffers
@@ -18,11 +19,59 @@ private extension FlatBufferBuilder {
   mutating func done(_ start:UOffset) -> Offset { Offset(offset:endTable(at:start)) }
 }
 
+// TensorData stores a positioned bitmap. Keep the untransformed tensor and
+// editable properties separately for transforms the native schema cannot express.
+// This record deliberately has no URLs or paths.
+struct NativeLayerInfo:Codable {
+  var image:Int64 = 0
+  var original:Int64 = 0
+  var base:Bool
+  var name:String?
+  var opacity:Double
+  var scale:Double?
+  var angle:Double?
+  var x:Double?
+  var y:Double?
+  var extent:CGSize?
+  var bounds:CGRect
+  var paint:Bool?
+
+  func layer(_ url:URL) -> Workflow.Layer? {
+    let item = Workflow.Layer(url:url,opacity:opacity,scale:scale,angle:angle,x:x,y:y,
+      nativeExtent:extent,name:name)
+    guard item.validGeometry, opacity > 0, opacity <= 1,
+      (name?.utf8.count ?? 0) <= 4096 else { return nil }
+    return item
+  }
+}
+
+// Never include private clipping file URLs in the dictionary. When a plane
+// depends on a raster selection, retain its rendered tensor instead.
+struct NativeStrokes:Codable {
+  let paint:Int64
+  let mask:Int64
+  let lines:[Workflow.Stroke]
+  var valid:Bool {
+    !lines.isEmpty && lines.allSatisfy { line in
+      line.clip == nil && (line.mask ? mask : paint) > 0 &&
+        (0...4).contains(line.width) && [line.red,line.green,line.blue].allSatisfy { (0...1).contains($0) } &&
+        line.points.allSatisfy { abs($0.x) < 100 && abs($0.y) < 100 }
+    }
+  }
+}
+
 struct NativeSnapshot: Codable, LocalImportRequest {
   let flow: Workflow
   let png: URL?
   let mask: URL?
   let destination: URL
+
+  struct InputPlane:Codable {
+    let png:URL
+    let original:URL
+    let info:NativeLayerInfo
+  }
+  var planes:[InputPlane]?
 
   struct Frame:Codable {
     let id:UUID
@@ -43,7 +92,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
       case "Tablero de referencias","Referencia añadida","Referencias añadidas": return 6
       case "Profundidad","Mapa de profundidad": return 7
       case "Lienzo borrado","Limpieza": return 8
-      case nil: return canvas.png == nil && canvas.mask == nil ? 8 : 2
+      case nil: return canvas.png == nil && canvas.mask == nil && canvas.planes == nil ? 8 : 2
       default: return 0
       }
     }
@@ -79,15 +128,74 @@ struct NativeSnapshot: Codable, LocalImportRequest {
       try ProjectArchive.check(result)
       guard result.pathExtension.lowercased() == "png" else { throw CocoaError(.fileReadUnsupportedScheme) }
       png = result
-    } else if flow.hasReference {
-      let url = folder.appendingPathComponent(UUID().uuidString + ".png")
-      try composite(flow).write(to:url,options:.withoutOverwriting)
-      png = url
     }
     if let raster = try canvasMask(flow) {
       mask = try NativeMask(width:raster.width,height:raster.height,bytes:raster.bytes).write(to:folder)
     }
-    return Self(flow:flow,png:png,mask:mask,destination:destination)
+    var request = Self(flow:flow,png:png,mask:mask,destination:destination)
+    if result == nil && flow.hasReference {
+      request.planes = try preparePlanes(flow,in:folder)
+    }
+    return request
+  }
+
+  private static func preparePlanes(_ flow:Workflow,in folder:URL) throws -> [InputPlane] {
+    let size = CGSize(width:flow.width,height:flow.height)
+    let canvas = CGRect(origin:.zero,size:size)
+    func save(_ data:Data) throws -> URL {
+      let url = folder.appendingPathComponent(UUID().uuidString + ".png")
+      try data.write(to:url,options:.withoutOverwriting)
+      return url
+    }
+    var result = [InputPlane]()
+    func append(_ layer:Workflow.Layer,base:Bool) throws {
+      guard layer.visible, layer.opacity > 0 else { return }
+      guard layer.validGeometry, layer.opacity <= 1, layer.url.isFileURL,
+        let source = NSImage(contentsOf:layer.url), source.size.width > 0, source.size.height > 0,
+        let cg = source.cgImage(forProposedRect:nil,context:nil,hints:nil),
+        cg.width <= 16384, cg.height <= 16384, cg.width * cg.height <= 64_000_000,
+        let data = NSBitmapImageRep(cgImage:cg).representation(using:.png,properties:[:])
+      else { throw CocoaError(.fileReadCorruptFile) }
+      let original = try save(data)
+      let extent = layer.displaySize(in:size,source:source.size)
+      let zoom = layer.scale ?? 1
+      let width = extent.width * zoom, height = extent.height * zoom
+      var bounds = CGRect(x:((0.5 + (layer.x ?? 0))*size.width-width/2).rounded(),
+        y:((0.5 + (layer.y ?? 0))*size.height-height/2).rounded(),
+        width:max(1,width.rounded()),height:max(1,height.rounded()))
+      var rendered = original
+      if (layer.angle ?? 0) != 0 || layer.opacity < 1 ||
+        bounds.width > 1000*size.width || bounds.height > 1000*size.height {
+        var isolated = flow
+        isolated.image = nil
+        isolated.layers = [layer]
+        isolated.strokes = nil
+        rendered = try save(composite(isolated))
+        bounds = canvas
+      }
+      let info = NativeLayerInfo(base:base,name:layer.name,opacity:layer.opacity,scale:layer.scale,
+        angle:layer.angle,x:layer.x,y:layer.y,extent:layer.nativeExtent,bounds:bounds)
+      result.append(InputPlane(png:rendered,original:original,info:info))
+    }
+    if flow.hasBase, let url = flow.image {
+      try append(Workflow.Layer(url:url,opacity:flow[.base].opacity),base:true)
+    }
+    for layer in flow.layers ?? [] {
+      try autoreleasepool { try append(layer,base:false) }
+    }
+    if flow.hasPaint {
+      var isolated = flow
+      isolated.image = nil
+      isolated.layers = nil
+      isolated.paintPlane = nil
+      let original = try save(composite(isolated))
+      let opacity = flow[.paint].opacity
+      isolated.paintPlane = flow.paintPlane
+      let rendered = opacity == 1 ? original : try save(composite(isolated))
+      let info = NativeLayerInfo(base:false,name:"Trazos",opacity:opacity,bounds:canvas,paint:true)
+      result.append(InputPlane(png:rendered,original:original,info:info))
+    }
+    return result
   }
 
   static func run() -> Int32 {
@@ -103,8 +211,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     let time:Int64
   }
 
-  private func node(_ frame:Frame,at pos:Position,textLine:Int64,edits:Int64) throws -> Data {
-    let hasPlane = png != nil || mask != nil
+  private func node(_ frame:Frame,at pos:Position,textLine:Int64,edits:Int64,count:Int) throws -> Data {
     let w = flow, e = w.extras ?? EngineOptions()
     var b = FlatBufferBuilder()
     var refs = [Int:Offset]()
@@ -156,7 +263,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     b.put(16,e.hiresFix); b.put(17,e.hiresFixWidth.map { $0/64 }); b.put(18,e.hiresFixHeight.map { $0/64 })
     b.put(23,frame.generated); b.put(25,Int8(w.effectiveNoiseMode?.rawValue ?? 0))
     b.put(26,e.clipSkip.map(UInt32.init)); b.put(38,e.negativePromptForImagePrior)
-    b.put(39,e.imagePriorSteps); b.put(40,Int32(hasPlane ? 1 : 0)); b.put(44,Int32(120))
+    b.put(39,e.imagePriorSteps); b.put(40,Int32(count)); b.put(44,Int32(120))
     b.put(46,e.originalImageHeight.map(UInt32.init)); b.put(47,e.originalImageWidth.map(UInt32.init))
     b.put(48,e.cropTop); b.put(49,e.cropLeft)
     b.put(50,e.targetImageHeight.map(UInt32.init)); b.put(51,e.targetImageWidth.map(UInt32.init))
@@ -196,12 +303,20 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     return b.data
   }
 
-  private func plane(_ image:Int64,_ mask:Int64,at pos:Position) -> Data {
+  private struct TensorPlane {
+    var image:Int64 = 0
+    var mask:Int64 = 0
+    var info:NativeLayerInfo?
+  }
+
+  private func plane(_ tensor:TensorPlane,index:Int,at pos:Position) -> Data {
     var b = FlatBufferBuilder()
     let start = b.startTable(with:15)
-    b.put(0,pos.line); b.put(1,pos.time); b.put(2,Int64(0))
-    b.put(5,Int32(flow.width)); b.put(6,Int32(flow.height)); b.put(7,Int32(120))
-    b.put(8,image); b.put(9,mask)
+    b.put(0,pos.line); b.put(1,pos.time); b.put(2,Int64(index))
+    let bounds = tensor.info?.bounds ?? CGRect(x:0,y:0,width:flow.width,height:flow.height)
+    b.put(3,Int32(bounds.origin.x)); b.put(4,Int32(bounds.origin.y))
+    b.put(5,Int32(bounds.width)); b.put(6,Int32(bounds.height)); b.put(7,Int32(120))
+    b.put(8,tensor.image); b.put(9,tensor.mask)
     let root = b.done(start)
     b.finish(offset:root)
     return b.data
@@ -256,7 +371,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     let items = frames ?? [single]
     let selected = active ?? single.id
     var addresses = try positions(items,selected:selected)
-    if frames == nil && (png != nil || mask != nil) {
+    if frames == nil && (png != nil || mask != nil || planes != nil) {
       addresses[selected] = Position(line:0,time:1)
     }
     guard editor?.valid != false, let cursor = addresses[selected] else { throw CocoaError(.fileWriteUnknown) }
@@ -264,44 +379,61 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
     defer { try? fm.removeItem(at:folder) }
     let file = folder.appendingPathComponent("snapshot.sqlite3")
-    var tensors = [(Int64,Int64)]()
+    var tensors = [[TensorPlane]]()
+    var total = 0
     var images = [SHA256.Digest:Int64](), masks = [SHA256.Digest:Int64]()
     for (index,item) in items.enumerated() {
       let canvas = item.canvas, w = canvas.flow
       guard w.mode == .still, w.validParameters, w.modelDisabled || Preset.validFile(w.model),
         canvas.frames == nil, !item.generated || canvas.png != nil else { throw CocoaError(.fileWriteUnknown) }
-      if let png = canvas.png { try ProjectArchive.check(png) }
-      let binary = try canvas.mask.map { try NativeMask(reading:$0) }
-      if let binary, binary.width != w.width || binary.height != w.height { throw CocoaError(.fileReadCorruptFile) }
-      // Pixel-identical files may be referenced by many text-only revisions.
-      var imageID:Int64 = 0, maskID:Int64 = 0
-      var newImage:URL?, newMask:[UInt8]?
-      if let url = canvas.png {
+      func imageID(_ url:URL) throws -> Int64 {
+        try ProjectArchive.check(url)
         let key = SHA256.hash(data:try Data(contentsOf:url,options:.mappedIfSafe))
-        if let existing = images[key] { imageID = existing }
-        else {
-          imageID = Int64(100_000_000 + index)
-          images[key] = imageID
-          newImage = url
-        }
+        if let existing = images[key] { return existing }
+        let id = Int64(100_000_000 + images.count)
+        try DrawThingsCLI.writeHistoryCanvas(database:file,png:url,mask:nil,
+          width:w.width,height:w.height,imageID:id,maskID:0)
+        images[key] = id
+        return id
       }
-      if let binary {
+      var list = [TensorPlane]()
+      let full = CGRect(x:0,y:0,width:w.width,height:w.height)
+      if let png = canvas.png {
+        guard canvas.planes == nil else { throw CocoaError(.fileWriteUnknown) }
+        list.append(TensorPlane(image:try imageID(png)))
+      }
+      for plane in canvas.planes ?? [] {
+        var info = plane.info
+        let rect = info.bounds
+        guard info.layer(plane.original) != nil, !info.base || list.isEmpty,
+          rect.width >= 1, rect.height >= 1, rect.width <= full.width*1000, rect.height <= full.height*1000,
+          abs(rect.midX/full.width-0.5) <= 1000, abs(rect.midY/full.height-0.5) <= 1000,
+          [rect.origin.x,rect.origin.y,rect.width,rect.height].allSatisfy({ Int32(exactly:$0) != nil })
+        else { throw CocoaError(.fileWriteUnknown) }
+        info.image = try imageID(plane.png)
+        info.original = plane.png == plane.original ? info.image : try imageID(plane.original)
+        list.append(TensorPlane(image:info.image,info:info))
+      }
+      if let url = canvas.mask {
+        let binary = try NativeMask(reading:url)
+        guard binary.width == w.width, binary.height == w.height else { throw CocoaError(.fileReadCorruptFile) }
         var digest = SHA256()
         digest.update(data:Data("\(w.width)x\(w.height):".utf8))
         digest.update(data:Data(binary.bytes))
         let key = digest.finalize()
-        if let existing = masks[key] { maskID = existing }
-        else {
-          maskID = Int64(300_000_000 + index)
-          masks[key] = maskID
-          newMask = binary.bytes
+        let id = masks[key] ?? Int64(300_000_000 + index)
+        if masks[key] == nil {
+          try DrawThingsCLI.writeHistoryCanvas(database:file,png:nil,mask:binary.bytes,
+            width:w.width,height:w.height,imageID:0,maskID:id)
+          masks[key] = id
         }
+        if let target = list.firstIndex(where:{ ($0.info?.bounds ?? full) == full }) {
+          list[target].mask = id
+        } else { list.append(TensorPlane(mask:id)) }
       }
-      if newImage != nil || newMask != nil {
-        try DrawThingsCLI.writeHistoryCanvas(database:file,png:newImage,mask:newMask,
-          width:w.width,height:w.height,imageID:imageID,maskID:maskID)
-      }
-      tensors.append((imageID,maskID))
+      total += list.count
+      guard total <= 50_000 else { throw CocoaError(.fileWriteOutOfSpace) }
+      tensors.append(list)
     }
     try records(file,items:items,addresses:addresses,tensors:tensors,cursor:cursor)
     guard !fm.fileExists(atPath:file.path+"-wal"), !fm.fileExists(atPath:file.path+"-journal")
@@ -343,7 +475,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
   }
 
   private func records(_ file:URL,items:[Frame],addresses:[UUID:Position],
-    tensors:[(Int64,Int64)],cursor:Position) throws {
+    tensors:[[TensorPlane]],cursor:Position) throws {
     var db:OpaquePointer?
     defer { sqlite3_close(db) }
     let error = CocoaError(.fileWriteUnknown)
@@ -386,10 +518,29 @@ struct NativeSnapshot: Codable, LocalImportRequest {
       }
       if item.id == active { textCursor = count; textLine = line }
       let key = "\(pos.line),\(pos.time)"
-      try insert("tensorhistorynode",key,try canvas.node(item,at:pos,textLine:line,edits:count))
-      let (image,mask) = tensors[i]
-      if image != 0 || mask != 0 {
-        try insert("tensordata",key+",0",canvas.plane(image,mask,at:pos))
+      try insert("tensorhistorynode",key,try canvas.node(item,at:pos,textLine:line,edits:count,count:tensors[i].count))
+      for (index,tensor) in tensors[i].enumerated() {
+        let address = key + ",\(index)"
+        try insert("tensordata",address,canvas.plane(tensor,index:index,at:pos))
+        if let info = tensor.info {
+          let json = String(decoding:try JSONEncoder().encode(info),as:UTF8.self)
+          let value = DictItem(key:address,namespace:"video_workspace_layer",valueType:.stringValue,stringValue:json)
+          try insert("dictitem_v_dflat_internal__","'\(address)','video_workspace_layer'",value.toData())
+        }
+      }
+      if !item.generated, let strokes = canvas.flow.strokes, !strokes.isEmpty {
+        let paint = canvas.flow.hasPaint && canvas.flow.clipFiles(mask:false).isEmpty
+          ? tensors[i].first(where:{ $0.info?.paint == true })?.image ?? 0 : 0
+        let mask = canvas.flow.masked && canvas.flow.maskImage == nil && canvas.flow.clipFiles(mask:true).isEmpty
+          ? tensors[i].first(where:{ $0.mask > 0 })?.mask ?? 0 : 0
+        let draft = NativeStrokes(paint:paint,mask:mask,lines:strokes.filter { $0.mask ? mask > 0 : paint > 0 })
+        if draft.valid {
+          let data = try JSONEncoder().encode(draft)
+          if data.count <= 8 << 20 {
+            let value = DictItem(key:key,namespace:"video_workspace_strokes",valueType:.codableValue,codable:Array(data))
+            try insert("dictitem_v_dflat_internal__","'\(key)','video_workspace_strokes'",value.toData())
+          }
+        }
       }
       if let parent = item.parent, let origin = addresses[parent], origin.line != pos.line {
         try bookmark(key,origin.line,namespace:"video_workspace_parent")

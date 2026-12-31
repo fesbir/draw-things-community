@@ -345,13 +345,17 @@ private func replaceSound(_ clip: URL, with sound: URL, start: Double, in folder
   }
   @Published var resultImage: NSImage?
   @Published var zoom = 1.0
-  @Published var image: NSImage?
+  @Published private(set) var image: NSImage?
   @Published var player: AVPlayer?
   @Published var showingResult = false {
     didSet { if oldValue != showingResult { invalidateAnalysis(.image) } }
   }
   @Published var flow = Workflow.emptyCanvas() {
     didSet {
+      // A restored project can predate the first mounted canvas.
+      if oldValue.image != flow.image {
+        image = flow.image.flatMap { $0.isFileURL ? NSImage(contentsOf:$0) : nil }
+      }
       if analysisWorker != nil || analysis.editing || !analysis.caption.isEmpty || !analysis.score.isEmpty || !analysis.message.isEmpty {
         invalidateAnalysis(AnalysisDraft.change(from:oldValue,to:flow,showingResult:showingResult))
       }
