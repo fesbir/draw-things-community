@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.22 | Diferencias pendientes |
+| Área | Video Workspace 0.23 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
@@ -16,7 +16,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
 | Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor valida la combinación de entradas antes de la inferencia local de Control |
 | Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, borrar, deshacer, rehacer, seleccionar regiones contiguas por color y enmascarar imágenes | Profundidad y validación de la edición regional con inferencia |
-| Archivos | Menús de Fotos, archivos y portapapeles para imagen, capa y máscara. Exportar la composición o recortar la región visible del lienzo en PNG | Sin validar la fototeca personal. Falta compartir con otras aplicaciones y contrastar el recorte en resultados de distinta proporción |
+| Archivos | Selector nativo de compartir y menús de Fotos, archivos y portapapeles para imagen, capa y máscara. Exportar la composición o recortar la región visible del lienzo en PNG | Sin validar la fototeca personal. Falta compartir con otras aplicaciones y contrastar el recorte en resultados de distinta proporción |
 | Zoom | Ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
 | Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, galería de tres columnas y deslizador por rama. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
 | Análisis local | Intérprete Qwen 3.5 4B, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Faltan BLIP2 y las tres variantes de Moondream. Sin validar con pesos reales ni contrastar la escala numérica |
@@ -99,3 +99,11 @@ En Draw Things se inspeccionaron la tarjeta lateral, la hoja de 447 × 493 punto
 En el fork se comprobaron el primer trazo, la restauración del origen desde la hoja, el avance con Siguiente y la bifurcación al dibujar desde una versión anterior. Más reciente recorre los antecesores de la última edición. Es una interpretación pendiente de contraste con un historial ramificado de Draw Things. El árbol completo sigue disponible en el menú de herramientas. Abrir, duplicar y exportar son acciones propias del fork. No se verificó el contenido del menú original con resultados reales.
 
 Las pruebas de archivos incluyen una configuración de 362 cuadros en una rama de un proyecto portátil, sin inferencia.
+
+## Capas, navegación y entrega · 0.23
+
+La barra de 78 puntos usa filas de 52 puntos, indicador coral y tres botones inferiores enmarcados. Las pestañas de configuración muestran iconos vectoriales. Flujos y Modelos siguen ocupando las posiciones de Scripts y PEFT. El menú del proyecto conserva Guardar flujo. Compartir abre la hoja de macOS con la imagen compuesta o el resultado visible. Se verificó con un trazo sintético y se canceló sin compartir.
+
+Capas permite ocultar y quitar la base, los trazos o la máscara de forma independiente. La base y los trazos tienen opacidad continua. Pintar en un plano oculto lo vuelve visible. Los cambios se conservan en el historial. Se verificaron el canal alfa del PNG, la exclusión de la máscara desactivada y la restauración de la opacidad. La máscara afecta a la inferencia de imagen y no se imprime sobre el PNG.
+
+No se pudo contrastar la organización interna de un proyecto con capas en la referencia vacía. El control del ojo mostró una superficie blanca en la captura del original. Se restauró la selección inicial. La contracción del panel del fork sigue pendiente de contraste. Falta probar el selector de compartir con una película ya existente.

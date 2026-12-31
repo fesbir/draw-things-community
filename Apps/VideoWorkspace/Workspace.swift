@@ -106,8 +106,8 @@ struct Workspace: View {
   }
 
   var rail: some View {
-    VStack(spacing: 13) {
-      Spacer().frame(height: 26)
+    VStack(spacing: 0) {
+      Spacer().frame(height: 32)
       ForEach(0..<4) { index in
         let title = ["Proyectos","Configuraciones","Flujos","Modelos"][index]
         Button {
@@ -115,21 +115,34 @@ struct Workspace: View {
           else if section == index { showLeft.toggle() }
           else { section = index; showLeft = true }
         } label: {
-          VStack(spacing: 6) {
-            Image(systemName: ["rectangle.split.3x1","sun.max","point.3.connected.trianglepath.dotted","cube"][index]).font(.system(size: 17))
-            Text(title).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.72).frame(width: 69)
-          }.frame(width: 78, height: 53).contentShape(Rectangle())
+          VStack(spacing: 4) {
+            if index == 1 { SettingsGlyph(tab:0) }
+            else {
+              Image(systemName: ["rectangle.on.rectangle.angled","sun.max","point.3.connected.trianglepath.dotted","cube"][index])
+                .font(.system(size:15)).frame(height:17)
+            }
+            Text(title).font(.system(size:10)).lineLimit(2).multilineTextAlignment(.leading).frame(width:68)
+          }.frame(width:78,height:52).contentShape(Rectangle())
             .overlay(alignment: .trailing) {
               if section == index && showLeft { Rectangle().fill(coral).frame(width: 3) }
             }
-        }.foregroundColor(section == index && showLeft ? coral : .secondary)
+        }.foregroundColor(section == index && showLeft ? coral : Color(red:0.33,green:0.36,blue:0.41)).padding(.bottom,7)
           .disabled(index == 3 && session.running)
       }
       Spacer()
-      icon("square.stack.3d.up", "Capas") { right = 1; session.monitoring = true }
-      icon("cpu", "Rendimiento") { right = 2; session.monitoring = true }
-      icon("sidebar.right", "Mostrar u ocultar herramientas") { right = 0; session.monitoring.toggle() }
-    }.buttonStyle(.plain).padding(.bottom, 16).background(.thinMaterial)
+      VStack(spacing:9) {
+        railControl("square.stack.3d.up","Capas") { right = 1; session.monitoring = true }
+        railControl("cpu","Rendimiento") { right = 2; session.monitoring = true }
+        railControl("sidebar.right","Mostrar u ocultar herramientas") { right = 0; session.monitoring.toggle() }
+      }
+    }.buttonStyle(.plain).padding(.bottom,16).background(Color(white:0.93))
+  }
+
+  func railControl(_ symbol:String,_ name:String,_ action:@escaping () -> Void) -> some View {
+    icon(symbol,name,action).frame(width:30,height:31)
+      .foregroundStyle(Color(red:0.33,green:0.36,blue:0.41))
+      .background(.black.opacity(0.02),in:RoundedRectangle(cornerRadius:6))
+      .overlay(RoundedRectangle(cornerRadius:6).stroke(.black.opacity(0.22),lineWidth:0.7).allowsHitTesting(false))
   }
 
   var body: some View {

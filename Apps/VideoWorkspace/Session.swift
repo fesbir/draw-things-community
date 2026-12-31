@@ -183,6 +183,9 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     flow.maskImage = nil
     flow.strokes = nil
     redoStrokes = []
+    flow.basePlane = nil
+    flow.paintPlane = nil
+    flow.maskPlane = nil
     flow.image = url
     flow.layers = nil
     showingResult = false
@@ -329,7 +332,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         .appendingPathComponent("VideoWorkspace").appendingPathComponent(UUID().uuidString)
       let url = dir.appendingPathComponent(request.mode == .still ? "Toma.png" : "Toma.mp4")
       var input = request
-      if request.usesCanvas && (request.hasPaint || request.masked || request.layers?.isEmpty == false) {
+      if request.usesCanvas && request.needsComposite {
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let reference = dir.appendingPathComponent("Referencia.png")
         try composite(request).write(to: reference)

@@ -71,18 +71,17 @@ extension Workspace {
   }
 
   var layers: some View {
-    Card("Capas de imagen","La imagen base y las capas visibles se combinan al tamaño del lienzo para exportar o enviar al motor.") {
-      Button("Añadir imagen…") {
-        if let url = choose("Capa",[.image]) {
-          if !flow.hasReference && flow.layers?.isEmpty != false { session.setImage(url) }
-          else {
-            session.record()
-            session.flow.layers = (flow.layers ?? []) + [Workflow.Layer(url:url)]
-            session.showingResult = false
-            session.record(action:"Capa añadida")
-          }
-        }
-      }.well()
+    Card("Capas","La composición incluye las capas visibles. La máscara solo delimita la generación de imágenes.",symbol:"square.stack.3d.up",accessory:AnyView(
+      Menu {
+        sourceOptions(.layer)
+        Divider()
+        Menu("Añadir máscara") { sourceOptions(.mask) }.disabled(flow.mode != .still || !flow.hasReference)
+      } label: {
+        Image(systemName:"plus").frame(width:31,height:31).background(.white,in:RoundedRectangle(cornerRadius:6))
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(5).background(.white,in:RoundedRectangle(cornerRadius:6)).help("Añadir capa").accessibilityLabel("Añadir capa")
+    )) {
+      if flow.contains(.mask) && flow.mode == .still { planeRow(.mask,"square.dashed.inset.filled") }
+      if flow.contains(.paint) { planeRow(.paint,"paintbrush") }
       ForEach((flow.layers ?? []).reversed().map { $0 }) { layer in
         VStack {
           HStack {
@@ -122,15 +121,57 @@ extension Workspace {
           }.padding(.bottom,6)
         }.well()
       }
-      if flow.hasPaint { Label("Trazos",systemImage:"paintbrush").well() }
-      if flow.masked { Label("Máscara de generación",systemImage:"square.dashed").well() }
-      if let image = flow.image {
-        Label(image.lastPathComponent,systemImage:"photo").lineLimit(1).truncationMode(.middle).well()
-      }
+      if flow.image != nil { planeRow(.base,"photo") }
       if flow.hasReference {
-        Button("Exportar PNG…") { exportPhoto() }.disabled(!canExport).well()
+        Button { exportPhoto() } label: {
+          Label("Exportar PNG…",systemImage:"square.and.arrow.down").frame(maxWidth:.infinity)
+        }.buttonStyle(.plain).disabled(!canExport || session.showingResult).well()
+      } else if flow.layers?.isEmpty != false && !flow.contains(.paint) && flow.image == nil {
+        Button("Añadir imagen…") { importPhoto() }.well()
       }
     }
+  }
+
+  func planeRow(_ plane:Workflow.Plane,_ symbol:String) -> some View {
+    let settings = flow[plane]
+    let title = plane.rawValue
+    return VStack(spacing:3) {
+      HStack(spacing:4) {
+        if plane == .base, let image = session.image {
+          Image(nsImage:image).resizable().scaledToFit().frame(width:28,height:28)
+        } else {
+          Image(systemName:symbol).frame(width:24,height:28)
+        }
+        Text(title).font(.system(size:12)).lineLimit(2).fixedSize(horizontal:false,vertical:true)
+          .help(plane == .base ? flow.image?.lastPathComponent ?? title : title)
+        Spacer(minLength:0)
+        icon(settings.visible ? "eye" : "eye.slash",(settings.visible ? "Ocultar " : "Mostrar ") + title) {
+          guard session.record() else { return }
+          session.showingResult = false
+          session.flow[plane].visible.toggle()
+          session.record(action:(settings.visible ? "Ocultar " : "Mostrar ") + title)
+        }
+        icon("trash","Quitar " + title) {
+          guard session.record() else { return }
+          session.showingResult = false
+          session.flow.removePlane(plane)
+          if plane != .base { session.redoStrokes.removeAll { $0.mask == (plane == .mask) } }
+          session.record(action:"Quitar " + title)
+        }
+      }
+      if plane != .mask {
+        HStack(spacing:5) {
+          Slider(value:Binding(get:{ flow[plane].opacity },set:{ value in
+            session.showingResult = false
+            session.flow[plane].opacity = value
+          }),in:0...1,onEditingChanged:{ editing in
+            if !editing { session.record(action:"Opacidad de " + title) }
+          }).accessibilityLabel("Opacidad de " + title).tint(coral)
+          Text(settings.opacity.formatted(.percent.precision(.fractionLength(0))))
+            .font(.caption.monospacedDigit()).frame(width:40,alignment:.trailing)
+        }.disabled(!settings.visible)
+      }
+    }.padding(.vertical,4).well()
   }
 
   func transformSlider(_ label: String, _ layer: Workflow.Layer,

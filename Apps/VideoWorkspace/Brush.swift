@@ -17,7 +17,8 @@ extension Workspace {
       Canvas { context, area in
         context.withCGContext { paint(lines, size:area, mask:false, in:$0) }
       }
-      if flow.mode == .still {
+      .opacity(draft?.mask == false && !flow.hasPaint ? 1 : flow[.paint].visible ? flow[.paint].opacity : 0)
+      if flow.mode == .still && (flow[.mask].visible || draft?.mask == true) {
         coral.opacity(0.48).mask(Canvas { context, area in
           context.withCGContext { paint(lines, size:area, mask:true, raster:maskPreview, in:$0) }
         })
@@ -40,6 +41,10 @@ extension Workspace {
               guard drawing else { return }
               if !flow.hasReference && flow.mode == .still && !stroke.mask {
                 session.flow.strength = 0.75
+              }
+              let plane: Workflow.Plane = stroke.mask ? .mask : .paint
+              if !flow[plane].visible || flow[plane].opacity == 0 {
+                session.flow[plane] = Workflow.PlaneSettings()
               }
               session.redoStrokes.removeAll()
               session.flow.strokes = (flow.strokes ?? []) + [stroke]
@@ -84,14 +89,13 @@ extension Workspace {
           Button("Centrar") { resetZoom(0) }
           Button("Quitar máscara") {
             session.record()
-            session.flow.maskImage = nil
-            session.flow.strokes?.removeAll { $0.mask }
+            session.flow.removePlane(.mask)
             session.redoStrokes.removeAll()
             session.record(action:"Limpieza")
-          }.disabled(!flow.masked)
+          }.disabled(!flow.contains(.mask))
           Button("Borrar trazos") {
             session.record()
-            session.flow.strokes = nil
+            session.flow.removePlane(.paint)
             session.redoStrokes.removeAll()
             session.record(action:"Limpieza")
           }.disabled(flow.strokes?.isEmpty != false)

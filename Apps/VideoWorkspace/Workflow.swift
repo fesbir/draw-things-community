@@ -144,9 +144,54 @@ struct Workflow: Codable, Identifiable, Equatable {
   var layers: [Layer]?
   var maskImage: URL?
   var strokes: [Stroke]?
-  var hasPaint: Bool { strokes?.contains { !$0.mask && !$0.erase } == true }
-  var hasReference: Bool { image != nil || hasPaint || layers?.contains(where: { $0.visible }) == true }
-  var masked: Bool { mode == .still && (maskImage != nil || strokes?.contains { $0.mask && !$0.erase } == true) }
+  // Absent settings preserve the appearance of projects saved before plane controls.
+  enum Plane: String, CaseIterable, Codable {
+    case mask = "Máscara de generación", paint = "Trazos", base = "Imagen base"
+  }
+  struct PlaneSettings: Codable, Equatable {
+    var visible = true
+    var opacity = 1.0
+  }
+  var basePlane: PlaneSettings?
+  var paintPlane: PlaneSettings?
+  var maskPlane: PlaneSettings?
+  subscript(_ plane: Plane) -> PlaneSettings {
+    get {
+      switch plane {
+      case .base: return basePlane ?? PlaneSettings()
+      case .paint: return paintPlane ?? PlaneSettings()
+      case .mask: return maskPlane ?? PlaneSettings()
+      }
+    }
+    set {
+      switch plane {
+      case .base: basePlane = newValue
+      case .paint: paintPlane = newValue
+      case .mask: maskPlane = newValue
+      }
+    }
+  }
+  func contains(_ plane: Plane) -> Bool {
+    switch plane {
+    case .base: return image != nil
+    case .paint: return strokes?.contains { !$0.mask && !$0.erase } == true
+    case .mask: return maskImage != nil || strokes?.contains { $0.mask && !$0.erase } == true
+    }
+  }
+  var hasPaint: Bool { self[.paint].visible && self[.paint].opacity > 0 && contains(.paint) }
+  var hasBase: Bool { self[.base].visible && self[.base].opacity > 0 && image != nil }
+  var hasReference: Bool { hasBase || hasPaint || layers?.contains(where: { $0.visible && $0.opacity > 0 }) == true }
+  var masked: Bool { mode == .still && self[.mask].visible && contains(.mask) }
+  var needsComposite: Bool {
+    hasPaint || masked || layers?.isEmpty == false || !hasBase || self[.base].opacity < 1
+  }
+  mutating func removePlane(_ plane: Plane) {
+    switch plane {
+    case .base: image = nil; basePlane = nil
+    case .paint: strokes?.removeAll { !$0.mask }; paintPlane = nil
+    case .mask: strokes?.removeAll { $0.mask }; maskImage = nil; maskPlane = nil
+    }
+  }
   var hasActiveControls: Bool { controls?.values.contains(where:{ $0 > 0 }) == true }
   var usesCanvas: Bool {
     mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && controlImage == nil)

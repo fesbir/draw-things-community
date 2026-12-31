@@ -32,12 +32,14 @@ extension Workspace {
     case .base: session.setImage(url)
     case .layer:
       guard session.record() else { return }
+      if !flow.hasReference && flow.mode == .still { session.flow.strength = 0.75 }
       session.flow.layers = (flow.layers ?? []) + [Workflow.Layer(url:url)]
       session.showingResult = false
       session.record(action:"Capa añadida")
     case .mask:
       guard flow.mode == .still, flow.hasReference, (try? rasterMask(url)) != nil,
         session.record() else { return }
+      session.flow.maskPlane = nil
       session.flow.maskImage = url
       session.flow.strokes?.removeAll { $0.mask }
       session.redoStrokes = []

@@ -325,15 +325,47 @@ import Metal
     flow.layers![0].visible = false
     let red = NSBitmapImageRep(data: try composite(flow))!
     precondition(red.colorAt(x: 384, y: 704)!.redComponent > 0.9)
+    var planes = flow
+    planes.layers = nil
+    planes[.base].opacity = 0.5
+    precondition(planes.needsComposite)
+    let faded = NSBitmapImageRep(data:try composite(planes))!
+    precondition(abs(faded.colorAt(x:384,y:704)!.alphaComponent - 0.5) < 0.03)
+    planes[.base].visible = false
+    precondition(!planes.hasReference && planes.image == flow.image)
+    planes.layers = [Workflow.Layer(url:second)]
+    planes.removePlane(.base)
+    precondition(planes.hasReference && planes.image == nil && planes.layers?.count == 1)
     print("Layer compositing OK")
     flow.mode = .still
     flow.strokes = [Workflow.Stroke(points:[CGPoint(x:0.25,y:0.125)],width:0.1,
       red:0,green:1,blue:0,erase:false,mask:true)]
     let mask = try canvasMask(flow)!
     precondition(mask.bytes[176*768+192] == 2 && mask.bytes[1232*768+192] == 3)
+    planes = flow
+    planes[.mask].visible = false
+    let disabledMask = try canvasMask(planes)
+    precondition(disabledMask == nil && planes.contains(.mask))
+    planes[.mask].visible = true
+    let enabledMask = try canvasMask(planes)
+    precondition(enabledMask?.bytes == mask.bytes)
     flow.strokes![0].mask = false
     let painted = NSBitmapImageRep(data: try composite(flow))!
     precondition(painted.colorAt(x:192,y:176)!.greenComponent > 0.9)
+    planes.strokes?.append(flow.strokes![0])
+    planes[.paint].opacity = 0.5
+    let translucent = NSBitmapImageRep(data:try composite(planes))!
+    // The square base is centered in a portrait frame. The stroke lies above the photo.
+    let tint = translucent.colorAt(x:192,y:176)!
+    precondition(tint.greenComponent > 0.9 && abs(tint.alphaComponent - 0.5) < 0.04)
+    planes[.paint].visible = false
+    let hidden = NSBitmapImageRep(data:try composite(planes))!
+    precondition(hidden.colorAt(x:192,y:176)!.alphaComponent < 0.01 && planes.masked)
+    let roundtrip = try JSONDecoder().decode(Workflow.self,from:JSONEncoder().encode(planes))
+    precondition(roundtrip == planes)
+    planes.removePlane(.paint)
+    precondition(planes.masked && !planes.contains(.paint))
+    print("Plane opacity, visibility, mask isolation and persistence OK")
     var eraser = flow.strokes![0]
     eraser.erase = true
     flow.strokes!.append(eraser)

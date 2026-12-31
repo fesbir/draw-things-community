@@ -14,22 +14,22 @@ extension Workspace {
           icon("ellipsis","Opciones de configuración") { configurationOpen.toggle() }
           icon("externaldrive","Guardar versión del flujo") { session.save() }.keyboardShortcut("s")
         }
-      }.padding(.horizontal,15).frame(height: 40)
+      }.padding(.leading,19).padding(.trailing,11).frame(height:40)
       Divider()
       if section == 1 {
         HStack(spacing: 0) {
           ForEach(0..<3) { i in
             Button { tab = i } label: {
               HStack(spacing: 3) {
-                Image(systemName: ["gearshape","gearshape.2","sun.max"][i])
+                SettingsGlyph(tab:i)
                 Text(["Básico","Avanzado","Todos"][i]).font(.system(size:12,weight:.medium)).lineLimit(1)
               }.frame(maxWidth:.infinity,minHeight:26)
-                .background(tab == i ? Color.white.opacity(0.85) : .clear,in:Capsule())
+                .background(tab == i ? Color.black.opacity(0.055) : .clear,in:Capsule())
             }.buttonStyle(.plain).accessibilityAddTraits(tab == i ? .isSelected : [])
           }
-        }.padding(2).background(.black.opacity(0.04),in:Capsule())
+        }.padding(2).background(.white.opacity(0.58),in:Capsule())
           .overlay(Capsule().stroke(.black.opacity(0.1),lineWidth:0.6))
-          .padding(.horizontal,16).padding(.vertical,9)
+          .padding(.horizontal,18).padding(.top,10)
       }
       ScrollView {
         VStack(spacing: 10) {
@@ -179,5 +179,32 @@ extension Workspace {
         Button("Actualizar catálogo") { session.reload(flow.models) }.well()
       }
     }
+  }
+}
+
+struct SettingsGlyph: View {
+  let tab: Int
+  var body: some View {
+    Path { path in
+      func point(_ i:Int,_ radius:Double) -> CGPoint {
+        let angle = Double(i) * .pi / 4
+        return CGPoint(x:8.5+radius*cos(angle),y:8.5+radius*sin(angle))
+      }
+      for i in 0..<8 {
+        path.move(to:point(i,6))
+        path.addLine(to:point(i,8))
+      }
+      path.move(to:point(1,6))
+      for i in 2...8 { path.addLine(to:point(i,6)) }
+      if tab == 2 { path.closeSubpath() }
+      else {
+        path.addLine(to:point(0,1.6))
+        path.addEllipse(in:CGRect(x:7,y:7,width:3,height:3))
+        if tab == 1 {
+          path.move(to:point(2,1.6))
+          path.addLine(to:point(2,7))
+        }
+      }
+    }.stroke(style:StrokeStyle(lineWidth:1.05,lineCap:.round,lineJoin:.round)).frame(width:17,height:17)
   }
 }

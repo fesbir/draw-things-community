@@ -119,6 +119,8 @@ struct ProjectArchive: Codable {
         (1...100).contains(flow.steps), (2...257).contains(flow.frames) || flow.frameChoices.contains(flow.frames),
         Workflow.seedRange.contains(flow.seed), Workflow.samplers.indices.contains(flow.sampler ?? 0),
         files.allSatisfy({ $0.hasSuffix(".ckpt") && !$0.hasPrefix(".") && ($0 as NSString).lastPathComponent == $0 }),
+        Workflow.Plane.allCases.allSatisfy({ (0...1).contains(flow[$0].opacity) }),
+        (flow.layers ?? []).allSatisfy({ (0...1).contains($0.opacity) }),
         Set((flow.layers ?? []).map(\.id)).count == (flow.layers ?? []).count,
         (flow.strokes ?? []).allSatisfy({ (0...4).contains($0.width) && $0.points.allSatisfy { abs($0.x) < 100 && abs($0.y) < 100 } })
       else { throw CocoaError(.fileReadCorruptFile) }

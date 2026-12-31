@@ -45,18 +45,26 @@ extension Workspace {
     HStack(spacing: 5) {
       Menu {
         Button("Proyectos") { section = 0; showLeft = true }
+        Button("Guardar flujo") { session.save() }
+        Divider()
         ForEach(availableProjects) { item in Button(item.name) { openProject(item) } }
       } label: { Text(flow.name).font(.system(size: 14,weight:.semibold)).lineLimit(1) }
         .menuStyle(.borderlessButton).frame(minWidth:42,maxWidth:135)
       Divider()
       icon("doc","Nuevo proyecto") { newProject() }
-      icon("folder","Abrir imagen") { importPhoto() }
+      icon("folder.badge.plus","Abrir imagen") { importPhoto() }
       importMenu
-      icon("square.and.arrow.up","Exportar composición PNG") { exportPhoto() }.disabled(!canExport)
+      ShareComposition {
+        if session.showingResult, session.player != nil, let url = session.output { return url }
+        do {
+          guard let image = NSImage(data:try exportBytes(false)) else { throw CocoaError(.fileReadCorruptFile) }
+          return image
+        } catch { session.status = error.localizedDescription; return nil }
+      }.frame(width:26,height:27).disabled(!canExport && !(session.showingResult && session.player != nil))
+      icon("square.and.arrow.down","Exportar composición PNG") { exportPhoto() }.disabled(!canExport)
       saveMenu.disabled(!canExport)
-      icon("externaldrive","Guardar flujo") { session.save() }
       Divider()
-      icon("sidebar.left","Mostrar u ocultar configuraciones") { showLeft.toggle() }
+      icon(showLeft ? "arrow.left.to.line" : "arrow.right.to.line","Mostrar u ocultar configuraciones") { showLeft.toggle() }
     }.disabled(session.running).frame(height:40).padding(.horizontal,10)
       .background(.regularMaterial,in:RoundedRectangle(cornerRadius:13))
       .overlay(RoundedRectangle(cornerRadius:13).stroke(.black.opacity(0.12)))
@@ -74,10 +82,12 @@ extension Workspace {
       } else if session.showingResult, let player = session.player {
         VideoPlayer(player:player)
       } else if flow.hasReference {
-        if let image = session.image { Image(nsImage:image).resizable().scaledToFit() }
-        else if flow.image != nil { Button("Volver a localizar imagen") { if let url = flow.image { relink(url) } }.disabled(session.running) }
+        if flow.hasBase, let image = session.image { Image(nsImage:image).resizable().scaledToFit().opacity(flow[.base].opacity) }
+        else if flow.hasBase { Button("Volver a localizar imagen") { if let url = flow.image { relink(url) } }.disabled(session.running) }
         ForEach((flow.layers ?? []).filter(\.visible)) { layer in LayerPreview(layer:layer) }
-      } else if !drawing && !flow.hasPaint {
+      } else if !drawing && (flow.contains(.base) || flow.contains(.paint) || flow.layers?.isEmpty == false) {
+        Button("Mostrar capas") { right = 1; session.monitoring = true }
+      } else if !drawing {
         Button { importPhoto() } label: {
           Label(flow.image == nil ? "Arrastra o pega una imagen" : "Volver a localizar imagen",systemImage:"paperclip")
             .lineLimit(1).minimumScaleFactor(0.7).padding(8).background(.regularMaterial,in:RoundedRectangle(cornerRadius:7))
@@ -218,4 +228,36 @@ extension Workspace {
     .onChange(of: session.showingResult) { show in if !show { session.player?.pause() } }
   }
 
+}
+
+// Prepare only the displayed media after the user invokes the system picker.
+private struct ShareComposition: NSViewRepresentable {
+  @Environment(\.isEnabled) var enabled
+  let item: () -> Any?
+  final class ShareButton: NSButton {
+    var item: (() -> Any?)?
+    var picker: NSSharingServicePicker?
+    @objc func presentPicker() {
+      guard let media = item?() else { return }
+      let next = NSSharingServicePicker(items:[media])
+      picker = next
+      next.show(relativeTo:bounds,of:self,preferredEdge:.minY)
+    }
+  }
+  func makeNSView(context:Context) -> ShareButton {
+    let button = ShareButton()
+    button.title = ""
+    button.isBordered = false
+    button.image = NSImage(systemSymbolName:"square.and.arrow.up",accessibilityDescription:"Compartir")
+    button.imagePosition = .imageOnly
+    button.toolTip = "Compartir"
+    button.setAccessibilityLabel("Compartir")
+    button.target = button
+    button.action = #selector(ShareButton.presentPicker)
+    return button
+  }
+  func updateNSView(_ button:ShareButton,context:Context) {
+    button.isEnabled = enabled
+    button.item = item
+  }
 }

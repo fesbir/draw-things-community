@@ -11,8 +11,8 @@ func composite(_ flow: Workflow) throws -> Data {
   NSGraphicsContext.current = context
   context.imageInterpolation = .high
   let size = bitmap.size
-  let base = flow.image.map { [Workflow.Layer(url: $0)] } ?? []
-  for layer in base + (flow.layers ?? []) where layer.visible {
+  let base = flow.image.map { [Workflow.Layer(url:$0,visible:flow.hasBase,opacity:flow[.base].opacity)] } ?? []
+  for layer in base + (flow.layers ?? []) where layer.visible && layer.opacity > 0 {
     guard let image = NSImage(contentsOf: layer.url), image.size.width > 0, image.size.height > 0
     else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: layer.url.path]) }
     let scale = min(size.width / image.size.width, size.height / image.size.height)
@@ -30,6 +30,7 @@ func composite(_ flow: Workflow) throws -> Data {
     let cg = context.cgContext
     cg.translateBy(x: 0, y: size.height)
     cg.scaleBy(x: 1, y: -1)
+    cg.setAlpha(flow[.paint].opacity)
     paint(flow.strokes ?? [], size: size, mask: false, in: cg)
   }
   guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }

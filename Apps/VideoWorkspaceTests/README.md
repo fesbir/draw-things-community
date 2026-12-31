@@ -45,6 +45,8 @@ Con un modelo de imagen y una referencia aparecen los pinceles de máscara. El �
 
 ## Historial y capas
 
+Dibujar en un lienzo nuevo, abrir Capas y reducir la opacidad de Trazos. Ocultarlos debe desactivar la exportación si no queda contenido visible. Volver una revisión debe restaurar la opacidad anterior. Abrir Compartir con un trazo sintético y cancelar sin elegir ningún destino. Los controles de visibilidad se validan también en Checks.swift mediante píxeles de PNG y bytes de máscara.
+
 Con un proyecto vacío, abrir Historial de Versiones y verificar una miniatura y cero ediciones. Dibujar, abrir el origen y avanzar con Siguiente. Volver al origen y dibujar algo distinto. Ediciones anteriores debe contener los dos trazos independientes y el origen. Más reciente debe mostrar el segundo trazo y el origen. Imagen generada debe seguir vacío. Abrir Árbol de versiones desde Herramientas para comparar ambas ramas.
 
 Proyectos muestra la edición más reciente de cada proyecto y, por separado, los flujos guardados de forma explícita. El historial ofrece orden cronológico, árbol y resultados. Al abrir una versión y editarla se crea una rama que conserva los otros descendientes. En Lienzo se puede arrastrar el deslizador inferior para recuperar versiones. El menú contextual de cada fila permite crear otro proyecto desde esa versión.
