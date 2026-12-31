@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.36 | Diferencias pendientes |
+| Área | Video Workspace 0.37 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
@@ -208,3 +208,9 @@ Computer Use confirmó las tres pestañas en ambas aplicaciones y el regreso al 
 La importación usa el conversor de ModelOp en un proceso separado. Se comprobó con un adaptador sintético v1, en modo automático y manual, manteniendo entradas anteriores del catálogo. Los archivos dañados, nombres repetidos y escalas no válidas se rechazan. El menú tiene 31 familias del motor. El original ofrece además Stable Video Diffusion, que el conversor incluido no admite. No se comprobó una conversión por arquitectura.
 
 El selector local mostró un adaptador en la carpeta de la copia de prueba frente a dos en el original. El fork ofrece localizar, copiar la palabra de activación y verificar pesos. Falta el control de eliminación del original. El modo automático de datos reutiliza archivos de texto locales. Falta la descripción automática mediante un intérprete visual. Los ajustes incorporan límites de aprendizaje, reinicios, ruido, desplazamiento, intervalo de difusión y longitud de texto. Quedan pendientes el selector visual de tamaños de entrenamiento, capas entrenables, EMA, TensorBoard y la verificación con entrenamiento real.
+
+## 0.37 · Controles avanzados de entrenamiento
+
+Se compararon con Computer Use el selector de dimensiones, proporciones, semilla, capas y opciones de entrenamiento. El panel incorpora tamaños independientes del lienzo, multiescala, interruptores por grupo e índices de bloques según la arquitectura. Los planes nuevos usan recorte centrado e inicialización ortogonal. EMA comienza desactivada. Los valores 0,05 y 0,10 son una elección del fork.
+
+La validación sin entrenamiento de FLUX.2 resolvió 16 grupos de pesos en cuatro bloques y seis en dos bloques. La prueba aislada de TensorBoard escribió y volvió a leer un evento sintético. Quedan por verificar las curvas de un entrenamiento real, ambos adaptadores EMA y la reanudación. Siguen pendientes las diferencias de catálogo y descripción automática señaladas en 0.36.

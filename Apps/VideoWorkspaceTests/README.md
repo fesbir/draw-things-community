@@ -24,7 +24,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,GenerationQueue,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,TrainingLayers,GenerationQueue,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -237,3 +237,7 @@ La variable opcional `WORKSPACE_TEST_EXISTING_MOVIE` permite comprobar la revinc
 Con el flujo listo, usa «Añadir flujo actual» en Flujos o el menú contextual de generación. Cada lote apunta a una versión de proyecto y conserva las semillas planificadas. Los medios y modelos permanecen en sus rutas originales. El menú de cada lote permite cambiar el orden o quitarlo sin borrar las versiones. La confirmación incluye las cantidades de imágenes y videos.
 
 Durante una cola, la pausa actúa al completar la toma actual. Cancelar solicita la parada del motor. Al reabrir, el procesamiento queda detenido hasta volver a confirmarlo. Si la aplicación se cerró antes de registrar un resultado, revisa los archivos de salida antes de repetir esa toma. La aplicación reconoce resultados registrados incluso si la cola aún no había actualizado su contador.
+
+### Controles avanzados de PEFT
+
+En Entrenamiento, elige el modelo base y una resolución independiente del lienzo. Para conservar las proporciones, activa la relación de aspecto y elige escalas adicionales. En Capas Entrenables puedes indicar bloques como `0-3, 6` o dejar el campo vacío para incluirlos todos. Los límites dependen de la arquitectura. Elige una carpeta para los eventos de TensorBoard si quieres registrar el progreso. La exportación EMA añade dos adaptadores al terminar. Comprueba primero la configuración sin entrenar mediante TrainingChecks.py.

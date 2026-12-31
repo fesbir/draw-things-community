@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as folder:
                 width=512, height=768, aspect=True, accumulation=1, warmup=0, saveEvery=50,
                 seed=42, memory="balanced", streamed=False, orthogonal=False, dropout=0.1)
 
-    def check(ok=True, **overrides):
+    def check(ok=True, expected=(), **overrides):
         request = dict(plan=dict(plan, **overrides), directory=models.as_uri())
         data = base64.b64encode(json.dumps(request).encode()) + b"\n"
         result = subprocess.run([sys.argv[1], "--workspace-peft-check"], input=data,
@@ -34,6 +34,8 @@ with tempfile.TemporaryDirectory() as folder:
         assert not list(models.iterdir()), "Dry run changed models directory"
         if ok:
             assert "Dry run completed" in text and "Resolution: 512x768" in text and "Training steps: 200" in text
+            for diagnostic in expected:
+                assert diagnostic in text, (diagnostic, text[:500])
             return json.loads(base64.b64decode(text.split("PEFT_REVIEW ")[1].splitlines()[0]))
         assert "PEFT_ERROR" in text
 
@@ -47,6 +49,25 @@ with tempfile.TemporaryDirectory() as folder:
     review = check()
     configured = check(schedule=schedule)
     assert configured["plan"]["schedule"] == schedule
+    logs = root / "events"
+    logs.mkdir()
+    check(layers=[3, 5], indices="0-2, 2, 24", scales=[256, 384],
+          tensorBoard=logs.as_uri(), ema=dict(lower=0.05, upper=0.1),
+          expected=["Trainable keys: 16", "Additional scales: 2", "TensorBoard: true, export EMA: true"])
+    assert not list(logs.iterdir())
+    check(layers=[4], indices="0,4", expected=["Trainable keys: 6"])
+    check(False, layers=[4], indices="5-8")
+    check(False, layers=[2], indices="1")
+    check(False, layers=[])
+    check(False, layers=[9])
+    for indices in ["25", "1-0", "0,,1", "-1", "0-100000000", "0-1-2", "ABC"]:
+        check(False, indices=indices)
+    for scales in [[128, 128], [160], [640], [-256]]:
+        check(False, scales=scales)
+    check(False, ema=dict(lower=0, upper=0.1))
+    check(False, ema=dict(lower=0.2, upper=0.1))
+    check(False, tensorBoard=(root / "missing").as_uri())
+    print("FLUX.2 selective keys, multiscale, EMA and TensorBoard dry run OK")
     for change in [dict(minimum=0.002), dict(restarts=0), dict(start=1), dict(end=-1), dict(length=513)]:
         check(False, schedule={**schedule, **change})
     assert review["images"] == 2 and review["captions"] == 1 and review["missing"]

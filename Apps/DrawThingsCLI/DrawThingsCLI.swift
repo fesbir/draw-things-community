@@ -845,6 +845,12 @@ struct LoRATrainDataAndModelOptions: ParsableArguments {
 }
 
 struct LoRATrainExecutionOptions: ParsableArguments {
+  @Option(name: .customLong("tensor-board"), help: "Parent directory for TensorBoard training runs.")
+  var tensorBoard: String?
+
+  @Flag(name: .customLong("export-ema"), help: "Save both configured power EMA profiles with the final checkpoint.")
+  var exportEMA = false
+
   @Flag(name: .long, help: "Validate and print resolved training config without training.")
   var dryRun: Bool = false
 
@@ -4009,6 +4015,63 @@ private func runLoRATraining(context: DrawThingsCLIContext, _ options: LoRATrain
         config.powerEmaLowerBound, config.powerEmaUpperBound) : nil
   let stepsBetweenRestarts = Int(config.stepsBetweenRestarts)
 
+  let trainableKeys: [String]
+  let requestedTrainableLayers = Set(config.trainableLayers)
+  let requestedLayerIndices = config.layerIndices.map { Int($0) }
+  switch modelSpecification.version {
+  case .flux1:
+    trainableKeys = flux1TrainableKeys(
+      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
+  case .flux2_9b, .flux2_4b:
+    trainableKeys = flux2TrainableKeys(
+      version: modelSpecification.version, trainableLayers: requestedTrainableLayers,
+      layerIndices: requestedLayerIndices)
+  case .qwenImage:
+    trainableKeys = qwenImageTrainableKeys(
+      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
+  case .krea2:
+    trainableKeys = krea2TrainableKeys(
+      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
+  case .zImage:
+    trainableKeys = zImageTrainableKeys(
+      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
+  case .ernieImage:
+    trainableKeys = ernieImageTrainableKeys(
+      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
+  case .cosmos2_5_2b, .cosmos2_5_2_9b:
+    trainableKeys = cosmosTrainableKeys(
+      version: modelSpecification.version, trainableLayers: requestedTrainableLayers,
+      layerIndices: requestedLayerIndices)
+  default:
+    trainableKeys = []
+  }
+  if !requestedTrainableLayers.isEmpty && trainableKeys.isEmpty {
+    throw ValidationError("No trainable keys match the model, selected layers and indices.")
+  }
+  let tensorBoard = options.execution.tensorBoard.map(context.path)
+  if let tensorBoard {
+    let folder = URL(fileURLWithPath:tensorBoard)
+    let values = try folder.resourceValues(forKeys:[.isDirectoryKey,.isWritableKey])
+    guard values.isDirectory == true, values.isWritable == true else {
+      throw ValidationError("TensorBoard requires a writable directory.")
+    }
+    let runs = folder.appendingPathComponent("runs")
+    if FileManager.default.fileExists(atPath:runs.path) {
+      let state = try runs.resourceValues(forKeys:[.isDirectoryKey,.isWritableKey,.isSymbolicLinkKey])
+      guard state.isDirectory == true, state.isWritable == true, state.isSymbolicLink != true else {
+        throw ValidationError("TensorBoard cannot write the runs directory.")
+      }
+    }
+  }
+  if options.execution.exportEMA && powerEMA == nil {
+    throw ValidationError("Set both power EMA widths before enabling --export-ema.")
+  }
+  if shouldDryRun {
+    context.print("Trainable keys: \(trainableKeys.count)")
+    context.print("Additional scales: \(additionalScales.count)")
+    context.print("TensorBoard: \(tensorBoard != nil), export EMA: \(options.execution.exportEMA)")
+  }
+
   let datasetInputs = try loadTrainingDataset(from: datasetDirectory)
   guard !datasetInputs.isEmpty else {
     throw ValidationError("No dataset images found in '\(datasetDirectory)'.")
@@ -4045,7 +4108,7 @@ private func runLoRATraining(context: DrawThingsCLIContext, _ options: LoRATrain
       .sdpa
     }
   let trainer = LoRATrainer(
-    tensorBoard: nil, comment: "\(output)-",
+    tensorBoard: tensorBoard, comment: "\(UUID().uuidString)-",
     model: modelSpecification.file, scale: imageScale, additionalScales: additionalScales,
     useImageAspectRatio: useAspectRatio, cotrainTextModel: cotrainTextModel,
     cotrainCustomEmbedding: cotrainCustomEmbedding, clipSkip: clipSkip,
@@ -4054,6 +4117,7 @@ private func runLoRATraining(context: DrawThingsCLIContext, _ options: LoRATrain
     usesFlashAttention: usesFlashAttention,
     imageInspector: inspectTrainingImage,
     imageLoader: { loadTrainingTensor(url: $0, imageWidth: $1, imageHeight: $2) })
+  defer { try? trainer.summaryWriter?.close() }
   let tokenizerStack: [TextualInversionPoweredTokenizer & Tokenizer]
   switch trainer.version {
   case .v1:
@@ -4102,36 +4166,6 @@ private func runLoRATraining(context: DrawThingsCLIContext, _ options: LoRATrain
   }
   context.print("")
 
-  let trainableKeys: [String]
-  let requestedTrainableLayers = Set(config.trainableLayers)
-  let requestedLayerIndices = config.layerIndices.map { Int($0) }
-  switch trainer.version {
-  case .flux1:
-    trainableKeys = flux1TrainableKeys(
-      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
-  case .flux2_9b, .flux2_4b:
-    trainableKeys = flux2TrainableKeys(
-      version: trainer.version, trainableLayers: requestedTrainableLayers,
-      layerIndices: requestedLayerIndices)
-  case .qwenImage:
-    trainableKeys = qwenImageTrainableKeys(
-      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
-  case .krea2:
-    trainableKeys = krea2TrainableKeys(
-      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
-  case .zImage:
-    trainableKeys = zImageTrainableKeys(
-      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
-  case .ernieImage:
-    trainableKeys = ernieImageTrainableKeys(
-      trainableLayers: requestedTrainableLayers, layerIndices: requestedLayerIndices)
-  case .cosmos2_5_2b, .cosmos2_5_2_9b:
-    trainableKeys = cosmosTrainableKeys(
-      version: trainer.version, trainableLayers: requestedTrainableLayers,
-      layerIndices: requestedLayerIndices)
-  default:
-    trainableKeys = []
-  }
   let startTime = Date()
   var lastStep = 0
   let triggerWord = config.triggerWord ?? ""
@@ -4148,6 +4182,7 @@ private func runLoRATraining(context: DrawThingsCLIContext, _ options: LoRATrain
     return (fileName, step)
   }()
 
+  var emaFailure: String?
   trainer.train(
     resumingLoRAFile: resumingLoRAFile,
     tokenizers: tokenizerStack, dataFrame: dataFrame, zeroCaption: zeroCaption,
@@ -4182,16 +4217,40 @@ private func runLoRATraining(context: DrawThingsCLIContext, _ options: LoRATrain
         let filename = "\(output)_\(step)_lora_f32.ckpt"
         let outputPath = LoRAZoo.filePathForModelDownloaded(filename)
         checkpoint.makeLoRA(to: outputPath, scale: loraScale)
-        let specification = LoRAZoo.Specification(
-          name: "\(name) (\(step))", file: filename, prefix: triggerWord, version: trainer.version)
-        if Thread.isMainThread {
-          LoRAZoo.appendCustomSpecification(specification)
-        } else {
-          DispatchQueue.main.sync {
+        func register(_ file:String, label:String) {
+          let specification = LoRAZoo.Specification(
+            name: label, file: file, prefix: triggerWord, version: trainer.version)
+          if Thread.isMainThread {
             LoRAZoo.appendCustomSpecification(specification)
+          } else {
+            DispatchQueue.main.sync { LoRAZoo.appendCustomSpecification(specification) }
+          }
+          context.print("[LoRA] Saved checkpoint: \(file)")
+        }
+        register(filename,label:"\(name) (\(step))")
+        if step == trainingSteps, options.execution.exportEMA, let powerEMA {
+          let profiles = [
+            ("lower",powerEMA.lowerBound,checkpoint.exponentialMovingAverageLowerBound),
+            ("upper",powerEMA.upperBound,checkpoint.exponentialMovingAverageUpperBound),
+          ]
+          for (label,width,weights) in profiles {
+            guard let weights, !weights.unet.isEmpty || !weights.unetFixed.isEmpty ||
+              !weights.textModel1.isEmpty || !weights.textModel2.isEmpty else {
+              emaFailure = "No EMA weights available for \(label)."
+              return false
+            }
+            let file = "\(output)_ema_\(label)_\(step)_lora_f32.ckpt"
+            let path = LoRAZoo.filePathForModelDownloaded(file)
+            checkpoint.makeLoRA(weights,to:path,scale:loraScale)
+            var nonempty = false
+            DynamicGraph().openStore(path,flags:.readOnly) { store in nonempty = !store.keys.isEmpty }
+            guard nonempty else {
+              emaFailure = "Could not save EMA weights for \(label)."
+              return false
+            }
+            register(file,label:"\(name) · EMA \(width) (\(step))")
           }
         }
-        context.print("[LoRA] Saved checkpoint: \(filename)")
       }
     }
     fflush(context.output)
@@ -4199,6 +4258,7 @@ private func runLoRATraining(context: DrawThingsCLIContext, _ options: LoRATrain
   }
 
   try context.checkCancellation()
+  if let emaFailure { throw ValidationError(emaFailure) }
   let totalTime = Date().timeIntervalSince(startTime)
   context.print("Training complete in \(String(format: "%.1f", totalTime))s.")
   context.print("Final checkpoint: \(output)_\(lastStep)_lora_f32.ckpt")

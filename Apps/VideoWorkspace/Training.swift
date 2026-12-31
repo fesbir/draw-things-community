@@ -31,16 +31,54 @@ struct TrainingPlan: Codable, Equatable, Identifiable {
   var scale = 1.0
   var width = 512
   var height = 512
-  var aspect = true
+  var aspect = false
   var accumulation = 4
   var warmup = 20
   var saveEvery = 250
   var seed = 42
   var memory = "balanced"
   var streamed = false
-  var orthogonal = false
+  var orthogonal = true
   var dropout = 0.0
   var resume: String?
+  var layers:[Int]?
+  var indices:String?
+  var scales:[Int]?
+  var ema:TrainingEMA?
+  var tensorBoard:URL?
+  var layerText:String {
+    get { indices ?? "" }
+    set { indices = newValue.isEmpty ? nil : newValue }
+  }
+  var selectedScales:[Int] { aspect ? (scales ?? []) : [] }
+  var profiles:TrainingEMA {
+    get { ema ?? TrainingEMA() }
+    set { ema = newValue }
+  }
+  mutating func selectBase(_ file:String,version:String = "") {
+    guard model != file else { return }
+    let first = model.isEmpty
+    model = file
+    resume = nil
+    if first, let allowed = TrainingLayers(version) {
+      if let current = layers { layers = current.filter(allowed.groups.contains) }
+    } else {
+      indices = nil
+      layers = nil
+    }
+  }
+
+  func matches(_ version:String) -> Bool {
+    guard let options = TrainingLayers(version) else { return layers == nil && layerText.isEmpty }
+    return options.issue(layers:layers,text:layerText) == nil
+  }
+  var advancedValid:Bool {
+    if let layers, layers.isEmpty || layers.contains(where:{ !(0...8).contains($0) }) { return false }
+    guard ema?.valid != false, tensorBoard?.isFileURL != false,
+      TrainingLayers.indices(layerText,limit:60) != nil, Set(selectedScales).count == selectedScales.count else { return false }
+    return selectedScales.allSatisfy { (128...4096).contains($0) && $0 % 64 == 0 &&
+      Double($0*$0) < Double(width)*Double(height) }
+  }
   var schedule: TrainingSchedule? = TrainingSchedule()
   var timing:TrainingSchedule {
     get { schedule ?? TrainingSchedule() }
@@ -55,7 +93,7 @@ struct TrainingPlan: Codable, Equatable, Identifiable {
   }
 
   var valid:Bool {
-    !model.isEmpty && dataset?.isFileURL == true && !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty &&
+    advancedValid && !model.isEmpty && dataset?.isFileURL == true && !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty &&
     name.count <= 120 && trigger.count <= 256 && !name.contains(where:\.isNewline) &&
     (1...1000000).contains(steps) && (1...512).contains(rank) && (1...128).contains(accumulation) &&
     (0...steps).contains(warmup) && (0...steps).contains(saveEvery) && (0...1).contains(dropout) &&
@@ -78,6 +116,13 @@ struct TrainingPlan: Codable, Equatable, Identifiable {
       fields["denoising_end"] = schedule.end
       fields["max_text_length"] = schedule.length
     }
+    if let layers { fields["trainable_layers"] = layers }
+    if let blocks = TrainingLayers.indices(layerText,limit:60), !blocks.isEmpty { fields["layer_indices"] = blocks }
+    if !selectedScales.isEmpty { fields["additional_scales"] = selectedScales.map { $0 / 64 } }
+    if let ema {
+      fields["power_ema_lower_bound"] = ema.lower
+      fields["power_ema_upper_bound"] = ema.upper
+    }
     let config = try JSONSerialization.data(withJSONObject:fields)
     var args = ["train","lora","--offline","--no-download-missing",
       "--model",model,"--models-dir",directory.path,"--dataset",dataset.path,
@@ -89,6 +134,8 @@ struct TrainingPlan: Codable, Equatable, Identifiable {
       "--config-json",String(decoding:config,as:UTF8.self),
       aspect ? "--use-aspect-ratio" : "--no-use-aspect-ratio",
       orthogonal ? "--orthonormal-down" : "--no-orthonormal-down"]
+    if let tensorBoard { args += ["--tensor-board",tensorBoard.path] }
+    if ema != nil { args.append("--export-ema") }
     if let resume { args += ["--resume",directory.appendingPathComponent(resume).path] }
     if check { args.append("--dry-run") }
     return args
@@ -113,6 +160,13 @@ struct TrainingReview: Codable, Equatable {
     let models = DrawThingsCLI.workspaceModels(in:directory)
     guard let base = models.first(where:{ $0.file == plan.model && TrainingPlan.supports($0) })
     else { throw TrainingError("Modelo incompatible con el entrenamiento LoRA.") }
+    guard plan.matches(base.version) else { throw TrainingError("Revisa las capas y sus índices para esta arquitectura.") }
+    if let path = plan.tensorBoard {
+      let state = try path.resourceValues(forKeys:[.isDirectoryKey,.isWritableKey])
+      guard state.isDirectory == true && state.isWritable == true else {
+        throw TrainingError("Elige una carpeta de TensorBoard con permiso de escritura.")
+      }
+    }
     let fm = FileManager.default
     var required = base.components + [base.file]
     if let resume = plan.resume {
@@ -241,7 +295,7 @@ struct TrainingRequest: Codable {
 extension Session {
   var canCheckTraining: Bool {
     training.valid && !preparingDataset && service == nil && !analyzing && !running && !analysisDownloads.busy &&
-      !effectDownloads.busy && models.contains { $0.file == training.model && TrainingPlan.supports($0) }
+      !effectDownloads.busy && models.contains { $0.file == training.model && TrainingPlan.supports($0) && training.matches($0.version) }
   }
   var canTrain: Bool {
     guard canCheckTraining, let review = trainingReview else { return false }

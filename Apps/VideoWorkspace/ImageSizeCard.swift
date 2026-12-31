@@ -3,24 +3,38 @@ import DrawThingsCLILib
 
 struct ImageSizeCard: View {
   @ObservedObject var session: Session
+  var training = false
   @ViewState private var custom = false
   @ViewState private var preferred: ImageSize?
   @ViewState private var lastSelection: ImageSize?
   private static let sizes = DrawThingsCLI.workspaceSizes.map { ImageSize($0.0,$0.1) }
-  private var current: ImageSize { session.flow.imageSize }
+  private var current: ImageSize {
+    training ? ImageSize(session.training.width,session.training.height) : session.flow.imageSize
+  }
+  private var ratios:[ImageSize] {
+    training ? [ImageSize(1,2)] + ImageSize.ratios : ImageSize.ratios
+  }
   private var base: Int {
+    if training { return 512 }
     let side = session.models.first { $0.file == session.flow.model }?.defaultSide ?? 512
     return (256...2048).contains(side) ? side : 512
   }
   private var active: ImageSize {
     if current == lastSelection, let preferred { return preferred }
+    if training && current.ratio == "1:2" { return ImageSize(1,2) }
     return current.nearestRatio
   }
   private func choose(_ size: ImageSize, ratio: ImageSize? = nil) {
     guard size.valid else { return }
     preferred = ratio
     lastSelection = size
-    session.flow.imageSize = size
+    if training {
+      var plan = session.training
+      plan.width = size.width
+      plan.height = size.height
+      plan.scales = plan.scales?.filter { $0 * $0 < size.width * size.height }
+      session.training = plan
+    } else { session.flow.imageSize = size }
   }
   private func edit() {
     custom = true
@@ -51,7 +65,7 @@ struct ImageSizeCard: View {
     ScrollViewReader { proxy in
       ScrollView(.horizontal,showsIndicators:false) {
         HStack(spacing:8) {
-          ForEach(ImageSize.ratios,id:\.self) { ratio in
+          ForEach(ratios,id:\.self) { ratio in
             let target = ratio.scaled(to:current.side)
             Button {
               choose(target,ratio:ratio)
@@ -68,9 +82,9 @@ struct ImageSizeCard: View {
             }.buttonStyle(.plain).id(ratio).help(target.label)
               .accessibilityAddTraits(active == ratio ? .isSelected : [])
           }
-        }.padding(.horizontal,105)
+        }.padding(.horizontal,training ? 0 : 105)
       }.frame(height:70).padding(.horizontal,-6)
-        .onAppear { proxy.scrollTo(active,anchor:.center) }
+        .onAppear { if !training { proxy.scrollTo(active,anchor:.center) } }
         .onChange(of:active) { value in withAnimation { proxy.scrollTo(value,anchor:.center) } }
     }
   }
@@ -99,7 +113,7 @@ struct ImageSizeCard: View {
           .help("Editar " + name.lowercased())
       }.font(.system(size:10))
       CoralSlider(value:Binding(get:{ Double(value.wrappedValue) },set:{ value.wrappedValue = ImageSize.snap($0) }),
-        range:128...4096)
+        range:128...(training && value.wrappedValue <= 2048 ? 2048 : 4096))
         .accessibilityLabel(name).accessibilityValue(String(value.wrappedValue))
         .accessibilityAdjustableAction { direction in
           value.wrappedValue = ImageSize.snap(Double(value.wrappedValue) + (direction == .increment ? 64 : -64))
@@ -113,8 +127,8 @@ struct ImageSizeCard: View {
         sizes
         proportions
         tiers
-        dimension("Ancho",$session.flow.width)
-        dimension("Alto",$session.flow.height)
+        dimension("Ancho",training ? $session.training.width : $session.flow.width)
+        dimension("Alto",training ? $session.training.height : $session.flow.height)
       }.padding(.bottom,6)
     }.sheet(isPresented:$custom) {
       FreeSizeEditor(size:current) { choose($0) }

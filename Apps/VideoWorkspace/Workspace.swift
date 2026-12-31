@@ -255,8 +255,8 @@ struct Card<Content: View>: View {
       HStack(spacing:4) {
         if symbol == "balance" { BalanceGlyph() }
         else if let symbol { Image(systemName:symbol).font(.system(size:12)) }
-        Text(title).font(.system(size: 12.5, weight: .semibold))
-        Spacer()
+        Text(title).font(.system(size: 12.5, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.90)
+        Spacer(minLength:0)
         Button { expanded.toggle() } label: { Image(systemName: expanded ? "info.circle.fill" : "info.circle") }
           .buttonStyle(.plain).font(.system(size:10)).foregroundStyle(Color(red:0.33,green:0.36,blue:0.41)).help(note).accessibilityLabel("Ayuda de " + title)
         accessory

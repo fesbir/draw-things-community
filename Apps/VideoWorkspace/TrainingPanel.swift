@@ -102,7 +102,7 @@ struct TrainingPanel: View {
       Button("Cancelar",role:.cancel) {}
       Button("Entrenar") { session.launchTraining(check:false) }
     } message: {
-      Text("\(plan.name) · \(plan.steps) pasos · \(plan.width) × \(plan.height)\n\(plan.model)\n\(plan.dataset?.path ?? "")\n\nSe utilizará la GPU y se guardarán adaptadores nuevos en \(session.flow.models.path).")
+      Text((plan.ema == nil ? "" : "Se guardarán dos perfiles EMA adicionales.\n") + (plan.tensorBoard == nil ? "" : "Se escribirán métricas de TensorBoard.\n") + "\(plan.name) · \(plan.steps) pasos · \(plan.width) × \(plan.height)\n\(plan.model)\n\(plan.dataset?.path ?? "")\n\nSe utilizará la GPU y se guardarán adaptadores nuevos en \(session.flow.models.path).")
     }
   }
 
@@ -110,11 +110,10 @@ struct TrainingPanel: View {
     Card("Modelo Base","Un adaptador LoRA aprende cambios en un modelo base. Elige un modelo cercano al estilo que buscas para reducir los pasos de entrenamiento. Puedes validar las imágenes antes de instalar los pesos.") {
       let models = eligible
       Menu {
-        Button("Desactivado") { session.training.model = ""; session.training.resume = nil }
+        Button("Desactivado") { session.training.selectBase("") }
         ForEach(models,id:\.file) { item in
           Button {
-            session.training.model = item.file
-            session.training.resume = nil
+            session.training.selectBase(item.file,version:item.version)
           } label: {
             Label(item.name,systemImage:session.components.bytes[item.file] == nil ? "icloud.and.arrow.down" : "internaldrive")
           }
@@ -154,14 +153,8 @@ struct TrainingPanel: View {
         integer("Pasos entre reinicios",\.timing.restarts)
       } else { Button("Configurar intervalos") { session.training.schedule = TrainingSchedule() }.well() }
     }
-    Card("Tamaño de Imagen","Usa múltiplos de 64 entre 64 y 4096 píxeles.") {
-      integer("Ancho",\.width)
-      integer("Alto",\.height)
-    }
-    Card("Relación de aspecto y Multi-escala","Agrupa las imágenes según su proporción para reducir el recorte al preparar los datos.") {
-      Toggle("Respetar proporciones",isOn:$session.training.aspect).toggleStyle(.switch).well()
-    }
-    Card("Semilla","La semilla inicial controla el generador aleatorio del entrenamiento.") { integer("Semilla",\.seed) }
+    ImageSizeCard(session:session,training:true)
+    TrainingAdvanced(session:session)
   }
 
   @ViewBuilder private var moreParameters:some View {
@@ -184,7 +177,15 @@ struct TrainingPanel: View {
       decimal("Omitir textos",\.dropout)
     }
     Card("LoRA Ortonormal Fijo Abajo","Inicializa la matriz de proyección descendente con una base ortonormal.") {
-      Toggle("Habilitar",isOn:$session.training.orthogonal).toggleStyle(.switch).well()
+      TrainingSwitch(name:"LoRA Ortonormal Fijo Abajo",isOn:$session.training.orthogonal)
+    }
+    Card("Función de Potencia EMA","Guarda dos adaptadores promediados junto al resultado final. Los promedios requieren memoria adicional durante el entrenamiento.") {
+      TrainingSwitch(name:"Función de Potencia EMA",isOn:Binding(get:{ plan.ema != nil },set:{ session.training.ema = $0 ? TrainingEMA() : nil }))
+      if let ema = plan.ema {
+        decimal("Límite inferior",\.profiles.lower)
+        decimal("Límite superior",\.profiles.upper)
+        if !ema.valid { Text("Usa límites crecientes entre 0,001 y 0,28.").font(.caption).foregroundStyle(.red) }
+      }
     }
     Card("Ahorro de memoria","Elige el equilibrio entre memoria y velocidad de entrenamiento.") {
       Picker("Memoria",selection:$session.training.memory) {
@@ -192,11 +193,35 @@ struct TrainingPanel: View {
         Text("Equilibrado").tag("balanced")
         Text("Velocidad").tag("speed")
         Text("Turbo").tag("turbo")
-      }.well()
+      }.labelsHidden().pickerStyle(.segmented).controlSize(.small)
+    }
+    Card("Gestión de Memoria de Pesos","En caché mantiene los pesos en memoria. Just-in-Time los carga a medida que se necesitan.") {
       Picker("Gestión de Memoria de Pesos",selection:$session.training.streamed) {
         Text("En caché").tag(false)
         Text("Just-in-Time").tag(true)
       }.labelsHidden().pickerStyle(.segmented).well()
+    }
+    Card("Guardar en TensorBoard","Registra las métricas de entrenamiento en una subcarpeta runs del directorio elegido. No se inicia ningún servidor.") {
+      HStack {
+        Button {
+          let panel = NSOpenPanel()
+          panel.title = "Elegir carpeta de registros"
+          panel.canChooseDirectories = true
+          panel.canChooseFiles = false
+          panel.canCreateDirectories = true
+          if panel.runModal() == .OK { session.training.tensorBoard = panel.url }
+        } label: {
+          HStack {
+            Text(plan.tensorBoard?.lastPathComponent ?? "Desactivado").lineLimit(1)
+            Spacer()
+            Image(systemName:"folder")
+          }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        if let url = plan.tensorBoard {
+          Button { NSWorkspace.shared.open(url) } label: { Image(systemName:"arrow.up.forward.square") }.help("Ver registros")
+          Button { session.training.tensorBoard = nil } label: { Image(systemName:"xmark.circle") }.help("Desactivar TensorBoard")
+        }
+      }.buttonStyle(.plain).well()
     }
   }
 

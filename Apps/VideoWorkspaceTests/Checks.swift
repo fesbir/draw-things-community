@@ -4,6 +4,17 @@ import Metal
 
 @main struct Checks {
   static func main() async throws {
+    precondition(TrainingLayers.indices("0-3, 2, 5",limit:6) == [0,1,2,3,5])
+    for invalid in ["1-", "-1", "4-2", "3,,4", "2-999999999"] {
+      precondition(TrainingLayers.indices(invalid,limit:6) == nil)
+    }
+    let klein = TrainingLayers("flux2_4b")!
+    precondition(klein.count == 25 && klein.issue(layers:[4],text:"0-4") == nil)
+    precondition(klein.issue(layers:[4],text:"5") != nil)
+    precondition(klein.issue(layers:[],text:"") != nil)
+    precondition(TrainingLayers("krea2")!.issue(layers:[1],text:"") != nil)
+    precondition(TrainingLayers("unknown") == nil)
+    precondition(TrainingEMA().valid && !TrainingEMA(lower:0.1,upper:0.1).valid)
     var layout = PanelLayout()
     for width in [1024,987,986,760,987,1440] {
       layout.width = CGFloat(width)
