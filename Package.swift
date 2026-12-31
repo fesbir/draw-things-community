@@ -11,6 +11,8 @@ let package = Package(
     .library(name: "_MediaGenerationKit", targets: ["_MediaGenerationKit"]),
   ],
   dependencies: [
+    .package(url: "https://github.com/google/flatbuffers.git",
+      revision: "c92e78a9f841a6110ec27180d68d1f7f2afda21d"),
     .package(
       url: "https://github.com/liuliu/ccv.git", revision: "905eea56357ea5af9b8287ae65d184f5980420ee"
     ),
@@ -994,6 +996,7 @@ if FileManager.default.fileExists(atPath: localCodePath) {
   package.targets.append(.executableTarget(
     name: "VideoWorkspace", dependencies: [
       "DrawThingsCLILib", "ImageGenerator", "WorkspaceTelemetry", "Scripting", "TextHistory",
+      .product(name: "FlatBuffers", package: "flatbuffers"),
       .product(name: "NIOCore", package: "swift-nio"),
       .product(name: "NIOPosix", package: "swift-nio"),
       .product(name: "NIOHTTP1", package: "swift-nio"),

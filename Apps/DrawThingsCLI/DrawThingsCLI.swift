@@ -6865,6 +6865,43 @@ extension DrawThingsCLI {
   }
 
   // Read only the staged project, never the user's live database.
+  // Same keys, tensor layout and codecs as ImageHistoryManager.addImage.
+  public static func writeHistoryCanvas(database:URL, png:URL?, mask:[UInt8]?,
+    width:Int, height:Int, imageID:Int64, maskID:Int64) throws {
+    guard (1...8192).contains(width), (1...8192).contains(height),
+      mask == nil || mask?.count == width * height else { throw CocoaError(.fileWriteUnknown) }
+    let image = try png.map { url -> Tensor<FloatType> in
+      let rgba = try loadInputImageTensor(path:url.path,imageWidth:width,imageHeight:height,preserveAlpha:true)
+      let transparent = rgba.withUnsafeBytes { raw in
+        let values = raw.bindMemory(to:FloatType.self)
+        return stride(from:0,to:values.count,by:4).contains { values[$0] < 1 }
+      }
+      if transparent { return rgba }
+      // Keep the standard RGB layout when there is no alpha to retain.
+      var rgb = Tensor<FloatType>(.CPU,.NHWC(1,height,width,3))
+      rgb.withUnsafeMutableBytes { dest in
+        rgba.withUnsafeBytes { source in
+          let input = source.bindMemory(to:FloatType.self), output = dest.bindMemory(to:FloatType.self)
+          for i in 0..<(height * width) {
+            for c in 0..<3 { output[i*3+c] = input[i*4+1+c] }
+          }
+        }
+      }
+      return rgb
+    }
+    let binary = mask.map { Tensor<UInt8>($0,.CPU,.NC(height,width)) }
+    let graph = DynamicGraph()
+    graph.openStore(database.path,flags:[]) { store in
+      if let image { store.write("tensor_history_\(imageID)",tensor:image,codec:[.fpzip,.zip]) }
+      if let binary { store.write("binary_mask_\(maskID)",tensor:binary,codec:[.fpzip,.zip]) }
+    }
+    try graph.openStore(database.path,flags:.readOnly) { store in
+      for (name,expected) in [("tensor_history_\(imageID)",image != nil),("binary_mask_\(maskID)",binary != nil)] where expected {
+        guard store.read(name,codec:[.fpzip,.zip]) != nil else { throw CocoaError(.fileWriteUnknown) }
+      }
+    }
+  }
+
   public enum HistoryImageKind:String {
     case canvas = "tensor_history_", moodboard = "shuffle_", control = "custom_", palette = "color_palette_"
   }

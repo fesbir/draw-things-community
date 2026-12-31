@@ -6,6 +6,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 import flatbuffers
@@ -248,7 +249,7 @@ if __name__ == "__main__":
         source = root / "Studio.sqlite3"
         fixture(source)
 
-        def run(name, ok):
+        def run(name, ok, source=source):
             before = source.read_bytes()
             target = root / name
             plan = dict(source=source.as_uri(), destination=target.as_uri(), catalog=[])
@@ -325,6 +326,84 @@ if __name__ == "__main__":
         raw = (root / "Regions.vwproject" / native["maskImage"]).read_bytes()
         assert raw[24:26] == bytes([8, 0])
         assert struct.unpack(">II", raw[16:24]) == (128, 128)
+        database = root / "Snapshot.sqlite3"
+        prepared = dict(native, width=128, height=128, prompt="Café 🌙", seed=4294967295)
+        prepared["restoreFace"] = True
+        prepared["extras"] = dict(prepared["extras"], cropTop=-2, cropLeft=10, originalImageWidth=1024,
+            originalImageHeight=768, targetImageWidth=512, targetImageHeight=384, imageGuidanceScale=1.25,
+            aestheticScore=6.5, negativeAestheticScore=2.0, negativeOriginalImageWidth=512,
+            negativeOriginalImageHeight=320, cfgZeroStar=True, cfgZeroInitSteps=3, colorCalibration="lab",
+            compressionArtifacts="jpeg", compressionArtifactsQuality=62.5, snapback=True,
+            snapbackPixelDifference=12.5, snapbackBlur=6, snapbackFeather=54, snapbackShadeMatch=False)
+        prepared["controls"] = {"control.ckpt": 0.625}
+        prepared["controlSettings"] = {"control.ckpt": dict(start=0.125, end=0.75, priority="control",
+            input="depth", pooling=True, downsampling=2, blocks="x,y, z", noPrompt=True,
+            originalTargets=["x,y", "z"])}
+        plan = dict(flow=prepared, png=(root / "Regions.vwproject" / native["image"]).as_uri(),
+                    mask=(root / "Regions.vwproject" / native["maskImage"]).as_uri(),
+                    destination=database.as_uri())
+
+        def export_snapshot(request, ok):
+            result = subprocess.run([sys.argv[1], "--workspace-history-export"], cwd=root, capture_output=True,
+                                    input=json.dumps(request).encode(), timeout=45)
+            assert result.returncode == (0 if ok else 1), (result.returncode, result.stdout[:400], result.stderr[:400])
+
+        export_snapshot(plan, True)
+        original = database.read_bytes()
+        assert str(root).encode() not in original and b"/Users/" not in original
+        export_snapshot(plan, False)
+        assert original == database.read_bytes()
+        with sqlite3.connect(database) as check:
+            assert check.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            payload, = check.execute("SELECT p FROM tensorhistorynode WHERE __pk0=0 AND __pk1=1").fetchone()
+            table = flatbuffers.table.Table(payload, struct.unpack_from("<I", payload)[0])
+            assert table.String(table.Pos + table.Offset(4+2*98)).decode() == prepared["prompt"]
+            assert table.GetSlot(4+2*4, 0, flatbuffers.number_types.Uint32Flags) == 4294967295
+            payload, = check.execute("SELECT p FROM tensordata WHERE __pk0=0 AND __pk1=1 AND __pk2=0").fetchone()
+            table = flatbuffers.table.Table(payload, struct.unpack_from("<I", payload)[0])
+            ids = [table.GetSlot(4+2*i, 0, flatbuffers.number_types.Int64Flags) for i in (8,9)]
+            assert {r[0] for r in check.execute("SELECT name FROM tensors")} == {
+                f"tensor_history_{ids[0]}", f"binary_mask_{ids[1]}"}
+        check.close()
+        recovered = run("Recovered.vwproject", True, database)
+        restored = next(e["flow"] for e in recovered["entries"] if e["id"] == recovered["active"])
+        for key in ["width","height","prompt","negative","steps","seed","sampler","encoderPrompts",
+                    "adapters","adapterModes","checkpoint","controls","controlSettings","restoreFace"]:
+            assert restored[key] == prepared[key], key
+        for key in prepared["extras"]:
+            assert restored["extras"][key] == prepared["extras"][key], key
+        assert (root / "Recovered.vwproject" / restored["maskImage"]).read_bytes() == raw
+        assert (root / "Recovered.vwproject" / restored["layers"][0]["url"]).read_bytes() == png
+        def chunk(kind, data):
+            return (struct.pack(">I", len(data)) + kind + data +
+                    struct.pack(">I", zlib.crc32(kind + data)))
+        alpha = root / "alpha.png"
+        pixels = (b"\x00" + bytes([0,0,0,0,255,0,0,255]) * 64) * 128
+        alpha.write_bytes(b"\x89PNG\r\n\x1a\n" +
+                          chunk(b"IHDR", struct.pack(">IIBBBBB",128,128,8,6,0,0,0)) +
+                          chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+        alpha_db = root / "Alpha.sqlite3"
+        export_snapshot(dict(plan, png=alpha.as_uri(), destination=alpha_db.as_uri()), True)
+        alpha_copy = run("Alpha.vwproject", True, alpha_db)
+        alpha_flow = next(e["flow"] for e in alpha_copy["entries"] if e["id"] == alpha_copy["active"])
+        rgba = (root / "Alpha.vwproject" / alpha_flow["layers"][0]["url"]).read_bytes()
+        assert rgba[24:26] == bytes([8,6])
+        compressed = bytearray()
+        pos = 8
+        while pos < len(rgba):
+            length, kind = struct.unpack_from(">I4s", rgba, pos)
+            if kind == b"IDAT":
+                compressed.extend(rgba[pos+8:pos+8+length])
+            pos += 12 + length
+        first_row = zlib.decompress(compressed)
+        # The first sample on the first row has no predictors for any PNG filter.
+        assert first_row[4] == 0 and first_row[8] == 255
+        print("Snapshot keeps transparent and opaque pixels OK")
+        blank = root / "Empty.sqlite3"
+        export_snapshot(dict(flow=prepared,destination=blank.as_uri()), True)
+        reopened = run("Empty.vwproject", True, blank)
+        assert len(reopened["entries"]) == 1 and reopened["entries"][0]["flow"]["prompt"] == prepared["prompt"]
+        print("SQLite snapshot, Unicode, parameters, tensors, mask and collision OK")
         with sqlite3.connect(source) as db:
             db.execute("INSERT INTO tensors SELECT 'binary_mask_98766', type, format, datatype, dim, ? "
                        "FROM tensors WHERE name='binary_mask_98765'", (bytes([2, 3]) * (128 * 64),))

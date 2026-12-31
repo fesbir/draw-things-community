@@ -285,7 +285,46 @@ struct NativeHistory:Codable,LocalImportRequest {
     w.diffusionGeometry = try .init(width:row.pixels(77,16),height:row.pixels(78,16),overlap:row.pixels(79,2))
     if w.mode != .still { w.frames = try row.number(63,14) }
     var extras = EngineOptions()
+    func dimension(_ slot:Int) throws -> UInt16? {
+      guard try row.field(slot) != nil else { return nil }
+      guard let value = UInt16(exactly:try row.number(slot)) else { throw HistoryBuffer.invalid }
+      return value
+    }
     extras.clipSkip = UInt16(exactly:try row.number(26,1))
+    if try row.field(24) != nil { extras.imageGuidanceScale = try row.real(24) }
+    if let face = try row.string(34), !face.isEmpty {
+      if face == Workflow.restorationFiles.first { w.restoreFace = true }
+      else { warnings.insert("restaurador de caras") }
+    }
+    extras.originalImageHeight = try dimension(46)
+    extras.originalImageWidth = try dimension(47)
+    if try row.field(48) != nil { extras.cropTop = try row.value(48,Int32(0)) }
+    if try row.field(49) != nil { extras.cropLeft = try row.value(49,Int32(0)) }
+    extras.targetImageHeight = try dimension(50)
+    extras.targetImageWidth = try dimension(51)
+    if try row.field(52) != nil { extras.aestheticScore = try row.real(52) }
+    if try row.field(53) != nil { extras.negativeAestheticScore = try row.real(53) }
+    extras.negativeOriginalImageHeight = try dimension(56)
+    extras.negativeOriginalImageWidth = try dimension(57)
+    if try row.field(105) != nil { extras.cfgZeroStar = try row.byte(105) != 0 }
+    if try row.field(106) != nil { extras.cfgZeroInitSteps = try row.value(106,Int32(0)) }
+    if try row.field(109) != nil {
+      let options = ["disabled","h264","h265","jpeg"]
+      let value = try row.byte(109)
+      guard options.indices.contains(value) else { throw HistoryBuffer.invalid }
+      extras.compressionArtifacts = options[value]
+    }
+    if try row.field(110) != nil { extras.compressionArtifactsQuality = try row.real(110) }
+    if try row.field(112) != nil {
+      let value = try row.byte(112)
+      guard value <= 1 else { throw HistoryBuffer.invalid }
+      extras.colorCalibration = value == 1 ? "lab" : "none"
+    }
+    if try row.field(118) != nil { extras.snapback = try row.byte(118) != 0 }
+    if try row.field(119) != nil { extras.snapbackPixelDifference = try row.real(119) }
+    if try row.field(120) != nil { extras.snapbackBlur = try row.real(120) }
+    if try row.field(121) != nil { extras.snapbackFeather = try row.real(121) }
+    if try row.field(122) != nil { extras.snapbackShadeMatch = try row.byte(122) != 0 }
     extras.hiresFix = try row.byte(16) != 0
     let firstWidth = try row.pixels(17), firstHeight = try row.pixels(18)
     if firstWidth > 0 || firstHeight > 0 {
