@@ -42,6 +42,56 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var monitoring = true
   @Published var intervals: [Double] = []
   @Published var versions: [Revision] = []
+  @Published var transferring = false
+  @Published var trash = Set(UserDefaults.standard.stringArray(forKey:"WorkspaceTrash") ?? []) {
+    didSet { UserDefaults.standard.set(Array(trash),forKey:"WorkspaceTrash") }
+  }
+  var visibleFlows: [Workflow] { saved.filter { !trash.contains($0.id.uuidString) } }
+  var localProjects: [Workflow] {
+    var ids = Set<UUID>()
+    return ([flow] + recentProjects.map(\.flow) + saved).filter { ids.insert($0.id).inserted }
+  }
+
+  func rename(_ item:Workflow,to name:String) {
+    guard !running, !name.isEmpty else { return }
+    var next = item
+    next.name = name
+    if item.id == flow.id {
+      flow.name = name
+      guard record(action:"Renombrado") else { flow.name = item.name; return }
+    } else {
+      let latest = versions.first { $0.flow.id == item.id }
+      let revision = Revision(flow:next,output:latest?.output,parent:latest?.id,action:"Renombrado")
+      do { try RevisionStore.local.write(revision); versions.insert(revision,at:0) }
+      catch { status = error.localizedDescription; return }
+    }
+    if let i = saved.firstIndex(where:{ $0.id == item.id }) {
+      saved[i].name = name
+      UserDefaults.standard.set(try? JSONEncoder().encode(saved),forKey:defaultsKey)
+    }
+  }
+
+  func removeProject(_ item:Workflow) {
+    guard !running else { return }
+    if item.id == flow.id {
+      guard record(action:"Antes de eliminar") else { return }
+      var next = Workflow()
+      next.models = flow.models
+      next.select(flow.checkpoint)
+      restore(next)
+    }
+    trash.insert(item.id.uuidString)
+  }
+
+  func archive(_ item:Workflow,history include:Bool) -> ProjectArchive {
+    var entries = ProjectHistory(versions,project:item.id).entries
+    let selected = item.id == flow.id ? currentRevision : entries.first?.id
+    var active = entries.first(where:{ $0.id == selected && $0.flow == item })
+      ?? Revision(flow:item,parent:entries.first(where:{ $0.id == selected })?.id,action:"Exportación")
+    if !include { active.parent = nil; entries = [active] }
+    else if !entries.contains(where:{ $0.id == active.id }) { entries.insert(active,at:0) }
+    return ProjectArchive(active:active.id,entries:entries)
+  }
   @Published var availableFiles: [String] = []
   private var lastMark: (index: Int, time: Double)?
   @Published var currentRevision: UUID?
@@ -67,7 +117,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
 
   func open(_ revision: Revision) {
     guard !running else { return }
-    if flow.hasReference || !flow.prompt.isEmpty || currentRevision != nil {
+    if flow.hasReference || !flow.media.isEmpty || !flow.prompt.isEmpty || !flow.negative.isEmpty || currentRevision != nil {
       guard record() else { return }
     }
     restore(revision.flow,result:revision.output,revision:revision.id)

@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.8 | Diferencias pendientes |
+| Área | Video Workspace 0.9 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
@@ -18,11 +18,11 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Zoom | Ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
 | Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, historial ampliable y deslizador de versiones. Texto positivo y negativo alternables | Falta verificar miniaturas de resultados de generación |
 | Análisis local | Intérprete Qwen 3.5 4B, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Faltan BLIP2 y las tres variantes de Moondream. Sin validar con pesos reales ni contrastar la escala numérica |
-| Persistencia | Flujos locales, galería y versiones comprimidas por proyecto. Se conservan rutas, no copias de los medios originales | Faltan paquetes portátiles, recuperación de archivos movidos, cola y lotes |
+| Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Faltan red local, cola, lotes y recuperación de resultados movidos |
 | Rendimiento | GPU del sistema, Metal, capacidad unificada, huella, RSS, swap, presión, intervalos entre eventos de muestreo y CSV | Falta medir el impacto de los mosaicos y separar etapas. La capacidad física total no representa el uso global |
 | Multimedia | Imagen y voz, movimiento, pista de salida y modo conjunto experimental | Pendientes sincronía, calidad y rendimiento de inferencia |
 
-La validación automática usa archivos sintéticos, comprueba argumentos y persistencia, y verifica píxeles de una composición de referencia. Las pruebas visuales incluyeron el catálogo local, las dependencias, la cancelación previa a la descarga, los filtros LoRA y Control, dos ramas de dibujo, recuperación tras reinicio, navegación con el deslizador, la vista principal, el catálogo, el perfil de 56 cuadros y la navegación entre paneles. También se comprobaron el cambio a 108,33 %, la ampliación del historial y la activación del menú de exportación después de dibujar. No se midió una mejora de velocidad.
+La validación automática usa archivos sintéticos, comprueba argumentos y persistencia, y verifica píxeles de una composición de referencia. Las pruebas visuales incluyeron el catálogo local, las dependencias, la cancelación previa a la descarga, los filtros LoRA y Control, dos ramas de dibujo, recuperación tras reinicio, navegación con el deslizador, la vista principal, el catálogo, el perfil de 56 cuadros y la navegación entre paneles. También se comprobaron el cambio a 108,33 %, la ampliación del historial y la activación del menú de exportación después de dibujar. En una copia aislada se creó un proyecto vacío, se renombró, se envió a la papelera de la aplicación y se restauró con ambas versiones. La exportación e importación se verificaron con datos sintéticos. No se midió una mejora de velocidad.
 
 ## Referencias simultáneas
 

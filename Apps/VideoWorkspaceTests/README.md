@@ -23,7 +23,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/VideoWorkspace/{Workflow,Performance,Layers,History,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/VideoWorkspace/{Workflow,Performance,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -77,3 +77,11 @@ El paquete macOS debe incluir la clave siguiente en Contents/Info.plist antes de
 <key>NSPhotoLibraryAddUsageDescription</key>
 <string>Guardar en Fotos la composición o la región visible que elijas.</string>
 ```
+
+## Proyectos locales
+
+Proyectos reúne la edición actual, el último estado de cada historial y los flujos sin historial. Flujos conserva las configuraciones guardadas explícitamente. El menú de cada fila permite renombrar, duplicar, exportar y enviar a la papelera de la aplicación. Restaurar vuelve a mostrar el proyecto y su flujo. La papelera conserva el historial y los medios en disco. Si falta una entrada, abre el proyecto y selecciona su nombre de archivo en Referencias ausentes. La nueva ruta se aplica a la edición actual y conserva capas y trazos.
+
+Exportar crea una carpeta .vwproject dentro del destino elegido. El formato propio contiene Project.json y copias de los medios, incluidos los resultados, las capas ocultas y las entradas de referencias. También incluye textos, nombres y parámetros. Revisa su contenido antes de compartirlo. La exportación completa incluye versiones anteriores y requiere que estén disponibles sus archivos. Para limitar los datos a la edición seleccionada usa Exportar solo esta versión. Los pesos de modelos se excluyen.
+
+Importar copia los medios a la biblioteca local, conserva las relaciones entre versiones y asigna nuevos identificadores al proyecto y su historial. Utiliza la carpeta de modelos actual. Solo admite archivos multimedia regulares sin enlaces simbólicos y un manifiesto de hasta 128 MiB. Usa proyectos de confianza. Las pruebas sintéticas comprueban la separación entre proyectos, el recorrido de ida y vuelta, la deduplicación de archivos, el rechazo de rutas externas y la conservación de máscaras.

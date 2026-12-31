@@ -1,0 +1,172 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension Workspace {
+  var availableProjects: [Workflow] {
+    session.localProjects.filter { !session.trash.contains($0.id.uuidString) }
+  }
+
+  func createLocalProject() {
+    let previous = flow.id
+    newProject()
+    guard flow.id != previous else { return }
+    session.flow.name = "Proyecto " + String(session.flow.id.uuidString.prefix(5))
+    session.record(action:"Lienzo borrado")
+  }
+
+  func duplicateProject(_ item:Workflow,name:String,asFlow:Bool) {
+    var copy = item
+    copy.id = UUID()
+    copy.name = name
+    switchProject(copy)
+    guard flow.id == copy.id else { return }
+    if asFlow { session.save() }
+    else { session.record(action:"Duplicado") }
+  }
+
+  func editName(_ item:Workflow,asCopy:Bool = false) {
+    savingAs = asCopy
+    proposedName = item.name + (asCopy ? " · copia" : "")
+    renameItem = item
+  }
+
+  func openProject(_ item:Workflow) {
+    guard flow.id != item.id else { return }
+    if let latest = session.recentProjects.first(where:{ $0.flow.id == item.id }) {
+      session.open(latest)
+    } else { switchProject(item) }
+    resetZoom(0)
+  }
+
+  func relink(_ old:URL) {
+    let types: [UTType] = old == flow.audio ? [.audio] : old == flow.video ? [.movie] : [.image]
+    guard let url = choose("Localizar " + old.lastPathComponent,types) else { return }
+    if types == [.image], NSImage(contentsOf:url) == nil { session.status = "Imagen no válida"; return }
+    guard session.record() else { return }
+    session.flow = flow.relinked([old:url])
+    session.showingResult = false
+    session.record(action:"Referencia localizada")
+  }
+
+  func exportProject(_ item:Workflow, history:Bool) {
+    guard let folder = choose("Elegir destino del proyecto",[],directory:true) else { return }
+    let name = item.name.replacingOccurrences(of:"/",with:"-").replacingOccurrences(of:":",with:"-")
+    let directory = folder.appendingPathComponent(String(name.prefix(40)) + "-" + UUID().uuidString.prefix(6) + ".vwproject")
+    let archive = session.archive(item,history:history)
+    session.transferring = true
+    Task { @MainActor in
+      defer { session.transferring = false }
+      do {
+        try await Task.detached(priority:.utility) { try archive.export(to:directory) }.value
+        session.status = "Proyecto exportado"
+        NSWorkspace.shared.activateFileViewerSelecting([directory])
+      } catch { session.status = "No se pudo exportar. " + error.localizedDescription }
+    }
+  }
+
+  func importProject() {
+    guard let directory = choose("Seleccionar carpeta .vwproject",[],directory:true) else { return }
+    if flow.hasReference || !flow.media.isEmpty || !flow.prompt.isEmpty || !flow.negative.isEmpty || session.currentRevision != nil {
+      guard session.record() else { return }
+    }
+    let models = flow.models
+    session.transferring = true
+    Task { @MainActor in
+      defer { session.transferring = false }
+      do {
+        let archive = try await Task.detached(priority:.utility) {
+          try ProjectArchive.load(from:directory,models:models,store:.local)
+        }.value
+        session.versions.append(contentsOf:archive.entries)
+        session.versions.sort { $0.date > $1.date }
+        if let current = archive.entries.first(where:{ $0.id == archive.active }) {
+          session.restore(current.flow,result:current.output,revision:current.id)
+          resetZoom(0)
+          session.status = "Proyecto importado"
+        }
+      } catch { session.status = "No se pudo importar. " + error.localizedDescription }
+    }
+  }
+
+  @ViewBuilder func projectActions(_ item: Workflow) -> some View {
+    Button("Exportar…") { exportProject(item,history:true) }
+      .help("Incluye todas las versiones, descripciones, referencias y resultados")
+    Button("Exportar solo esta versión…") { exportProject(item,history:false) }
+    Button("Renombrar") { editName(item) }
+    Button("Duplicar") { duplicateProject(item,name:item.name + " · copia",asFlow:false) }
+    Divider()
+    Button("Eliminar…",role:.destructive) { pendingRemoval = item }
+  }
+
+  var localLibrary: some View {
+    let removed = session.localProjects.filter { session.trash.contains($0.id.uuidString) }
+    let missing = flow.media.filter { !FileManager.default.isReadableFile(atPath:$0.path) }
+    return VStack(alignment:.leading,spacing:10) {
+      HStack {
+        Label("Local",systemImage:"laptopcomputer").font(.system(size:13,weight:.semibold))
+        Spacer()
+        Button { localHelp.toggle() } label: { Image(systemName:localHelp ? "info.circle.fill" : "info.circle") }
+          .buttonStyle(.plain).accessibilityLabel("Ayuda de proyectos locales")
+      }.padding(.horizontal,9).padding(.top,7)
+      if localHelp {
+        Text("Aquí aparecen los proyectos guardados en este Mac.")
+          .font(.system(size:10.5)).foregroundStyle(.secondary).padding(.horizontal,9)
+      }
+      LazyVStack(spacing:3) {
+        ForEach(availableProjects) { item in
+          let current = item.id == flow.id
+          HStack(spacing:5) {
+            Button { openProject(item) } label: {
+              HStack(spacing:6) {
+                Image(systemName:item.mode == .still ? "photo" : "film")
+                Text(item.name).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength:0)
+              }.frame(height:31).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(current ? .isSelected : [])
+            Menu { projectActions(item) } label: { Image(systemName:"ellipsis") }
+              .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+              .accessibilityLabel("Opciones de " + item.name)
+          }.padding(.horizontal,9).background(current ? Color.black.opacity(0.045) : .clear,in:RoundedRectangle(cornerRadius:5))
+            .contextMenu { projectActions(item) }
+        }
+      }
+      if !missing.isEmpty {
+        Card("Referencias ausentes","Localiza cada archivo para reparar esta versión sin borrar las capas o los trazos.") {
+          ForEach(missing,id:\.self) { url in
+            Button { relink(url) } label: {
+              Label(url.lastPathComponent,systemImage:"folder.badge.questionmark").lineLimit(1)
+            }.buttonStyle(.plain).well().help(url.path)
+          }
+        }
+      }
+      let gallery = session.recentProjects.filter { !session.trash.contains($0.flow.id.uuidString) }
+      if !gallery.isEmpty {
+        DisclosureGroup("Galería") {
+          LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10) {
+            ForEach(gallery) { entry in
+              Button { session.open(entry) } label: {
+                VStack(alignment:.leading,spacing:4) {
+                  RevisionThumbnail(entry:entry).frame(height:90)
+                  Text(entry.flow.name).lineLimit(1).font(.headline)
+                  Text(entry.date.formatted(date:.abbreviated,time:.shortened)).font(.caption2)
+                    .foregroundStyle(.secondary)
+                }.padding(5).background(.white,in:RoundedRectangle(cornerRadius:8))
+              }.buttonStyle(.plain)
+            }
+          }
+        }.padding(.horizontal,8)
+      }
+      if !removed.isEmpty {
+        DisclosureGroup("Papelera (\(removed.count))") {
+          ForEach(removed) { item in
+            HStack {
+              Text(item.name).lineLimit(1)
+              Spacer()
+              Button("Restaurar") { session.trash.remove(item.id.uuidString) }
+            }.well()
+          }
+        }.padding(.horizontal,8)
+      }
+    }
+  }
+}

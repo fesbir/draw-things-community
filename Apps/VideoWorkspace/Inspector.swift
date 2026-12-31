@@ -7,31 +7,36 @@ extension Workspace {
         Text(section == 1 ? ["Configuración Básica","Configuración Avanzada","Todas las Configuraciones"][tab] : section == 0 ? "Proyectos" : "Flujos")
           .font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
         Spacer()
-        Menu {
-          Button("Duplicar") { session.flow.id = UUID(); session.flow.name += " · copia"; session.save() }
-          Button("Guardar como…") { session.flow.id = UUID(); section = 0 }
-          Divider()
-          Button("Copiar configuración") { copied = flow }
-          Button("Pegar configuración") {
-            guard var next = copied else { return }
-            next.id = flow.id
-            next.name = flow.name
-            next.prompt = flow.prompt
-            next.negative = flow.negative
-            next.image = flow.image
-            next.video = flow.video
-            next.audio = flow.audio
-            next.layers = flow.layers
-            next.strokes = flow.strokes
-            next.maskImage = flow.maskImage
-            switchProject(next)
-          }.disabled(copied == nil)
-          Button("Restablecer ajustes del modelo") { session.flow.select(flow.checkpoint) }
-          Divider()
-          Button("Carpeta de modelos…") { modelsFolder() }
-        } label: { Image(systemName:"ellipsis") }
-          .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Opciones de configuración")
-        icon("externaldrive","Guardar versión del flujo") { session.save() }.keyboardShortcut("s")
+        if section == 0 {
+          icon("arrow.down.right.circle","Importar proyecto…") { importProject() }
+          icon("plus.square","Crear proyecto") { createLocalProject() }
+        } else {
+          Menu {
+            Button("Duplicar") { duplicateProject(flow,name:flow.name + " · copia",asFlow:true) }
+            Button("Guardar como…") { editName(session.flow,asCopy:true) }
+            Divider()
+            Button("Copiar configuración") { copied = flow }
+            Button("Pegar configuración") {
+              guard var next = copied else { return }
+              next.id = flow.id
+              next.name = flow.name
+              next.prompt = flow.prompt
+              next.negative = flow.negative
+              next.image = flow.image
+              next.video = flow.video
+              next.audio = flow.audio
+              next.layers = flow.layers
+              next.strokes = flow.strokes
+              next.maskImage = flow.maskImage
+              switchProject(next)
+            }.disabled(copied == nil)
+            Button("Restablecer ajustes del modelo") { session.flow.select(flow.checkpoint) }
+            Divider()
+            Button("Carpeta de modelos…") { modelsFolder() }
+          } label: { Image(systemName:"ellipsis") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Opciones de configuración")
+          icon("externaldrive","Guardar versión del flujo") { session.save() }.keyboardShortcut("s")
+        }
       }.padding(.horizontal,15).frame(height: 40)
       Divider()
       if section == 1 {
@@ -51,7 +56,7 @@ extension Workspace {
       }
       ScrollView {
         VStack(spacing: 10) {
-          if section == 0 { projects }
+          if section == 0 { localLibrary }
           if section == 2 { references; projects }
           if section == 1 {
             if tab != 1 { basic }
@@ -68,29 +73,13 @@ extension Workspace {
         TextField("Nombre",text: $session.flow.name).textFieldStyle(.plain).well()
         HStack {
           Button("Guardar") { session.save() }
-          Button("Duplicar") { session.flow.id = UUID(); session.flow.name += " · copia"; session.save() }
+          Button("Duplicar") { duplicateProject(flow,name:flow.name + " · copia",asFlow:true) }
           Button("Nuevo") { newProject() }
         }.well()
       }
-      if section == 0 && !session.recentProjects.isEmpty {
-        Card("Recientes","Abre la última edición de cada proyecto. Los flujos guardados se conservan por separado.") {
-          LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10) {
-            ForEach(session.recentProjects) { entry in
-              Button { session.open(entry) } label: {
-                VStack(alignment:.leading,spacing:4) {
-                  RevisionThumbnail(entry:entry).frame(height:90)
-                  Text(entry.flow.name).lineLimit(1).font(.headline)
-                  Text(entry.date.formatted(date:.abbreviated,time:.shortened)).font(.caption2)
-                    .foregroundStyle(.secondary)
-                }.padding(5).background(.white,in:RoundedRectangle(cornerRadius:8))
-              }.buttonStyle(.plain)
-            }
-          }
-        }
-      }
       Card("Mis flujos","Abre un proyecto para recuperar sus referencias y parámetros.") {
-        if session.saved.isEmpty { Text("Sin proyectos guardados").foregroundStyle(.secondary).well() }
-        ForEach(session.saved) { item in
+        if session.visibleFlows.isEmpty { Text("Sin proyectos guardados").foregroundStyle(.secondary).well() }
+        ForEach(session.visibleFlows) { item in
           Button { switchProject(item) } label: {
             VStack(alignment: .leading) {
               Text(item.name).bold()
@@ -104,7 +93,7 @@ extension Workspace {
 
   func switchProject(_ item: Workflow) {
     if session.running { return }
-    if !flow.prompt.isEmpty || flow.hasReference || session.saved.contains(where: { $0.id == flow.id }) {
+    if session.currentRevision != nil || flow.media.count > 0 || !flow.prompt.isEmpty || !flow.negative.isEmpty || flow.hasReference || session.saved.contains(where: { $0.id == flow.id }) {
       guard session.record() else { return }
     }
     session.restore(item)

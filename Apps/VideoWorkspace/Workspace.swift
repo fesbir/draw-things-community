@@ -22,6 +22,11 @@ struct VideoWorkspace: App {
 
 struct Workspace: View {
   @ObservedObject var session: Session
+  @ViewState var savingAs = false
+  @ViewState var renameItem: Workflow?
+  @ViewState var pendingRemoval: Workflow?
+  @ViewState var proposedName = ""
+  @ViewState var localHelp = true
   @ViewState var quickPicker = false
   @ViewState var section = 1
   @ViewState var tab = 0
@@ -181,6 +186,26 @@ struct Workspace: View {
       }
     }.tint(Color(red: 0.29, green: 0.32, blue: 0.37)).foregroundStyle(Color(red: 0.21, green: 0.24, blue: 0.3))
       .background(paper).ignoresSafeArea(.container, edges: .top)
+      .disabled(session.transferring)
+      .overlay {
+        if session.transferring {
+          ProgressView("Transfiriendo proyecto…").padding(24).background(.regularMaterial,in:RoundedRectangle(cornerRadius:14))
+        }
+      }
+      .alert(savingAs ? "Guardar como" : "Renombrar proyecto",isPresented:Binding(get:{ renameItem != nil },set:{ if !$0 { renameItem = nil } }),presenting:renameItem) { item in
+        TextField("Nombre",text:$proposedName)
+        Button("Cancelar",role:.cancel) {}
+        Button("Guardar") {
+          let name = proposedName.trimmingCharacters(in:.whitespacesAndNewlines)
+          if savingAs { duplicateProject(item,name:name,asFlow:true) }
+          else { session.rename(item,to:name) }
+        }
+          .disabled(proposedName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+      }
+      .alert("Eliminar proyecto",isPresented:Binding(get:{ pendingRemoval != nil },set:{ if !$0 { pendingRemoval = nil } }),presenting:pendingRemoval) { item in
+        Button("Cancelar",role:.cancel) {}
+        Button("Mover a la papelera",role:.destructive) { session.removeProject(item) }
+      } message: { item in Text("Podrás restaurar «" + item.name + "» y sus versiones en Proyectos. Los medios originales se conservarán.") }
       .sheet(isPresented: $session.browsing) { ModelLibrary(session:session, selectFolder:modelsFolder) }
   }
 }

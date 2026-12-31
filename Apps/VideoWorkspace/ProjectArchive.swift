@@ -1,0 +1,149 @@
+import Foundation
+import UniformTypeIdentifiers
+
+extension Workflow {
+  var media: [URL] {
+    var seen = Set<URL>()
+    let items = [image,video,audio,maskImage].compactMap { $0 } + (layers ?? []).map(\.url)
+    return items.filter { seen.insert($0).inserted }
+  }
+
+  mutating func mapMedia(_ convert:(URL) throws -> URL) rethrows {
+    image = try image.map(convert)
+    video = try video.map(convert)
+    audio = try audio.map(convert)
+    maskImage = try maskImage.map(convert)
+    if var items = layers {
+      for i in items.indices { items[i].url = try convert(items[i].url) }
+      layers = items
+    }
+  }
+
+  func relinked(_ replacements:[URL:URL]) -> Workflow {
+    var next = self
+    next.mapMedia { replacements[$0] ?? $0 }
+    return next
+  }
+}
+
+// A project is an ordinary directory. Its manifest uses opaque asset names,
+// never file paths from the exporting Mac. Model weights stay external.
+struct ProjectArchive: Codable {
+  var format = 1
+  var active: UUID
+  var entries: [Revision]
+
+  static func check(_ url: URL) throws {
+    let values = try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
+    guard url.isFileURL, values.isRegularFile == true, values.isSymbolicLink != true else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+  }
+
+  static func copy(_ source: URL, to directory: URL) throws -> URL {
+    try check(source)
+    let ext = source.pathExtension.lowercased()
+    guard let type = UTType(filenameExtension:ext),
+      type.conforms(to:.image) || type.conforms(to:.audio) || type.conforms(to:.movie)
+    else { throw CocoaError(.fileReadUnsupportedScheme) }
+    let name = UUID().uuidString + "." + ext
+    try FileManager.default.copyItem(at:source,to:directory.appendingPathComponent(name))
+    return URL(string:name)!
+  }
+
+  func export(to directory:URL) throws {
+    let fm = FileManager.default
+    guard !fm.fileExists(atPath:directory.path) else { throw CocoaError(.fileWriteFileExists) }
+    let staging = directory.deletingLastPathComponent().appendingPathComponent("." + UUID().uuidString)
+    try fm.createDirectory(at:staging,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+    defer { try? fm.removeItem(at:staging) }
+    var mapped = [URL:URL]()
+    func portable(_ url:URL) throws -> URL {
+      if let value = mapped[url] { return value }
+      let local = try Self.copy(url,to:staging)
+      mapped[url] = local
+      return local
+    }
+    var archive = self
+    for i in archive.entries.indices {
+      archive.entries[i].flow.models = URL(string:"models")!
+      try archive.entries[i].flow.mapMedia(portable)
+      archive.entries[i].output = try archive.entries[i].output.map(portable)
+    }
+    let json = try JSONEncoder().encode(archive)
+    guard json.count <= Self.limit else { throw CocoaError(.fileReadTooLarge) }
+    try json.write(to:staging.appendingPathComponent("Project.json"),options:.atomic)
+    try fm.moveItem(at:staging,to:directory)
+  }
+
+  static let limit = 128 * 1024 * 1024
+
+  static func load(from directory:URL, models:URL, store:RevisionStore) throws -> ProjectArchive {
+    let fm = FileManager.default
+    let manifest = directory.appendingPathComponent("Project.json")
+    try check(manifest)
+    guard let bytes = try manifest.resourceValues(forKeys:[.fileSizeKey]).fileSize,
+      bytes <= limit else { throw CocoaError(.fileReadTooLarge) }
+    var archive = try JSONDecoder().decode(Self.self,from:Data(contentsOf:manifest))
+    let ids = Set(archive.entries.map(\.id))
+    guard archive.format == 1, ids.contains(archive.active), ids.count == archive.entries.count,
+      Set(archive.entries.map(\.flow.id)).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
+    let project = UUID()
+    let newIDs = Dictionary(uniqueKeysWithValues:ids.map { ($0,UUID()) })
+    let staging = store.folder.appendingPathComponent(".import-" + project.uuidString)
+    let final = store.folder.appendingPathComponent(project.uuidString)
+    let assets = staging.appendingPathComponent("Assets")
+    try fm.createDirectory(at:assets,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+    defer { try? fm.removeItem(at:staging) }
+    var mapped = [URL:URL]()
+    func local(_ key:URL) throws -> URL {
+      if let existing = mapped[key] { return existing }
+      let name = key.absoluteString
+      guard key.scheme == nil, name == key.lastPathComponent,
+        UUID(uuidString:key.deletingPathExtension().lastPathComponent) != nil,
+        key.pathExtension.allSatisfy({ $0.isLetter || $0.isNumber })
+      else { throw CocoaError(.fileReadCorruptFile) }
+      let asset = try Self.copy(directory.appendingPathComponent(name),to:assets)
+      let url = final.appendingPathComponent("Assets").appendingPathComponent(asset.lastPathComponent)
+      mapped[key] = url
+      return url
+    }
+    archive.active = newIDs[archive.active]!
+    var parents = [UUID:UUID]()
+    for i in archive.entries.indices {
+      var entry = archive.entries[i]
+      let flow = entry.flow
+      let files = [flow.model] + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys)
+      guard [flow.width,flow.height].allSatisfy({ (128...2048).contains($0) && $0 % 64 == 0 }),
+        (1...100).contains(flow.steps), (2...257).contains(flow.frames),
+        (0...2147483647).contains(flow.seed), Workflow.samplers.indices.contains(flow.sampler ?? 0),
+        files.allSatisfy({ $0.hasSuffix(".ckpt") && !$0.hasPrefix(".") && ($0 as NSString).lastPathComponent == $0 }),
+        Set((flow.layers ?? []).map(\.id)).count == (flow.layers ?? []).count,
+        (flow.strokes ?? []).allSatisfy({ (0...4).contains($0.width) && $0.points.allSatisfy { abs($0.x) < 100 && abs($0.y) < 100 } })
+      else { throw CocoaError(.fileReadCorruptFile) }
+      entry.id = newIDs[entry.id]!
+      if let old = entry.parent {
+        guard let parent = newIDs[old] else { throw CocoaError(.fileReadCorruptFile) }
+        entry.parent = parent
+        parents[entry.id] = parent
+      }
+      entry.flow.id = project
+      entry.flow.models = models
+      try entry.flow.mapMedia(local)
+      entry.output = try entry.output.map(local)
+      archive.entries[i] = entry
+      try store.write(entry,in:staging)
+    }
+    var complete = Set<UUID>()
+    for entry in archive.entries {
+      var path = Set<UUID>(), node: UUID? = entry.id
+      while let id = node, !complete.contains(id) {
+        guard path.insert(id).inserted else { throw CocoaError(.fileReadCorruptFile) }
+        node = parents[id]
+      }
+      complete.formUnion(path)
+    }
+    try fm.moveItem(at:staging,to:final)
+    return archive
+  }
+}

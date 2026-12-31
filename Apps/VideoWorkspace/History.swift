@@ -63,6 +63,9 @@ struct RevisionStore {
   }
   func write(_ entry: Revision) throws {
     let dir = folder.appendingPathComponent(entry.flow.id.uuidString)
+    try write(entry,in:dir)
+  }
+  func write(_ entry:Revision,in dir:URL) throws {
     try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
     let data = try JSONEncoder().encode(entry)
     let compressed = try (data as NSData).compressed(using:.lzfse)

@@ -45,7 +45,7 @@ extension Workspace {
     HStack(spacing: 5) {
       Menu {
         Button("Proyectos") { section = 0; showLeft = true }
-        ForEach(session.saved) { item in Button(item.name) { switchProject(item) } }
+        ForEach(availableProjects) { item in Button(item.name) { openProject(item) } }
       } label: { Text(flow.name).font(.system(size: 14,weight:.semibold)).lineLimit(1) }
         .menuStyle(.borderlessButton).frame(minWidth:42,maxWidth:135)
       Divider()
@@ -74,7 +74,7 @@ extension Workspace {
         VideoPlayer(player:player)
       } else if flow.hasReference {
         if let image = session.image { Image(nsImage:image).resizable().scaledToFit() }
-        else if flow.image != nil { Button("Volver a localizar imagen") { importPhoto() }.disabled(session.running) }
+        else if flow.image != nil { Button("Volver a localizar imagen") { if let url = flow.image { relink(url) } }.disabled(session.running) }
         ForEach((flow.layers ?? []).filter(\.visible)) { layer in LayerPreview(layer:layer) }
       } else if !drawing && !flow.hasPaint {
         Button { importPhoto() } label: {
