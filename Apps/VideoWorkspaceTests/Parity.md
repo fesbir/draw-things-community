@@ -2,14 +2,24 @@
 
 La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guía de interfaz](https://github.com/drawthingsai/community-docs/blob/main/Documentation.docc/1.UI.md) y en el código de generación del repositorio. Esta lista es provisional.
 
-| Área | Implementado | Pendiente de validar o integrar |
+## Comparación con Draw Things 26.1123.0 en macOS
+
+Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
+
+| Área | Video Workspace 0.3 | Diferencias pendientes |
 | --- | --- | --- |
-| Modelos | Catálogo local y en caché, búsqueda, carpeta, selección de checkpoints presentes | Descarga, importación, gestión de dependencias y perfiles por arquitectura |
-| Lienzo | Foto, zoom, resultado y reproducción | Máscaras, capas, edición regional, historial visual y tablero con varias referencias |
-| Generación | Texto positivo y negativo, semilla, tamaño, pasos, cuadros y opción Turbo para Ref2VA | Muestreadores, guía editable, LoRA múltiples, ControlNet y escalado |
-| Flujos | Guardar, duplicar, recuperar rutas y parámetros | Editor por nodos, cola, lotes y automatización |
-| Multimedia | Foto con voz, foto con movimiento, pista de salida opcional y modo conjunto experimental | Validar fidelidad, sincronía y límites de memoria de cada combinación con inferencia real |
-| Rendimiento | GPU del sistema, Metal del proceso, huella, RSS, swap, presión y CSV | Perfil por etapa y comparaciones repetidas por modelo |
+| Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
+| Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
+| Configuración | Básico, Avanzado y Todos, ayudas plegables, duplicar, guardar como y copiar ajustes en memoria | Configuraciones comunitarias, servidor HTTP/gRPC, embeddings, reparación facial y ampliación |
+| Modelos | Buscar y seleccionar checkpoints locales, ver capacidades por familia, cambiar carpeta y recargar | Faltan descarga, conversión, mezcla, importación de pesos externos y validación previa de dependencias |
+| Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con pesos, mosaicos de decodificación | Se detectan adaptadores por nombre de archivo. Falta validar redes y preprocesadores por arquitectura. El motor puede ignorar combinaciones incompatibles |
+| Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad y exportar PNG | Máscaras, pincel, profundidad, transformación de cada capa, Fotos, copiar posición y edición regional |
+| Herramientas | Referencias, capas, métricas y versiones. Texto positivo y negativo alternables | Interrogación con LLM y puntuación CLIP. El historial es lineal, sin árbol ni miniaturas |
+| Persistencia | Flujos locales y hasta 100 versiones en total. Se conservan rutas, no copias de los medios originales | Faltan paquetes portátiles, recuperación de archivos movidos, cola y lotes |
+| Rendimiento | GPU del sistema, Metal, capacidad unificada, huella, RSS, swap, presión, intervalos entre eventos de muestreo y CSV | Falta medir el impacto de los mosaicos y separar etapas. La capacidad física total no representa el uso global |
+| Multimedia | Imagen y voz, movimiento, pista de salida y modo conjunto experimental | Pendientes sincronía, calidad y rendimiento de inferencia |
+
+La validación automática usa archivos sintéticos, comprueba argumentos y persistencia, y verifica píxeles de una composición de referencia. Las pruebas visuales incluyeron la vista principal, el catálogo, el perfil de 56 cuadros y la navegación entre paneles. No se midió una mejora de velocidad.
 
 ## Referencias simultáneas
 

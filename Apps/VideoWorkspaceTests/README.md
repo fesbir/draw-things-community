@@ -11,19 +11,19 @@ swift build -c release --product VideoWorkspace
 swift run -c release VideoWorkspace
 ```
 
-El primer build necesita Internet para resolver paquetes. La generación solicita --local, --offline y --no-download-missing. Selecciona la carpeta de modelos con el checkpoint H3 Ref2VA, su VAE, el codificador y Turbo LoRA. Usa la opción Guardar para conservar la configuración y las rutas locales a las referencias. Moverlas invalida esas rutas. No publiques flujos, registros o resultados que contengan información privada.
+El primer build necesita Internet para resolver paquetes. La generación solicita --local, --offline y --no-download-missing. Selecciona una carpeta con el modelo y sus componentes. Para el perfil de 56 cuadros utiliza H3 Ref2VA con su VAE, codificador y Turbo LoRA. Usa la opción Guardar para conservar la configuración y las rutas locales a las referencias. Moverlas invalida esas rutas. No publiques flujos, registros o resultados que contengan información privada.
 
 ## Flujos
 
 - Imagen + audio usa la voz como referencia de inferencia. Para mantener el primer cuadro, usa una foto con la relación de aspecto del perfil. Con otra proporción, el motor puede usarla como referencia de estilo.
-- Imagen + video usa el clip como referencia de movimiento y las imágenes en el tablero de referencias. Requiere fuerza 1. El audio opcional solo sustituye la pista al exportar. El motor impide combinar las dos referencias temporales en la misma inferencia.
+- Imagen + video usa el clip como referencia de movimiento y las imágenes en el tablero de referencias. Requiere fuerza 1. El audio opcional solo sustituye la pista al exportar. La combinación de ambas referencias temporales requiere el modo conjunto experimental.
 - La pista original se limita a la duración del video. Si es corta, queda silencio al final. La toma base permanece aunque falle la mezcla. El montaje con AVFoundation puede recodificar la imagen.
 - Ajustes iniciales de 56 cuadros y 8 pasos. Los resultados se guardan en Películas/VideoWorkspace, en una carpeta única por ejecución.
 
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/VideoWorkspace/{Workflow,Performance}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/VideoWorkspace/{Workflow,Performance,Layers}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 

@@ -41,18 +41,47 @@ struct Workflow: Codable, Identifiable {
   var seed = 1503
   var turbo = true
   var soundtrack = true
+  // Optional additions keep previously saved workflows decodable.
+  var guidance: Double?
+  var sampler: Int?
+  var strength: Double?
+  var turboWeight: Double?
+  var adapters: [String: Double]?
+  var controls: [String: Double]?
+  var tiles: Bool?
+  var layers: [Layer]?
+  struct Layer: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var url: URL
+    var visible = true
+    var opacity = 1.0
+  }
+  static let turboFile = "minimax_h3_ref2v_turbo_8step_v1.1_768p_bf16_externa_lora_f16.ckpt"
+  static let samplers = ["DPM++ 2M Karras", "Euler a", "DDIM", "PLMS", "DPM++ SDE Karras",
+    "UniPC", "LCM", "Euler a Substep", "DPM++ SDE Substep", "TCD", "Euler a Trailing",
+    "DPM++ SDE Trailing", "DPM++ 2M AYS", "Euler a AYS", "DPM++ SDE AYS",
+    "DPM++ 2M Trailing", "DDIM Trailing", "UniPC Trailing", "UniPC AYS", "TCD Trailing"]
+  var fixedStrength: Bool { mode == .motion || mode == .joint || mode == .voice }
   var model: String { checkpoint.file }
   var ready: Bool {
     guard checkpoint.modes.contains(mode), !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       (0...2147483647).contains(seed), (1...100).contains(steps),
       [width,height].allSatisfy({ (128...2048).contains($0) && $0 % 64 == 0 }) else { return false }
-    if mode == .still { return true }
+    guard (0...1).contains(strength ?? 1), (0...30).contains(guidance ?? 1),
+      Self.samplers.indices.contains(sampler ?? 0) else { return false }
+    if mode == .still { return (strength ?? 1) == 1 || image != nil }
     guard image != nil, (2...257).contains(frames) else { return false }
     if mode == .joint { return video != nil && audio != nil && frames >= 22 }
     if mode == .motion { return video != nil && frames >= 22 }
     return mode != .voice || audio != nil
   }
   mutating func select(_ next: Checkpoint) {
+    guidance = nil
+    sampler = nil
+    strength = nil
+    turboWeight = nil
+    adapters = nil
+    controls = nil
     checkpoint = next
     mode = next.modes.first ?? .still
     turbo = next.kind == "ref2va"
@@ -69,20 +98,44 @@ struct Workflow: Codable, Identifiable {
       "--model", model, "--width", String(width), "--height", String(height),
       "--steps", String(steps), "--seed", String(seed), "--prompt", prompt, "--output", output.path]
     if checkpoint.kind == "avatar" { args += ["--cfg", "1"] }
+    else if let guidance { args += ["--cfg", String(guidance)] }
+    if mode == .still, let image, let strength, strength < 1 {
+      files.append(image)
+      args += ["--image", image.path, "--crop", "--strength", String(strength)]
+    }
     if !negative.isEmpty { args += ["--negative-prompt", negative] }
     if mode != .still, let image {
       files.append(image)
-      args += ["--frames", String(frames), "--strength", "1", "--image", image.path]
+      args += ["--frames", String(frames), "--strength", fixedStrength ? "1" : String(strength ?? 1), "--image", image.path]
       if mode == .voice || mode == .joint, let audio { files.append(audio); args += ["--audio", audio.path] }
       if mode == .motion || mode == .joint, let video { files.append(video); args += ["--video", video.path] }
       if mode == .joint { args.append("--experimental-joint-references") }
       if soundtrack, let audio { files.append(audio) }
     }
+    var config = [String: Any]()
+    if let sampler { config["sampler"] = sampler }
+    if let tiles { config["tiledDecoding"] = tiles }
+    var loras = adapters ?? [:]
     if turbo && checkpoint.kind == "ref2va" {
-      let lora = "minimax_h3_ref2v_turbo_8step_v1.1_768p_bf16_externa_lora_f16.ckpt"
-      files.append(models.appendingPathComponent(lora))
-      let config: [String: Any] = ["guidanceScale": 1, "loras": [
-        ["file": lora, "weight": 0.0625, "version": "minimax_h3"] as [String: Any]]]
+      loras[Self.turboFile] = turboWeight ?? 0.0625
+      config["guidanceScale"] = guidance ?? 1
+    }
+    for (key, entries) in [("loras", loras), ("controls", controls ?? [:])] where !entries.isEmpty {
+      config[key] = try entries.keys.sorted().map { file -> [String: Any] in
+        guard file.hasSuffix(".ckpt"), (file as NSString).lastPathComponent == file,
+          let weight = entries[file], (-2...2).contains(weight) else { throw CocoaError(.fileReadUnknown) }
+        files.append(models.appendingPathComponent(file))
+        var item: [String: Any] = ["file": file, "weight": weight]
+        if file == Self.turboFile { item["version"] = "minimax_h3" }
+        if key == "controls" {
+          item.merge(["guidanceStart": 0, "guidanceEnd": 1, "noPrompt": false,
+            "globalAveragePooling": false, "downSamplingRate": 1, "controlImportance": "balanced",
+            "inputOverride": "unspecified", "targetBlocks": [String]()]) { a, _ in a }
+        }
+        return item
+      }
+    }
+    if !config.isEmpty {
       let json = try JSONSerialization.data(withJSONObject: config)
       args += ["--config-json", String(decoding: json, as: UTF8.self)]
     }

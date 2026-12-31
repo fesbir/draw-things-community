@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Metal
 
@@ -46,6 +47,55 @@ import Metal
       flow.mode = .joint
       precondition(!flow.ready)
     }
+    flow.select(Checkpoint(file: "test.ckpt", name: "Test", kind: "image"))
+    flow.sampler = 16
+    flow.guidance = 3.5
+    flow.strength = 0.6
+    flow.adapters = ["local_lora.ckpt": 0.2]
+    flow.controls = ["local_control.ckpt": 0.75]
+    for file in ["local_lora.ckpt", "local_control.ckpt"] {
+      try Data([1]).write(to: dir.appendingPathComponent(file))
+    }
+    let custom = try flow.arguments(output: output)
+    precondition(custom.contains("--crop") && custom.contains("0.6") && custom.contains("3.5"))
+    let json = Data(custom[custom.firstIndex(of: "--config-json")! + 1].utf8)
+    let config = try JSONSerialization.jsonObject(with: json) as! [String: Any]
+    precondition(config["sampler"] as? Int == 16)
+    precondition((config["controls"] as? [[String: Any]])?.first?["weight"] as? Double == 0.75)
+    precondition((config["loras"] as? [[String: Any]])?.first?["weight"] as? Double == 0.2)
+    flow.sampler = 20
+    precondition(!flow.ready)
+    flow.select(.initial)
+    precondition(flow.sampler == nil && flow.adapters == nil && flow.controls == nil)
+    print("Sampler, CFG, img2img, LoRA, Control OK")
+    flow.video = nil
+    flow.width = 768
+    flow.height = 1408
+    flow.guidance = 1
+    let profile = try flow.arguments(output: output)
+    let data = Data(profile[profile.firstIndex(of: "--config-json")! + 1].utf8)
+    let settings = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+    let turbo = (settings["loras"] as! [[String: Any]])[0]
+    precondition(turbo["version"] as? String == "minimax_h3" && turbo["weight"] as? Double == 0.0625)
+    precondition(profile.contains("768") && profile.contains("1408") && profile.contains("1503"))
+    precondition(profile.contains("56") && profile.contains("8") && profile.contains("--audio"))
+    print("Profile I OK")
+    let second = dir.appendingPathComponent("overlay.png")
+    for (file, color) in [(flow.image!, NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1)), (second, NSColor(deviceRed: 0, green: 0, blue: 1, alpha: 1))] {
+      let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2,
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+      for x in 0..<2 { for y in 0..<2 { rep.setColor(color, atX:x, y:y) } }
+      try rep.representation(using: .png, properties: [:])!.write(to: file)
+    }
+    flow.layers = [Workflow.Layer(url: second)]
+    let blue = NSBitmapImageRep(data: try composite(flow))!
+    precondition(blue.pixelsWide == 768 && blue.pixelsHigh == 1408)
+    precondition(blue.colorAt(x: 384, y: 704)!.blueComponent > 0.9)
+    flow.layers![0].visible = false
+    let red = NSBitmapImageRep(data: try composite(flow))!
+    precondition(red.colorAt(x: 384, y: 704)!.redComponent > 0.9)
+    print("Layer compositing OK")
     let sample = Sample.read(0, device: MTLCreateSystemDefaultDevice())
     print("GPU %, Metal GB, footprint GB, RSS GB, swap GB, pressure")
     print(sample.csv)

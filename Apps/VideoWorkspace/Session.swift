@@ -37,6 +37,42 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var search = ""
   @Published var browsing = false
   @Published var monitoring = true
+  @Published var intervals: [Double] = []
+  @Published var versions: [Revision] = []
+  @Published var availableFiles: [String] = []
+  private var lastMark: (index: Int, time: Double)?
+  struct Revision: Identifiable, Codable {
+    var id = UUID()
+    var date = Date()
+    var flow: Workflow
+    var output: URL?
+  }
+  var history: [Revision] { versions.filter { $0.flow.id == flow.id } }
+  func record(_ result: URL? = nil) {
+    versions.insert(Revision(flow: flow, output: result), at: 0)
+    versions = Array(versions.prefix(100))
+    UserDefaults.standard.set(try? JSONEncoder().encode(versions), forKey: "WorkspaceVersions")
+  }
+  func restore(_ next: Workflow, result: URL? = nil) {
+    guard !running else { return }
+    flow = next
+    reload(next.models, restoring: true)
+    output = result
+    folder = result?.deletingLastPathComponent()
+    showingResult = result != nil
+    samples = []
+    intervals = []
+    step = 0
+    status = "Listo"
+  }
+  func setImage(_ url: URL?) {
+    guard !running else { return }
+    if flow.image != nil { record() }
+    flow.image = url
+    flow.layers = nil
+    showingResult = false
+    if flow.mode == .still { flow.strength = url == nil ? 1 : 0.75 }
+  }
   @Published var resultImage: NSImage?
   @Published var zoom = 1.0
   @Published var image: NSImage?
@@ -57,6 +93,9 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   private var timer: Task<Void, Never>?
 
   init() {
+    if let data = UserDefaults.standard.data(forKey: "WorkspaceVersions") {
+      versions = (try? JSONDecoder().decode([Revision].self, from: data)) ?? []
+    }
     if let data = UserDefaults.standard.data(forKey: defaultsKey),
       let flows = try? JSONDecoder().decode([Workflow].self, from: data) { saved = flows }
     if let path = UserDefaults.standard.string(forKey: "WorkspaceModels") {
@@ -70,6 +109,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   func reload(_ directory: URL, restoring: Bool = false) {
     guard !running else { return }
     flow.models = directory
+    availableFiles = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
+      .filter { $0.hasSuffix(".ckpt") && $0 != Workflow.turboFile }.sorted()
     catalog = DrawThingsCLI.workspaceModels(in: directory).map {
       Checkpoint(file: $0.file, name: $0.name, kind: $0.kind)
     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -84,6 +125,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     if let i = saved.firstIndex(where: { $0.id == flow.id }) { saved[i] = flow }
     else { saved.append(flow) }
     UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: defaultsKey)
+    record()
     status = "Flujo guardado en este Mac"
   }
 
@@ -102,6 +144,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     folder = nil
     step = 0
     samples = []
+    intervals = []
+    lastMark = nil
     status = "Preparando"
     let request = flow
     Task { await run(request) }
@@ -121,7 +165,15 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       let dir = fm.urls(for: .moviesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("VideoWorkspace").appendingPathComponent(UUID().uuidString)
       let url = dir.appendingPathComponent(request.mode == .still ? "Toma.png" : "Toma.mp4")
-      let args = try request.arguments(output: url)
+      var input = request
+      if let layers = request.layers, !layers.isEmpty,
+        request.mode != .still || (request.strength ?? 1) < 1 {
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let reference = dir.appendingPathComponent("Referencia.png")
+        try composite(request).write(to: reference)
+        input.image = reference
+      }
+      let args = try input.arguments(output: url)
       let first = Sample.read(0, device: device)
       guard let pressure = first.pressure, [1, 2].contains(pressure), first.footprint != nil else {
         status = "Presión alta o lectura de memoria no disponible"; return
@@ -143,10 +195,15 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
         imageGenerationEvent: { [weak self] event in
           guard case let .progress(_, mark, _, _) = event else { return }
+          let now = ProcessInfo.processInfo.systemUptime
           Task { @MainActor [weak self] in
             guard let self, self.running, !self.stopped, self.folder == dir else { return }
             switch mark {
             case .sampling(let n):
+              if let last = self.lastMark, n == last.index + 1, now > last.time {
+                self.intervals.append(now - last.time)
+              }
+              self.lastMark = (n, now)
               self.step = min(n+1, request.steps)
               self.status = n >= request.steps ? "Decodificando" : "Paso \(n+1) de \(request.steps)"
             case .imageDecoded: self.status = "Exportando"
@@ -186,6 +243,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         status = "Montando audio"
         output = try await replaceSound(url, with: audio, in: dir)
       }
+      record(output)
       status = request.mode == .still ? "Imagen lista" : "Video listo"
     } catch {
       status = (output == nil ? "" : "Toma guardada. Falló el montaje. ") + error.localizedDescription

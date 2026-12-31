@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Metal
 import Charts
 import UniformTypeIdentifiers
 import AVKit
@@ -10,18 +11,34 @@ import AVKit
     Window("Lienzo", id: "canvas") {
       Workspace(session: session)
         .preferredColorScheme(.light)
-        .frame(minWidth: 990, minHeight: 680)
+        .frame(minWidth: 760, minHeight: 580)
         .onAppear {
           NSApp.setActivationPolicy(.regular)
           NSApp.activate(ignoringOtherApps: true)
         }
-    }.defaultSize(width: 1250, height: 820)
+    }.windowStyle(.hiddenTitleBar).defaultSize(width: 1250, height: 820)
   }
 }
 
-private struct Workspace: View {
+struct Workspace: View {
   @ObservedObject var session: Session
-  private func choose(_ title: String, _ types: [UTType], directory: Bool = false) -> URL? {
+  @ViewState var section = 1
+  @ViewState var tab = 0
+  @ViewState var right = 0
+  @ViewState var showLeft = true
+  @ViewState var negative = false
+  @ViewState var tools = false
+  @ViewState var compact = false
+  @ViewState var fit = 0
+  @ViewState var offset = CGSize.zero
+  @GestureState var drag = CGSize.zero
+  @GestureState var magnify = 1.0
+  @ViewState var historyFilter = 0
+  @ViewState var copied: Workflow?
+  @ViewState var live: Sample?
+  let coral = Color(red: 0.99, green: 0.37, blue: 0.30)
+  let paper = Color(red: 0.955, green: 0.96, blue: 0.97)
+  func choose(_ title: String, _ types: [UTType], directory: Bool = false) -> URL? {
     let panel = NSOpenPanel()
     panel.title = title
     panel.canChooseDirectories = directory
@@ -29,7 +46,7 @@ private struct Workspace: View {
     if !directory { panel.allowedContentTypes = types }
     return panel.runModal() == .OK ? panel.url : nil
   }
-  private func input(_ title: String, _ icon: String, _ types: [UTType], _ file: Binding<URL?>) -> some View {
+  func input(_ title: String, _ icon: String, _ types: [UTType], _ file: Binding<URL?>) -> some View {
     HStack {
       Button { if let url = choose(title, types) { file.wrappedValue = url } } label: {
         Label(file.wrappedValue?.lastPathComponent ?? title, systemImage: icon)
@@ -41,17 +58,18 @@ private struct Workspace: View {
       }
     }
   }
-  private func modelsFolder() {
+  func modelsFolder() {
     if let folder = choose("Carpeta de modelos", [], directory: true) {
       UserDefaults.standard.set(folder.path, forKey: "WorkspaceModels")
       session.reload(folder)
     }
   }
 
-  private var library: some View {
+  var library: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack {
         Text("Modelos").font(.title2.bold())
+        Text("\(session.installed.count) de \(session.catalog.count)").foregroundStyle(.secondary)
         Spacer()
         Button("Elegir carpeta…") { modelsFolder() }
         Button("Listo") { session.browsing = false }.keyboardShortcut(.defaultAction)
@@ -72,10 +90,12 @@ private struct Workspace: View {
               } label: {
                 HStack {
                   Image(systemName: model.kind == "image" ? "photo" : "film")
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.white).frame(width: 33, height: 33)
+                    .background(model.kind == "image" ? Color.teal : Color.indigo, in: RoundedRectangle(cornerRadius: 8))
                   VStack(alignment: .leading) {
                     Text(model.name).font(.headline)
-                    Text(model.file).font(.caption).foregroundStyle(.secondary)
+                    Text(model.file).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(model.modes.map(\.rawValue).joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)
                   }
                   Spacer()
                   if local && model == session.flow.checkpoint { Image(systemName: "checkmark") }
@@ -87,177 +107,22 @@ private struct Workspace: View {
       }.listStyle(.inset)
       Text("Solo se pueden seleccionar archivos locales. El motor comprueba los componentes auxiliares al generar.")
         .font(.caption).foregroundStyle(.secondary)
-    }.padding(20).frame(width: 580, height: 590)
+    }.padding(20).frame(width: 530, height: 535).background(paper)
   }
 
-  private var inspector: some View {
-    Form {
-      Section("Modelo") {
-        if !session.installed.isEmpty {
-          Picker("Modelo", selection: Binding(get: { session.flow.checkpoint }, set: { session.flow.select($0) })) {
-            if !session.installed.contains(session.flow.checkpoint) {
-              Text("No disponible").tag(session.flow.checkpoint)
-            }
-            ForEach(session.installed) { Text($0.name).tag($0) }
-          }.labelsHidden().frame(maxWidth: .infinity)
-        }
-        HStack {
-          Button { session.search = ""; session.browsing = true } label: {
-            Label("Catálogo", systemImage: "magnifyingglass")
-          }
-          Spacer()
-          Button { modelsFolder() } label: { Label("Carpeta", systemImage: "folder") }
-        }.buttonStyle(.borderless)
-        if session.installed.isEmpty { Text("Selecciona una carpeta con modelos.").foregroundStyle(.secondary) }
-      }
-      Section("Flujo") {
-        TextField("Nombre", text: $session.flow.name)
-        Picker("Entrada", selection: $session.flow.mode) {
-          ForEach(session.flow.checkpoint.modes, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
-        }
-        if session.flow.mode != .still {
-          input("Elegir imagen", "photo", [.image], $session.flow.image)
-          if session.flow.mode == .motion || session.flow.mode == .joint {
-            input("Video de movimiento", "film", [.movie], $session.flow.video)
-          }
-          input(session.flow.mode == .voice || session.flow.mode == .joint ? "Voz o sonido" : "Pista opcional", "waveform", [.audio], $session.flow.audio)
-          Toggle("Incluir pista en el MP4", isOn: $session.flow.soundtrack).disabled(session.flow.audio == nil)
-          Text(session.flow.mode == .joint ? "Experimental. Imagen, movimiento y voz guían la generación. Sincronía sin verificar." : session.flow.mode == .voice ? "La voz guía la generación." : "La pista se añade al exportar.")
-            .font(.caption).foregroundStyle(.secondary)
-        }
-      }
-      Section("Generación") {
-        if session.flow.checkpoint.kind == "ref2va" {
-          Button("Perfil 768 × 1408 · 56 cuadros") {
-            session.flow.width = 768
-            session.flow.height = 1408
-            session.flow.frames = 56
-            session.flow.steps = 8
-            session.flow.seed = 1503
-            session.flow.turbo = true
-          }
-        }
-        Menu("Tamaño   \(session.flow.width) × \(session.flow.height)") {
-          ForEach([384,768,512,1024], id: \.self) { w in
-            let h = w == 384 ? 704 : w == 768 ? 1408 : w
-            Button("\(w) × \(h)") { session.flow.width = w; session.flow.height = h }
-          }
-        }
-        Stepper("Ancho   \(session.flow.width)", value: $session.flow.width, in: 128...2048, step: 64)
-        Stepper("Alto   \(session.flow.height)", value: $session.flow.height, in: 128...2048, step: 64)
-        if session.flow.mode != .still {
-          Stepper("Cuadros   \(session.flow.frames)", value: $session.flow.frames, in: 2...257)
-        }
-        Stepper("Pasos   \(session.flow.steps)", value: $session.flow.steps, in: 1...100)
-        TextField("Semilla", value: $session.flow.seed, format: .number.grouping(.never))
-        if session.flow.checkpoint.kind == "ref2va" {
-          Toggle("Turbo LoRA · 0,0625", isOn: $session.flow.turbo)
-        }
-      }
-      Section("Mis flujos") {
-        HStack {
-          Button("Guardar") { session.save() }
-          Button("Duplicar") {
-            session.flow.id = UUID()
-            session.flow.name += " · copia"
-          }
-        }
-        ForEach(session.saved) { flow in
-          Button(flow.name) { session.flow = flow; session.reload(flow.models, restoring: true); session.showingResult = false }
-        }
-      }
-    }.formStyle(.grouped).disabled(session.running)
-  }
-  private var canvas: some View {
-    VStack(spacing: 0) {
-      HStack {
-        Label(session.flow.mode.rawValue, systemImage: "rectangle.on.rectangle").font(.headline)
-        Button { session.monitoring.toggle() } label: { Image(systemName: "sidebar.right") }.help("Rendimiento")
-        Spacer()
-        if session.output != nil {
-          Button(session.showingResult ? "Referencia" : "Resultado") { session.showingResult.toggle() }
-        }
-        Button { session.zoom = max(0.25, session.zoom-0.25) } label: { Image(systemName: "minus.magnifyingglass") }
-        Button(session.zoom.formatted(.percent)) { session.zoom = 1 }
-        Button { session.zoom = min(3, session.zoom+0.25) } label: { Image(systemName: "plus.magnifyingglass") }
-      }.buttonStyle(.borderless).padding(12)
-      Divider()
-      ZStack {
-        Color(red: 0.925, green: 0.934, blue: 0.946)
-        if session.showingResult, let still = session.resultImage {
-          Image(nsImage: still).resizable().scaledToFit().padding(20).scaleEffect(session.zoom)
-        } else
-        if session.showingResult, let player = session.player {
-          VideoPlayer(player: player)
-        } else if session.flow.mode != .still, let image = session.image {
-          Image(nsImage: image).resizable().scaledToFit().padding(20).scaleEffect(session.zoom)
-        } else {
-          Color.white.aspectRatio(CGFloat(session.flow.width) / CGFloat(session.flow.height), contentMode: .fit)
-            .shadow(color: .black.opacity(0.13), radius: 9, y: 3).padding(26)
-          if session.flow.mode != .still {
-          VStack(spacing: 14) {
-            Image(systemName: "photo.on.rectangle.angled").font(.system(size: 44, weight: .light))
-            Text("Elige una imagen de referencia")
-            Button("Abrir imagen…") {
-              if let url = choose("Imagen", [.image]) { session.flow.image = url }
-            }.disabled(session.running)
-          }.foregroundStyle(.secondary)
-          }
-        }
-      }.clipped()
-      Divider()
-      HStack {
-        Text("Descripción").font(.headline)
-        Spacer()
-        Button("Importar texto…") {
-          if let url = choose("Guion", [.plainText]) {
-            do { session.flow.prompt = try String(contentsOf: url, encoding: .utf8) }
-            catch { session.status = error.localizedDescription }
-          }
-        }.disabled(session.running)
-      }.padding(10)
-      TextEditor(text: $session.flow.prompt).font(.body).padding(6).frame(height: 76)
-        .disabled(session.running)
-      Divider()
-      TextField("Descripción negativa", text: $session.flow.negative).textFieldStyle(.plain)
-        .padding(12).disabled(session.running)
-      Divider()
-      HStack {
-        Text(session.status).lineLimit(3).font(.callout)
-        Spacer()
-        if session.running {
-          Button("Cancelar", role: .destructive) { session.stop() }.disabled(session.status == "Montando audio")
-        } else {
-          Button(session.flow.mode == .still ? "Generar imagen" : "Generar video") { session.showingResult = false; session.start() }
-            .buttonStyle(.borderedProminent).disabled(!session.flow.ready || !session.installed.contains(session.flow.checkpoint))
-        }
-      }.padding(12)
-    }
-    .onChange(of: session.flow.image) { url in
-      session.image = url.flatMap { NSImage(contentsOf: $0) }; session.showingResult = false
-    }
-    .onChange(of: session.output) { url in
-      session.player?.pause()
-      session.resultImage = url.flatMap { $0.pathExtension == "png" ? NSImage(contentsOf: $0) : nil }
-      session.player = url.flatMap { $0.pathExtension == "mp4" ? AVPlayer(url: $0) : nil }
-      session.showingResult = url != nil
-    }
-    .onChange(of: session.showingResult) { show in if !show { session.player?.pause() } }
-  }
-
-  private func gb(_ value: Double?) -> String {
+  func gb(_ value: Double?) -> String {
     value.map { String(format: "%.2f GB", $0) } ?? "—"
   }
-  private var monitor: some View {
-    let s = session.samples.last
+  var monitor: some View {
+    let s = session.samples.last ?? live
     return VStack(alignment: .leading, spacing: 16) {
       Label("Rendimiento", systemImage: "gauge.with.dots.needle.67percent").font(.headline)
       LabeledContent("GPU del Mac", value: s?.gpu.map { "\($0) %" } ?? "—")
-      Chart(session.samples.suffix(90)) { point in
+      if !session.samples.isEmpty { Chart(session.samples.suffix(90)) { point in
         if let gpu = point.gpu {
           LineMark(x: .value("Muestra", point.id), y: .value("GPU", gpu))
         }
-      }.chartYScale(domain: 0...100).chartXAxis(.hidden).frame(height: 92)
+      }.chartYScale(domain: 0...100).chartXAxis(.hidden).frame(height: 92) }
       Divider()
       LabeledContent("Metal", value: gb(s?.metal))
       LabeledContent("Pico Metal", value: gb(session.samples.compactMap(\.metal).max()))
@@ -265,6 +130,11 @@ private struct Workspace: View {
       LabeledContent("RSS", value: gb(s?.rss))
       LabeledContent("Swap del Mac", value: gb(s?.swap))
       LabeledContent("Presión", value: [1:"Normal",2:"Amarilla",4:"Roja"][Int(s?.pressure ?? 0)] ?? "—")
+      LabeledContent("Unificada total", value: gb(Double(ProcessInfo.processInfo.physicalMemory) / 1e9))
+      if let last = session.intervals.last {
+        Text(String(format: "Último intervalo  %.2f s", last))
+        Text(String(format: "Media  %.2f s/paso", session.intervals.reduce(0,+) / Double(session.intervals.count)))
+      }
       Text("La memoria unificada se comparte. Las cifras de Metal y del proceso se solapan.")
         .font(.caption).foregroundStyle(.secondary)
       Divider()
@@ -274,13 +144,118 @@ private struct Workspace: View {
       if let folder = session.folder {
         Button("Ver toma y mediciones") { NSWorkspace.shared.open(folder) }
       }
-    }.monospacedDigit().padding(16)
+    }.monospacedDigit().padding(12).task {
+      let device = MTLCreateSystemDefaultDevice()
+      while !Task.isCancelled {
+        if !session.running { live = Sample.read(0, device: device) }
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+      }
+    }
   }
+
+  var flow: Workflow { session.flow }
+
+  func icon(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: symbol).font(.system(size: 15)).frame(width: 26, height: 27).contentShape(Rectangle())
+    }.buttonStyle(.plain).help(help).accessibilityLabel(help)
+  }
+
+  var rail: some View {
+    VStack(spacing: 13) {
+      Spacer().frame(height: 26)
+      ForEach(0..<4) { index in
+        let title = ["Proyectos","Configuraciones","Flujos","Modelos"][index]
+        Button {
+          if index == 3 { session.search = ""; session.browsing = true }
+          else if section == index { showLeft.toggle() }
+          else { section = index; showLeft = true }
+        } label: {
+          VStack(spacing: 6) {
+            Image(systemName: ["rectangle.split.3x1","gearshape","point.3.connected.trianglepath.dotted","cube"][index]).font(.system(size: 17))
+            Text(title).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.72).frame(width: 69)
+          }.frame(width: 78, height: 53).contentShape(Rectangle())
+            .overlay(alignment: .trailing) {
+              if section == index && showLeft { Rectangle().fill(coral).frame(width: 3) }
+            }
+        }.foregroundColor(section == index && showLeft ? coral : .secondary)
+          .disabled(index == 3 && session.running)
+      }
+      Spacer()
+      icon("square.stack.3d.up", "Capas") { right = 1; session.monitoring = true }
+      icon("cpu", "Rendimiento") { right = 2; session.monitoring = true }
+      icon("sidebar.right", "Mostrar u ocultar herramientas") { session.monitoring.toggle() }
+    }.buttonStyle(.plain).padding(.bottom, 16).background(.thinMaterial)
+  }
+
   var body: some View {
-    HSplitView {
-      inspector.frame(minWidth: 300, idealWidth: 330, maxWidth: 410)
-      canvas.frame(minWidth: 398)
-      if session.monitoring { monitor.frame(minWidth: 245, idealWidth: 260, maxWidth: 360).background(.regularMaterial) }
-    }.tint(.blue).background(.white).sheet(isPresented: $session.browsing) { library }
+    GeometryReader { area in
+      let panel = session.monitoring && (area.size.width >= 987 || !showLeft)
+      HStack(spacing: 0) {
+        rail.onChange(of: showLeft) { open in
+          if open && area.size.width < 987 { session.monitoring = false }
+        }
+        if showLeft {
+          inspector.frame(width: 292).background(paper).clipShape(RoundedRectangle(cornerRadius: 12))
+            .shadow(color: .black.opacity(0.08), radius: 7)
+        }
+        ZStack {
+          BoardGrid().overlay(Color.black.opacity(0.085))
+          HStack(spacing: 0) {
+            canvas
+            if panel { sidePanel.frame(width: 236).padding([.vertical,.trailing],15) }
+          }
+        }.clipped()
+      }.onAppear {
+        if area.size.width < 987 { session.monitoring = false }
+      }.onChange(of: area.size.width) { width in
+        if width < 987 && showLeft { session.monitoring = false }
+      }.onChange(of: session.monitoring) { open in
+        if open && area.size.width < 987 { showLeft = false }
+      }.onChange(of: right) { _ in
+        if area.size.width < 987 { showLeft = false }
+      }
+    }.tint(Color(red: 0.29, green: 0.32, blue: 0.37)).foregroundStyle(Color(red: 0.21, green: 0.24, blue: 0.3))
+      .background(paper).ignoresSafeArea(.container, edges: .top)
+      .sheet(isPresented: $session.browsing) { library }
   }
 }
+
+struct Card<Content: View>: View {
+  let title: String
+  let note: String
+  let content: Content
+  @ViewState private var expanded = true
+  init(_ title: String, _ note: String, @ViewBuilder content: () -> Content) {
+    self.title = title
+    self.note = note
+    self.content = content()
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 11) {
+      HStack {
+        Text(title).font(.system(size: 13, weight: .semibold))
+        Spacer()
+        Button { expanded.toggle() } label: { Image(systemName: expanded ? "info.circle.fill" : "info.circle") }
+          .buttonStyle(.plain).foregroundStyle(.secondary).help(note).accessibilityLabel("Ayuda de " + title)
+      }.padding(.top, 7).padding(.horizontal, 9)
+      if expanded {
+        Text(note).font(.system(size: 10.5)).foregroundColor(Color(red: 0.45, green: 0.5, blue: 0.57))
+          .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 9)
+      }
+      content
+    }.padding(6).background(Color(red: 0.955, green: 0.96, blue: 0.97), in: RoundedRectangle(cornerRadius: 12))
+      .overlay(RoundedRectangle(cornerRadius: 12).stroke(.black.opacity(0.09),lineWidth: 0.7))
+      .shadow(color: .black.opacity(0.047), radius: 4, y: 1)
+  }
+}
+
+extension View {
+  func well() -> some View {
+    padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 31, alignment: .leading)
+      .background(.white, in: RoundedRectangle(cornerRadius: 6))
+  }
+}
+
+// Explicit property wrapper for SDKs whose @State macro requires Xcode.
+typealias ViewState<Value> = SwiftUI.State<Value>
