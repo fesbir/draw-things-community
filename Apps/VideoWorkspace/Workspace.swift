@@ -55,7 +55,6 @@ struct Workspace: View {
   @GestureState var magnify = 1.0
   @ViewState var historyFilter = 0
   @ViewState var copied: Workflow?
-  @ViewState var live: Sample?
   let coral = Color(red: 0.99, green: 0.37, blue: 0.30)
   let paper = Color(red: 0.955, green: 0.96, blue: 0.97)
   func choose(_ title: String, _ types: [UTType], directory: Bool = false) -> URL? {
@@ -85,48 +84,7 @@ struct Workspace: View {
     }
   }
 
-  func gb(_ value: Double?) -> String {
-    value.map { String(format: "%.2f GB", $0) } ?? "—"
-  }
-  var monitor: some View {
-    let s = session.samples.last ?? live
-    return VStack(alignment: .leading, spacing: 16) {
-      Label("Rendimiento", systemImage: "gauge.with.dots.needle.67percent").font(.headline)
-      LabeledContent("GPU del Mac", value: s?.gpu.map { "\($0) %" } ?? "—")
-      if !session.samples.isEmpty { Chart(session.samples.suffix(90)) { point in
-        if let gpu = point.gpu {
-          LineMark(x: .value("Muestra", point.id), y: .value("GPU", gpu))
-        }
-      }.chartYScale(domain: 0...100).chartXAxis(.hidden).frame(height: 92) }
-      Divider()
-      LabeledContent("Metal", value: gb(s?.metal))
-      LabeledContent("Pico Metal", value: gb(session.samples.compactMap(\.metal).max()))
-      LabeledContent("Huella de la app", value: gb(s?.footprint))
-      LabeledContent("RSS", value: gb(s?.rss))
-      LabeledContent("Swap del Mac", value: gb(s?.swap))
-      LabeledContent("Presión", value: [1:"Normal",2:"Amarilla",4:"Roja"][Int(s?.pressure ?? 0)] ?? "—")
-      LabeledContent("Unificada total", value: gb(Double(ProcessInfo.processInfo.physicalMemory) / 1e9))
-      if let last = session.intervals.last {
-        Text(String(format: "Último intervalo  %.2f s", last))
-        Text(String(format: "Media  %.2f s/paso", session.intervals.reduce(0,+) / Double(session.intervals.count)))
-      }
-      Text("La memoria unificada se comparte. Las cifras de Metal y del proceso se solapan.")
-        .font(.caption).foregroundStyle(.secondary)
-      Divider()
-      ProgressView(value: Double(min(session.step, session.flow.steps)), total: Double(session.flow.steps))
-      Text("Paso \(session.step) de \(session.flow.steps) · Local").font(.caption)
-      Spacer()
-      if let folder = session.folder {
-        Button("Ver toma y mediciones") { NSWorkspace.shared.open(folder) }
-      }
-    }.monospacedDigit().padding(12).task {
-      let device = MTLCreateSystemDefaultDevice()
-      while !Task.isCancelled {
-        if !session.running { live = Sample.read(0, device: device) }
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
-      }
-    }
-  }
+  var monitor: some View { PerformancePanel(session:session) }
 
   var flow: Workflow { session.flow }
 

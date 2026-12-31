@@ -23,7 +23,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/VideoWorkspace/{Workflow,PromptTools,Performance,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/VideoWorkspace/{Workflow,PromptTools,Performance,RunMetrics,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -101,3 +101,5 @@ El tirador superior ajusta la altura del editor. Un doble clic restablece la alt
 El selector de estilos ofrece ocho plantillas propias y permite guardar otras en las preferencias locales. El marcador {prompt} inserta el contenido previo del campo correspondiente. Sin marcador se reemplaza el campo. Los estilos pueden contener información privada. No se incluyen en el repositorio ni se exportan como biblioteca con un proyecto.
 
 La cantidad de tomas se guarda en el flujo y admite de 1 a 32. Al solicitar varias se pide confirmación. Cada toma recibe la semilla anterior más uno, volviendo a cero tras 2147483647. Se procesa una toma por vez y se guardan sus mediciones y resultado por separado. Un fallo o una cancelación detiene el lote. Las tomas individuales no heredan la cantidad del lote. La prueba automática cubre el plan de semillas, los límites y la cancelación del plan, sin inferencia.
+
+Para comprobar registros existentes, pasa una o varias carpetas con medidas.csv como argumentos de VideoWorkspaceChecks. El lector admite los formatos anterior y actual. Puede completar los tiempos con motor.log y etapas.csv. Mantén los registros y los resultados de pruebas personales fuera del repositorio.

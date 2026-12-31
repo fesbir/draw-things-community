@@ -98,7 +98,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     return ProjectArchive(active:active.id,entries:entries)
   }
   @Published var availableFiles: [String] = []
-  private var lastMark: (index: Int, time: Double)?
+  private var dependencies = [String:[String]]()
+  @Published var comparisons: [RunMetrics] = []
   @Published var currentRevision: UUID?
   var history: ProjectHistory { ProjectHistory(versions,project:flow.id) }
   var recentProjects: [Revision] {
@@ -210,6 +211,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       .filter { $0.hasSuffix(".ckpt") && $0 != Workflow.turboFile }.sorted()
     models = DrawThingsCLI.workspaceModels(in:directory)
     effects = DrawThingsCLI.workspaceEffects()
+    dependencies = Dictionary(grouping:models,by:\.file).mapValues { $0.flatMap(\.components) }
     components = ComponentIndex(directory:directory,files:Set((models + effects).flatMap(\.components) + availableFiles + [Workflow.turboFile]))
     catalog = models.filter { !$0.isAdapter }.map(\.checkpoint)
       .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -238,7 +240,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
 
   var missingComponents: [String] {
     let selected = Set([flow.model] + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys))
-    var files = models.filter { selected.contains($0.file) }.flatMap(\.components)
+    var files = selected.flatMap { dependencies[$0] ?? [] }
     files += selected
     if flow.turbo && flow.checkpoint.kind == "ref2va" { files.append(Workflow.turboFile) }
     files += flow.effectFiles
@@ -270,7 +272,6 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         step = 0
         samples = []
         intervals = []
-        lastMark = nil
         status = "Preparando"
         let success = await run(request)
         if !success || stopped { plan.cancel(); break }
@@ -313,43 +314,65 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       }
       defer { fclose(stream) }
       let csv = dir.appendingPathComponent("medidas.csv")
-      try Data("seconds,step,gpu_system_pct,metal_GB,footprint_GB,rss_GB,swap_GB,pressure\n".utf8).write(to: csv)
+      try Data((Sample.header + "\n").utf8).write(to: csv)
       let handle = try FileHandle(forWritingTo: csv)
       try handle.seekToEnd()
       defer { try? handle.close() }
       let mask = try canvasMask(request)
+      let clock = RunClock()
+      clock.mark("prepare")
+      defer {
+        clock.mark("end")
+        do { try clock.save(to:dir) }
+        catch { status += " · No se guardaron las etapas" }
+      }
       let ctx = DrawThingsCLIContext(input: stdin, output: stream, error: stream,
         environment: ProcessInfo.processInfo.environment, isStandardOutputTTY: false,
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
         canvasMask: mask,
         imageGenerationEvent: { [weak self] event in
-          guard case let .progress(_, mark, _, _) = event else { return }
-          let now = ProcessInfo.processInfo.systemUptime
-          Task { @MainActor [weak self] in
-            guard let self, self.running, !self.stopped, self.folder == dir else { return }
-            switch mark {
-            case .sampling(let n):
-              if let last = self.lastMark, n == last.index + 1, now > last.time {
-                self.intervals.append(now - last.time)
+          if case .segmentStarted = event { clock.mark("segment"); return }
+          guard case let .progress(_,mark,marks,_) = event else { return }
+          let title: String
+          var current: Int?
+          var times: [Double]?
+          switch mark {
+          case .sampling(let n), .secondPassSampling(let n):
+            let pass: Int
+            if case .sampling = mark { pass = 1 } else { pass = 2 }
+            let total = marks.compactMap { item -> Int? in
+              switch item {
+              case .sampling(let count) where pass == 1: return count
+              case .secondPassSampling(let count) where pass == 2: return count
+              default: return nil
               }
-              self.lastMark = (n, now)
-              self.step = min(n+1, request.steps)
-              self.status = n >= request.steps ? "Decodificando" : "Paso \(n+1) de \(request.steps)"
-            case .imageDecoded: self.status = "Imagen decodificada"
-            case .faceRestored: self.status = "Restauración facial completa"
-            case .imageUpscaled: self.status = "Ampliación completa"
-            default: break
-            }
+            }.max() ?? request.steps
+            times = clock.mark("sample",pass:pass,index:n)
+            current = min(n+1,total)
+            title = n >= total ? "Decodificando" : (pass == 2 ? "Segunda pasada · " : "") + "Paso \(n+1) de \(total)"
+          case .textEncoded: clock.mark("text"); title = "Texto codificado"
+          case .imageEncoded: clock.mark("encode"); title = "Imagen codificada"
+          case .secondPassImageEncoded: clock.mark("encode2"); title = "Segunda pasada"
+          case .controlsGenerated: clock.mark("controls"); title = "Controles preparados"
+          case .imageDecoded: clock.mark("decode"); title = "Imagen decodificada"
+          case .secondPassImageDecoded: clock.mark("decode2"); title = "Segunda pasada decodificada"
+          case .faceRestored: clock.mark("restore"); title = "Restauración facial completa"
+          case .imageUpscaled: clock.mark("upscale"); title = "Ampliación completa"
+          }
+          Task { @MainActor [weak self,current,times] in
+            guard let self, self.running, !self.stopped, self.folder == dir, self.context != nil else { return }
+            if let current { self.step = current }
+            if let times { self.intervals = times }
+            self.status = title
           }
         })
       context = ctx
-      let started = ProcessInfo.processInfo.systemUptime
       timer = Task { @MainActor [weak self] in
         var red = 0, high = 0, invalid = 0
         while !Task.isCancelled, let self, self.running, self.folder == dir {
           let s = Sample.read(self.samples.count, device: self.device)
           self.samples.append(s)
-          let elapsed = ProcessInfo.processInfo.systemUptime - started
+          let elapsed = clock.elapsed
           do { try handle.write(contentsOf: Data("\(elapsed),\(self.step),\(s.csv)\n".utf8)) }
           catch { self.stop("No se pudieron guardar las mediciones"); return }
           red = s.pressure == 4 ? red + 1 : 0
@@ -365,6 +388,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         DrawThingsCLI.run(arguments: args, context: ctx)
       }.value
       timer?.cancel()
+      context = nil
+      intervals = clock.mark("engine_return")
       if stopped { if status == "Cancelando…" { status = "Cancelado" }; return false }
       guard code == 0, fm.fileExists(atPath: url.path) else {
         status = "El motor devolvió \(code). Revisa motor.log"; return false
@@ -373,6 +398,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       if request.mode != .still, request.soundtrack, let audio = request.audio {
         status = "Montando audio"
         output = try await replaceSound(url, with: audio, in: dir)
+        clock.mark("audio")
       }
       guard record(output) else { return false }
       status = request.mode == .still ? "Imagen lista" : "Video listo"
