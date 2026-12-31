@@ -271,6 +271,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     importedBaseline = nil
     importedEditor = nil
     canvasEpoch = UUID()
+    redoSketch = []
     currentRevision = revision ?? versions.first(where: { $0.flow == next })?.id
     timelineHead = currentRevision
     redoStrokes = []
@@ -288,12 +289,14 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     step = 0
     status = result != nil && !valid ? "No se encontró el resultado" : "Listo"
   }
+  @Published var redoSketch:[Workflow.Stroke] = []
   @Published var redoStrokes: [Workflow.Stroke] = []
   func setImage(_ url: URL?) {
     guard !running else { return }
     if flow.hasReference && !record() { return }
     canvasEpoch = UUID()
-    if url == nil { flow.depthImage = nil; flow.depthDisabled = nil; flow.setControlImage(nil) }
+    redoSketch = []
+    if url == nil { flow.sketch = nil; flow.depthImage = nil; flow.depthDisabled = nil; flow.setControlImage(nil) }
     flow.maskImage = nil
     flow.strokes = nil
     redoStrokes = []
@@ -513,6 +516,16 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     versions.first(where:{ $0.id == job.source })
   }
 
+  private func usesSketch(_ request:Workflow) -> Bool {
+    guard request.activeSketch != nil else { return false }
+    return (request.controls ?? [:]).contains { file, weight in
+      guard weight > 0 else { return false }
+      guard request.models == flow.models,
+        let control = models.first(where:{ $0.kind == "control" && $0.file == file }) else { return true }
+      return (control.modifier ?? request.controlSettings?[file]?.input) == "scribble"
+    }
+  }
+
   func queueIssue(_ job:QueuedGeneration) -> String? {
     guard let source = queueSource(job), let request = job.next(from:source),
       versions.contains(where:{ $0.id == job.parent && $0.flow.id == request.id })
@@ -525,6 +538,10 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       inputs += [request.image,request.maskImage].compactMap { $0 }
       inputs += (request.strokes ?? []).compactMap(\.clip)
       inputs += (request.layers ?? []).filter(\.visible).map(\.url)
+    }
+    if usesSketch(request), let guide = request.activeSketch {
+      if let image = guide.image { inputs.append(image) }
+      inputs += guide.lines.compactMap(\.clip)
     }
     if request.hasActiveControls, let depth = request.activeDepth { inputs.append(depth) }
     if request.hasActiveControls, let control = request.activeControlImage { inputs.append(control) }
@@ -643,7 +660,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       let ctx = DrawThingsCLIContext(input: stdin, output: stream, error: stream,
         environment: ProcessInfo.processInfo.environment, isStandardOutputTTY: false,
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
-        canvasMask: mask, workspaceControls: request.hasActiveControls,
+        canvasMask: mask, canvasSketch:usesSketch(request) ? try canvasSketch(request) : nil,
+        workspaceControls: request.hasActiveControls,
         controlImage: request.hasActiveControls ? request.activeControlImage : nil,
         depthImage: request.hasActiveControls ? request.activeDepth : nil,
         workspaceMoodboard:request.boardInputs,

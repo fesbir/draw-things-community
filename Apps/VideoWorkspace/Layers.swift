@@ -41,7 +41,8 @@ func composite(_ flow: Workflow) throws -> Data {
 
 extension Workflow {
   func clipFiles(mask:Bool? = nil) -> Set<URL> {
-    Set((strokes ?? []).compactMap { line in
+    let extra = mask == nil ? (sketch?.lines ?? []) : []
+    return Set(((strokes ?? []) + extra).compactMap { line in
       mask == nil || mask == line.mask ? line.clip : nil
     })
   }
@@ -108,6 +109,16 @@ func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, raster: CGIma
 
 func canvasMask(_ flow: Workflow) throws -> (width: Int, height: Int, bytes: [UInt8])? {
   guard flow.masked else { return nil }
+  return try rasterPlane(flow,sketch:nil)
+}
+
+func canvasSketch(_ flow:Workflow) throws -> (width:Int,height:Int,bytes:[UInt8])? {
+  guard let guide = flow.activeSketch else { return nil }
+  return try rasterPlane(flow,sketch:guide)
+}
+
+private func rasterPlane(_ flow:Workflow,sketch:Workflow.Sketch?) throws -> (width:Int,height:Int,bytes:[UInt8]) {
+  guard flow.imageSize.valid else { throw CocoaError(.fileReadCorruptFile) }
   let w = flow.width, h = flow.height
   guard let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
     bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
@@ -116,18 +127,35 @@ func canvasMask(_ flow: Workflow) throws -> (width: Int, height: Int, bytes: [UI
   cg.fill(CGRect(x: 0, y: 0, width: w, height: h))
   cg.translateBy(x: 0, y: CGFloat(h))
   cg.scaleBy(x: 1, y: -1)
-  paint(flow.strokes ?? [], size: CGSize(width:w,height:h), mask:true, raster:try flow.maskImage.map(rasterMask), clips:try flow.loadClips(mask:true), in:cg)
+  if let sketch {
+    var clips = [URL:CGImage]()
+    for url in Set(sketch.lines.compactMap(\.clip)) {
+      try ProjectArchive.check(url)
+      clips[url] = try rasterMask(url)
+    }
+    let image = try sketch.image.map { try rasterMask($0,darkInk:true) }
+    paint(sketch.lines,size:CGSize(width:w,height:h),mask:true,raster:image,clips:clips,in:cg)
+  } else {
+    paint(flow.strokes ?? [],size:CGSize(width:w,height:h),mask:true,
+      raster:try flow.maskImage.map { try rasterMask($0) },clips:try flow.loadClips(mask:true),in:cg)
+  }
   cg.flush()
   // LocalImageGenerator uses 3 for protected pixels and 2 for the denoising region.
   let pixels = data.assumingMemoryBound(to: UInt8.self)
+  if sketch != nil {
+    // ImageConverter.scribbleRGB converts black marks to active RGB values.
+    let ink:[UInt8] = (0..<(w*h)).map { pixels[$0] >= 128 ? 0 : 255 }
+    guard ink.contains(0) else { throw MaskError.emptySketch }
+    return (w,h,ink)
+  }
   let bytes: [UInt8] = (0..<(w*h)).map { pixels[$0] >= 128 ? 2 : 3 }
   guard bytes.contains(2) else { throw MaskError.empty }
   return (w,h,bytes)
 }
 
 enum MaskError: LocalizedError {
-  case empty
-  var errorDescription: String? { "La máscara está vacía. Pinta una zona o quita la máscara." }
+  case empty, emptySketch
+  var errorDescription: String? { self == .emptySketch ? "El boceto está vacío. Dibuja un trazo o desactívalo en Capas." : "La máscara está vacía. Pinta una zona o quita la máscara." }
 }
 
 // Align both sides of the generation boundary to the same canvas-space lattice.
@@ -200,19 +228,19 @@ struct CanvasLocation: Codable, Equatable {
 }
 
 // Convert white regions to opaque mask pixels. Transparent regions stay protected.
-func rasterMask(_ url: URL) throws -> CGImage {
+func rasterMask(_ url: URL,darkInk:Bool = false) throws -> CGImage {
   guard let image = NSImage(contentsOf:url),
     let source = image.cgImage(forProposedRect:nil,context:nil,hints:nil),
     let gray = CGContext(data:nil,width:source.width,height:source.height,bitsPerComponent:8,
       bytesPerRow:source.width,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue),
     let data = gray.data else { throw CocoaError(.fileReadCorruptFile) }
   let rect = CGRect(x:0,y:0,width:source.width,height:source.height)
-  gray.setFillColor(gray:0,alpha:1)
+  gray.setFillColor(gray:darkInk ? 1 : 0,alpha:1)
   gray.fill(rect)
   gray.draw(source,in:rect)
   gray.flush()
   let pixels = data.assumingMemoryBound(to:UInt8.self)
-  for i in 0..<(source.width*source.height) { pixels[i] = pixels[i] >= 128 ? 255 : 0 }
+  for i in 0..<(source.width*source.height) { pixels[i] = (darkInk ? pixels[i] <= 128 : pixels[i] >= 128) ? 255 : 0 }
   guard let result = gray.makeImage() else { throw CocoaError(.fileReadUnknown) }
   return result
 }
@@ -363,7 +391,7 @@ struct TensorPlacement {
     return try png(cg)
   }
 
-  static func mask(_ planes:[(URL,CGRect)],canvas:ImageSize,depth:Bool = false) throws -> Data {
+  static func mask(_ planes:[(URL,CGRect)],canvas:ImageSize,depth:Bool = false,sketch:Bool = false) throws -> Data {
     let w = canvas.width, h = canvas.height
     guard canvas.valid, let context = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,
       space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue) else {
@@ -371,9 +399,9 @@ struct TensorPlacement {
     }
     context.interpolationQuality = .none
     context.setShouldAntialias(false)
-    context.setFillColor(gray:0,alpha:1)
+    context.setFillColor(gray:sketch ? 1 : 0,alpha:1)
     context.fill(CGRect(x:0,y:0,width:w,height:h))
-    context.setBlendMode(depth ? .normal : .lighten)
+    context.setBlendMode(sketch ? .darken : depth ? .normal : .lighten)
     for (url,rect) in planes {
       let target = CGRect(x:rect.minX*CGFloat(w),y:(1-rect.maxY)*CGFloat(h),
         width:rect.width*CGFloat(w),height:rect.height*CGFloat(h))

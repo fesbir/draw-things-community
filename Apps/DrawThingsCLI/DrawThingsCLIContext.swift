@@ -46,6 +46,7 @@ public final class DrawThingsCLIContext {
   let imageGenerationEvent: ((ImageGenerationEvent) -> Void)?
   /// Optional local still-image mask. Row-major, top left first, in generator byte format.
   let canvasMask: (width: Int, height: Int, bytes: [UInt8])?
+  let canvasSketch:(width:Int,height:Int,bytes:[UInt8])?
   let workspaceControls: Bool
   let controlImage: URL?
   let depthImage: URL?
@@ -58,6 +59,7 @@ public final class DrawThingsCLIContext {
     executablePath: String? = nil, isStandardOutputTTY: Bool,
     resolvePath: @escaping (String) -> String,
     canvasMask: (width: Int, height: Int, bytes: [UInt8])? = nil,
+    canvasSketch:(width:Int,height:Int,bytes:[UInt8])? = nil,
     workspaceControls: Bool = false, controlImage: URL? = nil, depthImage: URL? = nil,
     workspaceMoodboard: [(URL,Float)] = [],
     cancellationRequested: @escaping () -> Bool = { false },
@@ -68,6 +70,7 @@ public final class DrawThingsCLIContext {
     imageGenerationEvent: ((ImageGenerationEvent) -> Void)? = nil
   ) {
     self.canvasMask = canvasMask
+    self.canvasSketch = canvasSketch
     self.workspaceControls = workspaceControls
     self.controlImage = controlImage
     self.depthImage = depthImage

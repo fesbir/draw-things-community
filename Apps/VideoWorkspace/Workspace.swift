@@ -105,6 +105,7 @@ struct Workspace: View {
   @ViewState var compact = false
   @ViewState var viewport = CGSize.zero
   @ViewState var maskPreview: CGImage?
+  @ViewState var sketchPreview: CGImage?
   @ViewState var photoDestination = ImageDestination.base
   @ViewState var pickingPhoto = false
   @ViewState var fit = 0

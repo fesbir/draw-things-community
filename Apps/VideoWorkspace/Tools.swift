@@ -91,6 +91,8 @@ extension Workspace {
       Menu {
         sourceOptions(.layer)
         Divider()
+        Button(flow.sketch == nil ? "Dibujar boceto" : "Editar boceto") { editSketch() }
+        Menu("Importar boceto…") { sourceOptions(.sketch) }
         Menu("Imagen de control…") { sourceOptions(.control) }
         Menu("Mapa de profundidad…") { sourceOptions(.depth) }
         Menu("Añadir máscara") { sourceOptions(.mask) }.disabled(flow.mode != .still || !flow.hasReference)
@@ -98,6 +100,7 @@ extension Workspace {
         Image(systemName:"plus").frame(width:31,height:31).background(.white,in:RoundedRectangle(cornerRadius:6))
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(5).background(.white,in:RoundedRectangle(cornerRadius:6)).help("Añadir capa").accessibilityLabel("Añadir capa")
     )) {
+      if let sketch = flow.sketch { sketchRow(sketch) }
       if let url = flow.controlImage { guideRow(url,depth:false) }
       if let url = flow.depthImage { guideRow(url,depth:true) }
       if flow.contains(.mask) && flow.mode == .still { planeRow(.mask,"square.dashed.inset.filled") }
@@ -168,6 +171,39 @@ extension Workspace {
         Button("Añadir imagen…") { importPhoto() }.well()
       }
     }
+  }
+
+  private func sketchRow(_ sketch:Workflow.Sketch) -> some View {
+    let toggle = sketch.enabled ? "Desactivar boceto" : "Activar boceto"
+    return VStack(alignment:.leading,spacing:5) {
+      HStack(spacing:4) {
+        Button { editSketch() } label: {
+          HStack(spacing:4) {
+            sketchInk().aspectRatio(flow.imageSize.aspect,contentMode:.fit)
+              .frame(width:30,height:30).overlay(Rectangle().stroke(.secondary.opacity(0.25)))
+            Text("Boceto").font(.system(size:12))
+            Image(systemName:"pencil").font(.caption)
+          }.opacity(sketch.enabled ? 1 : 0.5).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Editar boceto").accessibilityLabel("Editar boceto")
+        Spacer(minLength:0)
+        icon(sketch.enabled ? "eye" : "eye.slash",toggle) {
+          guard session.preserveChanges() else { return }
+          if sketch.enabled && brush.sketchPlane { brushOptions = false; brush = .move; finishRegion() }
+          session.flow.sketch?.enabled.toggle()
+          session.record(action:toggle)
+        }
+        icon("trash","Quitar boceto") {
+          guard session.preserveChanges() else { return }
+          if brush.sketchPlane { brushOptions = false; brush = .move; finishRegion() }
+          session.flow.sketch = nil
+          session.redoSketch = []
+          session.record(action:"Quitar boceto")
+        }
+      }
+      Text(!sketch.enabled ? "Entrada desactivada" : !sketch.hasContent ? "Boceto vacío" :
+        "Dibuja en negro sobre blanco. Usa una red de Control de boceto para guiar la generación.")
+        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+    }.padding(.vertical,4).well()
   }
 
   private func guideRow(_ url:URL,depth:Bool) -> some View {

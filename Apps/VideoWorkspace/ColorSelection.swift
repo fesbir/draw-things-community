@@ -137,8 +137,8 @@ extension Workspace {
         HStack {
           Button { constrainBrush(.paint) } label: { Label("Pincel",systemImage:"paintbrush") }
           Button { constrainBrush(.erase) } label: { Label("Borrador",systemImage:"eraser") }
-          Spacer()
-          Text("Solo en la selección").foregroundStyle(.secondary)
+          Button { constrainBrush(.sketch) } label: { Label("Boceto",systemImage:"pencil") }
+          Spacer(minLength:0)
         }.controlSize(.small)
       }
       HStack {

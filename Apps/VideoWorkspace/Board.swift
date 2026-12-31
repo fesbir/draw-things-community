@@ -277,6 +277,13 @@ extension Workspace {
       if active { movingLayer = nil }
     }
     .onChange(of:flow.imageSize) { _ in endSelection() }
+    .task(id:flow.sketch?.image) {
+      sketchPreview = nil
+      if let url = flow.sketch?.image {
+        do { sketchPreview = try rasterMask(url,darkInk:true) }
+        catch { session.status = "No se pudo abrir el boceto" }
+      }
+    }
     .task(id:flow.maskImage) {
       maskPreview = nil
       if let url = flow.maskImage {
@@ -293,7 +300,12 @@ extension Workspace {
     .onChange(of: flow.negative) { text in
       if !text.isEmpty { negative = true; tools = false; compact = false }
     }
-    .onChange(of: tools) { _ in endSelection(); draft = nil; brushOptions = false; session.textHistory.append(flow.texts) }
+    .onChange(of: tools) { canvas in
+      endSelection()
+      draft = nil
+      if !canvas || !brush.sketchPlane { brushOptions = false }
+      session.textHistory.append(flow.texts)
+    }
     .onChange(of: flow) { value in
       if selectingColor, let selectedFlow, value != selectedFlow { endSelection() }
     }

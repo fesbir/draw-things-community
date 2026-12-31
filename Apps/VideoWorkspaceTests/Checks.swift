@@ -925,6 +925,45 @@ import Metal
     try png.write(to:hintURL)
     do {
       var draft = Workflow.emptyCanvas()
+      draft.controls = ["scribble.ckpt":1]
+      let control = ControlInput(type:"t2iadapter",mode:"scribble")
+      precondition(control.issue(canvas:true,custom:false,board:false,version:"v1") != nil)
+      precondition(control.issue(canvas:false,custom:false,board:false,version:"v1",sketch:true) == nil)
+      let diagonal = Workflow.Stroke(points:[CGPoint(x:0.25,y:0.25),CGPoint(x:0.75,y:0.75)],
+        width:0.06,red:0,green:0,blue:0,erase:false,mask:true,clip:selectionFile)
+      let erase = Workflow.Stroke(points:[CGPoint(x:0.25,y:0.75)],width:0.1,
+        red:0,green:0,blue:0,erase:true,mask:true)
+      draft.sketch = Workflow.Sketch(image:selectionFile,lines:[diagonal,erase])
+      precondition(!draft.hasReference && !draft.usesCanvas && !draft.masked)
+      let pixels = try canvasSketch(draft)!.bytes
+      precondition(pixels[128*512+128] == 0 && pixels[128*512+384] == 255)
+      precondition(pixels[384*512+128] == 255 && pixels[384*512+384] == 0)
+      draft.sketch?.image = nil
+      let clipped = try canvasSketch(draft)!.bytes
+      precondition(clipped[128*512+128] == 0 && clipped[384*512+384] == 255)
+      draft.sketch?.image = selectionFile
+      draft.sketch?.enabled = false
+      let hidden = try canvasSketch(draft)
+      precondition(hidden == nil && draft.usesCanvas)
+      let entry = Revision(flow:draft)
+      let location = dir.appendingPathComponent("Sketch.vwproject")
+      let store = RevisionStore(folder:dir.appendingPathComponent("SketchHistory"))
+      try ProjectArchive(active:entry.id,entries:[entry]).export(to:location)
+      let imported = try ProjectArchive.load(from:location,models:dir,store:store)
+      var restored = imported.entries[0].flow
+      precondition(imported.format == 8 && restored.activeSketch == nil && restored.media.count == 1)
+      restored.sketch?.enabled = true
+      let loaded = try canvasSketch(restored)!.bytes
+      precondition(loaded == pixels && restored.sketch?.image != selectionFile)
+      restored.image = hintURL
+      let withSketch = try composite(restored)
+      restored.sketch = nil
+      let withoutSketch = try composite(restored)
+      precondition(withSketch == withoutSketch)
+      print("Sketch polarity, erasing, clipping, PNG isolation and format 8 OK")
+    }
+    do {
+      var draft = Workflow.emptyCanvas()
       draft.controls = ["test.ckpt":1]
       draft.setControlImage(hintURL)
       precondition(!draft.usesCanvas && !draft.hasReference)

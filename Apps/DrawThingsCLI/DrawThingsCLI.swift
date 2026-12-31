@@ -4622,7 +4622,7 @@ extension DrawThingsCLI {
         }
         for control in configuration.controls where control.weight > 0 {
           let result = ImageGeneratorUtils.canInjectControls(
-            hasImage: hasCanvas, hasDepth: context.depthImage != nil, hasHints: [], hasCustom: context.controlImage != nil,
+            hasImage: hasCanvas, hasDepth: context.depthImage != nil, hasHints: context.canvasSketch == nil ? [] : [.scribble], hasCustom: context.controlImage != nil,
             shuffleCount: moodboardIndices.count + context.workspaceMoodboard.count, controls: [control], version: modelSpecification.version,
             memorizedBy: Set(files))
           guard result.injectControls || result.injectT2IAdapters || result.injectAttentionKVs ||
@@ -4671,6 +4671,13 @@ extension DrawThingsCLI {
           preserveAlpha: modelSpecification.version == .qwenImage2_1)
       }
       var hints: [(ControlHintType, [(AnyTensor, Float)])] = []
+      if context.workspaceControls, let sketch = context.canvasSketch {
+        guard !backend.isRemoteOrCloud, sketch.width == canvasWidth, sketch.height == canvasHeight else {
+          throw ValidationError("El boceto debe coincidir con el tamaño del lienzo local.")
+        }
+        let rgb = try DrawThingsCLI.workspaceSketch(sketch.bytes,width:canvasWidth,height:canvasHeight)
+        hints.append((.scribble, [(rgb, Float(1))]))
+      }
       if context.workspaceControls, let url = context.depthImage {
         guard !backend.isRemoteOrCloud else { throw ValidationError("La profundidad requiere el motor local.") }
         let depth = try DrawThingsCLI.workspaceDepth(url,width:canvasWidth,height:canvasHeight)
@@ -5493,6 +5500,15 @@ private func validateVideoOutputOptions(outputPath: String, videoFormat: VideoEx
 }
 
 extension DrawThingsCLI {
+  public static func workspaceSketch(_ bytes:[UInt8],width:Int,height:Int) throws -> AnyTensor {
+    guard (1...4096).contains(width), (1...4096).contains(height), bytes.count == width*height else {
+      throw ValidationError("Dimensiones de boceto incorrectas.")
+    }
+    var plane = Tensor<UInt8>(.CPU,.NC(height,width))
+    plane.withUnsafeMutableBytes { $0.copyBytes(from:bytes) }
+    return ImageConverter.scribbleRGB(from:plane)
+  }
+
   // LocalImageGenerator expects one signed channel, separate from the RGB custom hint.
   public static func workspaceDepth(_ url:URL,width:Int,height:Int) throws -> AnyTensor {
     guard url.isFileURL, (1...16384).contains(width), (1...16384).contains(height),
@@ -6846,19 +6862,19 @@ extension DrawThingsCLI {
     return maps
   }
 
-  public static func historyMasks(database:URL,folder:URL,ids:Set<Int64>) throws -> [Int64:URL] {
+  public static func historyMasks(database:URL,folder:URL,ids:Set<Int64>,sketch:Bool = false) throws -> [Int64:URL] {
     var masks = [Int64:URL]()
     try DynamicGraph().openStore(database.path,flags:.readOnly) { store in
       for id in ids where id > 0 {
-        guard let raw = store.read("binary_mask_\(id)",codec:[.fpzip,.zip]) else { continue }
+        guard let raw = store.read((sketch ? "scribble_" : "binary_mask_") + String(id),codec:[.fpzip,.zip]) else { continue }
         let mask = Tensor<UInt8>(raw)
         guard mask.shape.count == 2 else { continue }
         let h = mask.shape[0], w = mask.shape[1]
         guard (1...8192).contains(h), (1...8192).contains(w) else { continue }
         let bytes = mask.withUnsafeBytes { Array($0) }
-        guard bytes.count == w*h, bytes.contains(2), bytes.allSatisfy({ $0 == 2 || $0 == 3 }) else { continue }
+        guard bytes.count == w*h, sketch || (bytes.contains(2) && bytes.allSatisfy({ $0 == 2 || $0 == 3 })) else { continue }
         let pixels = bytes.map { byte -> PNG.RGBA<UInt8> in
-          let v:UInt8 = byte == 2 ? 255 : 0
+          let v:UInt8 = sketch ? byte : byte == 2 ? 255 : 0
           return PNG.RGBA<UInt8>(v,v,v,255)
         }
         let png = PNG.Data.Rectangular(packing:pixels,size:(x:w,y:h),

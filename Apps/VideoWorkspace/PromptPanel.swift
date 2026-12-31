@@ -20,13 +20,13 @@ extension Workspace {
   private var editorHeader: some View {
     HStack(spacing:4) {
       if tools {
-        icon("eraser","Goma de borrar") { toggleBrush(.erase) }
+        icon("eraser","Goma de borrar") { toggleBrush(brush.sketchPlane && brushOptions ? .eraseSketch : .erase) }
           .padding(.leading,viewport.width >= 395 ? 5 : 0)
-          .foregroundStyle(brushOptions && brush == .erase ? coral : .primary)
+          .foregroundStyle(brushOptions && (brush == .erase || brush == .eraseSketch) ? coral : .primary)
           .contextMenu {
             Button("Limpiar referencias del lienzo") { session.setImage(nil) }.disabled(!flow.hasReference)
           }
-        Button { toggleBrush(.paint) } label: {
+        Button { toggleBrush(brush.sketchPlane && brushOptions ? .sketch : .paint) } label: {
           Path { path in
             path.addRoundedRect(in:CGRect(x:1,y:1,width:13,height:9),cornerSize:CGSize(width:1.5,height:1.5))
             path.move(to:CGPoint(x:1,y:7))
@@ -40,7 +40,7 @@ extension Workspace {
           }.stroke(style:StrokeStyle(lineWidth:1,lineCap:.round)).frame(width:15,height:16)
             .frame(width:26,height:27).contentShape(Rectangle())
         }.buttonStyle(.plain).padding(.horizontal,viewport.width >= 395 ? 7 : 0).help("Herramientas de dibujo").accessibilityLabel("Herramientas de dibujo")
-          .foregroundStyle(brushOptions && brush != .erase ? coral : Color(red:0.33,green:0.36,blue:0.41))
+          .foregroundStyle(brushOptions && brush != .erase && brush != .eraseSketch ? coral : Color(red:0.33,green:0.36,blue:0.41))
         icon("wand.and.stars","Seleccionar por color") {
           if selectingColor { endSelection() }
           else {

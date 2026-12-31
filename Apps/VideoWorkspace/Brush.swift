@@ -1,27 +1,48 @@
 import SwiftUI
 
 enum BrushMode: Int {
-  case move, paint, erase, mask, unmask
+  case move, paint, erase, mask, unmask, sketch, eraseSketch
+  var sketchPlane:Bool { self == .sketch || self == .eraseSketch }
   var maskPlane: Bool { self == .mask || self == .unmask }
 }
 
 extension Workspace {
+  func editSketch() {
+    endSelection()
+    compact = false
+    tools = true
+    session.showingResult = false
+    brushOptions = true
+    brush = .sketch
+  }
+
+  func sketchInk(_ pending:Workflow.Stroke? = nil) -> some View {
+    let marks = (flow.sketch?.lines ?? []) + (pending.map { [$0] } ?? [])
+    return Color.black.mask(Canvas { context, area in
+      context.withCGContext { paint(marks,size:area,mask:true,raster:sketchPreview,clips:strokeClips,in:$0) }
+    })
+  }
+
   var drawing: Bool {
     tools && brushOptions && !compact && brush != .move && !session.showingResult && !session.running &&
       (!brush.maskPlane || flow.mode == .still)
   }
 
   func strokeOverlay(_ size: CGSize) -> some View {
-    let lines = (flow.strokes ?? []) + (draft.map { [$0] } ?? [])
+    let lines = (flow.strokes ?? []) + (brush.sketchPlane ? [] : draft.map { [$0] } ?? [])
     return ZStack {
       Canvas { context, area in
         context.withCGContext { paint(lines, size:area, mask:false, clips:strokeClips, in:$0) }
       }
       .opacity(draft?.mask == false && !flow.hasPaint ? 1 : flow[.paint].visible ? flow[.paint].opacity : 0)
-      if flow.mode == .still && (flow[.mask].visible || draft?.mask == true) {
+      if flow.mode == .still && !(drawing && brush.sketchPlane) && (flow[.mask].visible || draft?.mask == true) {
         coral.opacity(0.48).mask(Canvas { context, area in
           context.withCGContext { paint(lines, size:area, mask:true, raster:maskPreview, clips:strokeClips, in:$0) }
         })
+      }
+      if drawing && brush.sketchPlane {
+        Color.white.opacity(flow.hasReference ? 0.65 : 1)
+        sketchInk(draft)
       }
       if let region = brushRegion, showRegion && brushOptions && !compact {
         Color.accentColor.opacity(0.20).mask(Canvas { context, area in
@@ -48,13 +69,23 @@ extension Workspace {
                 let rgb = NSColor(ink).usingColorSpace(.sRGB) ?? .black
                 draft = Workflow.Stroke(points:[],width:diameter/CGFloat(flow.width),
                   red:rgb.redComponent,green:rgb.greenComponent,blue:rgb.blueComponent,
-                  erase:brush == .erase || brush == .unmask,mask:brush.maskPlane,clip:brushRegion?.file)
+                  erase:brush == .erase || brush == .unmask || brush == .eraseSketch,mask:brush.maskPlane || brush.sketchPlane,clip:brushRegion?.file)
               }
               draft?.points.append(point)
             }.onEnded { _ in
               guard let stroke = draft else { return }
               defer { draft = nil }
               guard drawing else { return }
+              if brush.sketchPlane {
+                if stroke.erase && flow.sketch?.hasContent != true { return }
+                var guide = flow.sketch ?? Workflow.Sketch()
+                guide.lines.append(stroke)
+                guide.enabled = true
+                session.redoSketch = []
+                session.flow.sketch = guide
+                session.record(action:stroke.erase ? "Borrar boceto" : "Boceto")
+                return
+              }
               if !flow.hasReference && flow.mode == .still && !stroke.mask {
                 session.flow.strength = 0.75
               }
@@ -89,27 +120,55 @@ extension Workspace {
           Button("Deseleccionar") { finishRegion() }.controlSize(.small)
         }.font(.caption).padding(.bottom,3)
       }
-      HStack(spacing:4) {
-        brushButton(.move,"hand.draw","Desplazar")
-        brushButton(.paint,"paintbrush","Pincel")
-        brushButton(.erase,"eraser","Borrar trazos")
-        if flow.mode == .still && flow.hasReference {
-          brushButton(.mask,"square.dashed.inset.filled","Pintar máscara de generación")
-          brushButton(.unmask,"square.dashed","Borrar máscara")
+      if brush.sketchPlane {
+        HStack(spacing:4) {
+          Text("Boceto").font(.caption.bold())
+          brushButton(.sketch,"pencil","Dibujar boceto")
+          brushButton(.eraseSketch,"eraser","Borrar boceto")
+          Spacer(minLength:0)
+          icon("arrow.uturn.backward","Deshacer en boceto") {
+            if let last = session.flow.sketch?.lines.popLast() {
+              session.redoSketch.append(last)
+              session.record(action:"Deshacer en boceto")
+            }
+          }.disabled(flow.sketch?.lines.isEmpty != false)
+          icon("arrow.uturn.forward","Rehacer en boceto") {
+            if let last = session.redoSketch.popLast() {
+              session.flow.sketch?.lines.append(last)
+              session.record(action:"Rehacer en boceto")
+            }
+          }.disabled(session.redoSketch.isEmpty)
+          Button("Listo") { brushOptions = false; brush = .move; finishRegion() }.controlSize(.small)
         }
-        ColorPicker("Color",selection:$ink,supportsOpacity:false).labelsHidden().frame(width:32)
-        Spacer(minLength:0)
-        icon("arrow.uturn.backward","Deshacer trazo") {
-          if let last = session.flow.strokes?.popLast() { session.redoStrokes.append(last); session.record(action:"Deshacer") }
-        }.disabled(flow.strokes?.isEmpty != false)
-        icon("arrow.uturn.forward","Rehacer trazo") {
-          if let last = session.redoStrokes.popLast() { session.flow.strokes = (flow.strokes ?? []) + [last]; session.record(action:"Rehacer") }
-        }.disabled(session.redoStrokes.isEmpty)
+      } else {
+        HStack(spacing:4) {
+          brushButton(.move,"hand.draw","Desplazar")
+          brushButton(.paint,"paintbrush","Pincel")
+          brushButton(.erase,"eraser","Borrar trazos")
+          if flow.mode == .still && flow.hasReference {
+            brushButton(.mask,"square.dashed.inset.filled","Pintar máscara de generación")
+            brushButton(.unmask,"square.dashed","Borrar máscara")
+          }
+          ColorPicker("Color",selection:$ink,supportsOpacity:false).labelsHidden().frame(width:32)
+          Spacer(minLength:0)
+          icon("arrow.uturn.backward","Deshacer trazo") {
+            if let last = session.flow.strokes?.popLast() { session.redoStrokes.append(last); session.record(action:"Deshacer") }
+          }.disabled(flow.strokes?.isEmpty != false)
+          icon("arrow.uturn.forward","Rehacer trazo") {
+            if let last = session.redoStrokes.popLast() { session.flow.strokes = (flow.strokes ?? []) + [last]; session.record(action:"Rehacer") }
+          }.disabled(session.redoStrokes.isEmpty)
+        }
       }
       HStack {
         Text("\(Int(diameter)) px").font(.caption).monospacedDigit()
         Slider(value:$diameter,in:1...200).tint(coral)
         Menu {
+          if !brush.sketchPlane {
+            Button("Dibujar boceto") {
+              if brushRegion != nil { brush = .sketch }
+              else { editSketch() }
+            }
+          }
           Button("Capas") { right = 1; panels.open(.tools) }
           Button("Historial") { historyGallery = true }
           Button("Centrar") { resetZoom(0) }

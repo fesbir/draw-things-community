@@ -5,7 +5,7 @@ extension Workflow {
   var media: [URL] {
     var seen = Set<URL>()
     let items = [image,video,audio,maskImage,controlImage,depthImage].compactMap { $0 } + (layers ?? []).map(\.url)
-    let board = (moodboard ?? []).map(\.url)
+    let board = (moodboard ?? []).map(\.url) + [sketch?.image].compactMap { $0 } + (sketch?.lines ?? []).compactMap(\.clip)
     return (items + board + (strokes ?? []).compactMap(\.clip)).filter { seen.insert($0).inserted }
   }
 
@@ -13,6 +13,11 @@ extension Workflow {
     image = try image.map(convert)
     video = try video.map(convert)
     audio = try audio.map(convert)
+    if var guide = sketch {
+      guide.image = try guide.image.map(convert)
+      for i in guide.lines.indices { guide.lines[i].clip = try guide.lines[i].clip.map(convert) }
+      sketch = guide
+    }
     depthImage = try depthImage.map(convert)
     maskImage = try maskImage.map(convert)
     controlImage = try controlImage.map(convert)
@@ -110,6 +115,7 @@ struct ProjectArchive: Codable {
     if entries.contains(where:{ $0.flow.moodboard?.isEmpty == false }) { archive.format = 5 }
     if entries.contains(where:{ $0.flow.depthImage != nil }) { archive.format = 6 }
     if entries.contains(where:{ $0.flow.controlImageDisabled == true }) { archive.format = 7 }
+    if entries.contains(where:{ $0.flow.sketch != nil }) { archive.format = 8 }
     for i in archive.entries.indices {
       if var frame = archive.entries[i].clip {
         frame.audio = try frame.audio.map(portable)
@@ -135,7 +141,7 @@ struct ProjectArchive: Codable {
       bytes <= limit else { throw CocoaError(.fileReadTooLarge) }
     var archive = try JSONDecoder().decode(Self.self,from:Data(contentsOf:manifest))
     let ids = Set(archive.entries.map(\.id))
-    guard (1...7).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
+    guard (1...8).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
       Set(archive.entries.map(\.flow.id)).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
     let project = UUID()
     let newIDs = Dictionary(uniqueKeysWithValues:ids.map { ($0,UUID()) })
@@ -170,7 +176,8 @@ struct ProjectArchive: Codable {
       var entry = archive.entries[i]
       let flow = entry.flow
       let files = (flow.modelDisabled ? [] : [flow.model]) + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys)
-      guard flow.boardValid, archive.format >= 7 || flow.controlImageDisabled != true, archive.format >= 6 || flow.depthImage == nil, archive.format >= 5 || flow.moodboard?.isEmpty != false,
+      guard flow.boardValid, archive.format >= 8 || flow.sketch == nil,
+        flow.sketch?.lines.allSatisfy({ $0.mask }) != false, archive.format >= 7 || flow.controlImageDisabled != true, archive.format >= 6 || flow.depthImage == nil, archive.format >= 5 || flow.moodboard?.isEmpty != false,
         (entry.promptEdits?.count ?? 0) <= 99, (1...32).contains(flow.repetitions ?? 1), flow.effectsValid, flow.imageSize.valid,
         (1...100).contains(flow.steps), (2...257).contains(flow.frames) || flow.frameChoices.contains(flow.frames),
         Workflow.seedRange.contains(flow.seed), Workflow.samplers.indices.contains(flow.sampler ?? 0),
@@ -178,7 +185,7 @@ struct ProjectArchive: Codable {
         Workflow.Plane.allCases.allSatisfy({ (0...1).contains(flow[$0].opacity) }),
         (flow.layers ?? []).allSatisfy({ (0...1).contains($0.opacity) && $0.validGeometry }),
         Set((flow.layers ?? []).map(\.id)).count == (flow.layers ?? []).count,
-        (flow.strokes ?? []).allSatisfy({ (0...4).contains($0.width) && $0.points.allSatisfy { abs($0.x) < 100 && abs($0.y) < 100 } })
+        ((flow.strokes ?? []) + (flow.sketch?.lines ?? [])).allSatisfy({ (0...4).contains($0.width) && $0.points.allSatisfy { abs($0.x) < 100 && abs($0.y) < 100 } })
       else { throw CocoaError(.fileReadCorruptFile) }
       if var frame = entry.clip {
         guard archive.format >= 4, frame.valid, seenFrames[frame.group,default:[]].insert(frame.index).inserted,

@@ -3,7 +3,7 @@ import SwiftUI
 import Photos
 import PhotosUI
 
-enum ImageDestination { case base, mask, layer, mood, depth, control }
+enum ImageDestination { case base, mask, layer, mood, depth, control, sketch }
 
 struct PhotoSelection: ViewModifier {
   @Binding var presented: Bool
@@ -42,6 +42,14 @@ extension Workspace {
       session.flow.layers = (flow.layers ?? []) + [Workflow.Layer(url:url)]
       session.showingResult = false
       session.record(action:"Capa añadida")
+    case .sketch:
+      guard (try? rasterMask(url,darkInk:true)) != nil, session.preserveChanges() else { return }
+      session.flow.sketch = Workflow.Sketch(image:url)
+      session.redoSketch = []
+      session.record(action:"Boceto importado")
+      right = 1
+      panels.open(.tools)
+      editSketch()
     case .control:
       guard session.preserveChanges() else { return }
       session.flow.setControlImage(url)
@@ -109,6 +117,7 @@ extension Workspace {
       sourceOptions(.base)
       Divider()
       Menu("Máscara…") { sourceOptions(.mask) }.disabled(flow.mode != .still || !flow.hasReference)
+      Menu("Boceto…") { sourceOptions(.sketch) }
       Menu("Imagen de control…") { sourceOptions(.control) }
       Menu("Mapa de profundidad…") { sourceOptions(.depth) }
       Menu("Agregar imagen…") { sourceOptions(.layer) }

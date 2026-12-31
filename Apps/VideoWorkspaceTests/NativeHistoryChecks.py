@@ -145,13 +145,15 @@ def fixture(source):
     db.execute("INSERT INTO tensors VALUES('depth_map_2468',1,1,131072,?,?)",
                (depthdim, struct.pack("<ee", -1, 1) * (128 * 64)))
     maskdim = struct.pack("<12i", 128, 128, *([0] * 10))
+    db.execute("INSERT INTO tensors VALUES('scribble_12345',1,1,4096,?,?)",
+               (maskdim, bytes([0, 255]) * (128 * 64)))
     db.execute("INSERT INTO tensors VALUES('binary_mask_98765',1,1,4096,?,?)",
                (maskdim, bytes([2, 3]) * (128 * 64)))
     db.commit()
     db.close()
 
 
-def place_layers(source):
+def place_layers(source, sketch=False):
     db = sqlite3.connect(source)
     db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=1", (node(1, 1, 1503, 12345, True),))
     db.execute("DELETE FROM tensordata")
@@ -165,11 +167,13 @@ def place_layers(source):
             b.PrependInt32Slot(slot, value, 0)
         b.PrependInt64Slot(8, 12345 + index, 0)
         b.PrependInt64Slot(9, 98765, 0)
+        if sketch:
+            b.PrependInt64Slot(11, 12345, 0)
         b.PrependInt64Slot(14, 12345, 0)
         b.Finish(b.EndObject())
         db.execute("INSERT INTO tensordata VALUES(1,1,?,?)", (index, b.Output()))
     pixels = struct.pack("<eee", -1, 0, 1) * (128 * 128)
-    db.execute("INSERT INTO tensors SELECT 'tensor_history_12346',type,format,datatype,dim,? FROM tensors WHERE name='tensor_history_12345'", (pixels,))
+    db.execute("INSERT OR REPLACE INTO tensors SELECT 'tensor_history_12346',type,format,datatype,dim,? FROM tensors WHERE name='tensor_history_12345'", (pixels,))
     db.commit()
     db.close()
 
@@ -254,6 +258,17 @@ if __name__ == "__main__":
         for filename in [entry["output"], entry["flow"]["maskImage"], entry["flow"]["controlImage"]]:
             data = (root / "Layers.vwproject" / filename).read_bytes()
             assert struct.unpack(">II", data[16:24]) == (512, 768)
+        place_layers(source, sketch=True)
+        sketches = run("Sketch.vwproject", True)
+        assert sketches["format"] == 8
+        current = next(e["flow"] for e in sketches["entries"] if e["flow"]["seed"] == 1503)
+        sketch = current["sketch"]
+        assert sketch["enabled"] and sketch["image"] != current["maskImage"]
+        data = (root / "Sketch.vwproject" / sketch["image"]).read_bytes()
+        assert struct.unpack(">II", data[16:24]) == (512, 768)
+        assert all("sketch" not in e["flow"] for e in sketches["entries"] if e["flow"]["seed"] != 1503)
+        print("Positioned native sketches and isolated branches OK")
+        place_layers(source)
         add_clip(source)
         grouped = run("Clip.vwproject", True)
         assert grouped["format"] == 4
