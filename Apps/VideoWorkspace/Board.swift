@@ -66,7 +66,7 @@ extension Workspace {
       Divider()
       icon("doc","Nuevo proyecto") { newProject() }
       icon("folder","Abrir imagen") { importPhoto() }
-      icon("square.and.arrow.up","Exportar composición PNG") { exportPhoto() }.disabled(flow.image == nil)
+      icon("square.and.arrow.up","Exportar composición PNG") { exportPhoto() }.disabled(!flow.hasReference)
       icon("externaldrive","Guardar flujo") { session.save() }
       Divider()
       icon("sidebar.left","Mostrar u ocultar configuraciones") { showLeft.toggle() }
@@ -90,17 +90,20 @@ extension Workspace {
       } else if let image = session.image {
         Image(nsImage:image).resizable().scaledToFit()
         ForEach((flow.layers ?? []).filter(\.visible)) { layer in LayerPreview(layer:layer) }
-      } else {
+      } else if !drawing && !flow.hasPaint {
         Button { importPhoto() } label: {
           Label(flow.image == nil ? "Arrastra o pega una imagen" : "Volver a localizar imagen",systemImage:"paperclip")
             .lineLimit(1).minimumScaleFactor(0.7).padding(8).background(.regularMaterial,in:RoundedRectangle(cornerRadius:7))
             .overlay(RoundedRectangle(cornerRadius:7).stroke(.secondary,style: StrokeStyle(lineWidth:0.8,dash:[5,4])))
         }.buttonStyle(.plain).disabled(session.running)
       }
+      if !session.showingResult {
+        strokeOverlay(CGSize(width:width,height:height))
+      }
     }.frame(width:width,height:height)
       .overlay(alignment:.topLeading) {
         Label("Área de generación",systemImage:"viewfinder").font(.system(size:10,weight:.medium)).lineLimit(1)
-          .padding(3).foregroundStyle(.white).background(Color(white:0.16),in:RoundedRectangle(cornerRadius:3)).padding(4)
+          .padding(3).foregroundStyle(.white).background(Color(white:0.16),in:RoundedRectangle(cornerRadius:3)).padding(4).allowsHitTesting(false)
       }.clipShape(RoundedRectangle(cornerRadius:7))
       .overlay(RoundedRectangle(cornerRadius:7).stroke(.black.opacity(0.34),lineWidth:0.7))
       .offset(x:offset.width + drag.width,y:offset.height + drag.height)
@@ -135,7 +138,7 @@ extension Workspace {
   var promptPanel: some View {
     VStack(spacing:0) {
       HStack(spacing:4) {
-        icon("eraser","Limpiar referencias del lienzo") { session.setImage(nil) }.disabled(flow.image == nil)
+        icon("eraser","Limpiar referencias del lienzo") { session.setImage(nil) }.disabled(!flow.hasReference)
         icon("paperclip","Abrir imagen") { importPhoto() }
         icon("doc.on.clipboard","Pegar imagen") { pastePhoto() }
         Picker("Herramientas",selection:$tools) {
@@ -148,11 +151,7 @@ extension Workspace {
       if !compact {
         Divider()
         if tools {
-          HStack {
-            Button("Capas") { right = 1; session.monitoring = true }
-            Button("Historial") { right = 0; session.monitoring = true }
-            Button("Centrar") { resetZoom(0) }
-          }.frame(height:56)
+          brushStrip
         } else {
           HStack(spacing:4) {
             Menu(negative ? "Negativa" : "Positiva") {
@@ -202,8 +201,8 @@ extension Workspace {
       GeometryReader { area in
         region(area.size)
       }.contentShape(Rectangle())
-        .simultaneousGesture(DragGesture().updating($drag) { value,state,_ in state = value.translation }
-          .onEnded { value in offset.width += value.translation.width; offset.height += value.translation.height })
+        .simultaneousGesture(DragGesture().updating($drag) { value,state,_ in if !drawing { state = value.translation } }
+          .onEnded { value in guard !drawing else { return }; offset.width += value.translation.width; offset.height += value.translation.height })
         .simultaneousGesture(MagnificationGesture().updating($magnify) { value,state,_ in state = value }
           .onEnded { session.zoom = min(6,max(0.1,session.zoom*$0)) })
         .dropDestination(for:URL.self) { urls,_ in
@@ -216,6 +215,8 @@ extension Workspace {
         promptPanel
       }.frame(maxWidth:640).padding(.horizontal,34).padding(.bottom,15)
     }
+    .onChange(of: session.flow.id) { _ in draft = nil; brush = .move }
+    .onChange(of: session.flow.mode) { _ in draft = nil; brush = .move }
     .onChange(of: session.flow.image) { url in
       session.image = url.flatMap { NSImage(contentsOf: $0) }
     }

@@ -55,6 +55,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   }
   func restore(_ next: Workflow, result: URL? = nil) {
     guard !running else { return }
+    redoStrokes = []
     flow = next
     reload(next.models, restoring: true)
     output = result
@@ -65,9 +66,12 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     step = 0
     status = "Listo"
   }
+  @Published var redoStrokes: [Workflow.Stroke] = []
   func setImage(_ url: URL?) {
     guard !running else { return }
-    if flow.image != nil { record() }
+    if flow.hasReference { record() }
+    flow.strokes = nil
+    redoStrokes = []
     flow.image = url
     flow.layers = nil
     showingResult = false
@@ -166,8 +170,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         .appendingPathComponent("VideoWorkspace").appendingPathComponent(UUID().uuidString)
       let url = dir.appendingPathComponent(request.mode == .still ? "Toma.png" : "Toma.mp4")
       var input = request
-      if let layers = request.layers, !layers.isEmpty,
-        request.mode != .still || (request.strength ?? 1) < 1 {
+      if request.usesCanvas && (request.hasPaint || request.masked || request.layers?.isEmpty == false) {
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let reference = dir.appendingPathComponent("Referencia.png")
         try composite(request).write(to: reference)
@@ -190,9 +193,11 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       let handle = try FileHandle(forWritingTo: csv)
       try handle.seekToEnd()
       defer { try? handle.close() }
+      let mask = try canvasMask(request)
       let ctx = DrawThingsCLIContext(input: stdin, output: stream, error: stream,
         environment: ProcessInfo.processInfo.environment, isStandardOutputTTY: false,
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
+        canvasMask: mask,
         imageGenerationEvent: { [weak self] event in
           guard case let .progress(_, mark, _, _) = event else { return }
           let now = ProcessInfo.processInfo.systemUptime

@@ -96,6 +96,20 @@ import Metal
     let red = NSBitmapImageRep(data: try composite(flow))!
     precondition(red.colorAt(x: 384, y: 704)!.redComponent > 0.9)
     print("Layer compositing OK")
+    flow.mode = .still
+    flow.strokes = [Workflow.Stroke(points:[CGPoint(x:0.25,y:0.125)],width:0.1,
+      red:0,green:1,blue:0,erase:false,mask:true)]
+    let mask = try canvasMask(flow)!
+    precondition(mask.bytes[176*768+192] == 2 && mask.bytes[1232*768+192] == 3)
+    flow.strokes![0].mask = false
+    let painted = NSBitmapImageRep(data: try composite(flow))!
+    precondition(painted.colorAt(x:192,y:176)!.greenComponent > 0.9)
+    var eraser = flow.strokes![0]
+    eraser.erase = true
+    flow.strokes!.append(eraser)
+    let cleared = NSBitmapImageRep(data: try composite(flow))!
+    precondition(cleared.colorAt(x:192,y:176)!.greenComponent < 0.1)
+    print("Mask orientation, brush and eraser OK")
     let sample = Sample.read(0, device: MTLCreateSystemDefaultDevice())
     print("GPU %, Metal GB, footprint GB, RSS GB, swap GB, pressure")
     print(sample.csv)

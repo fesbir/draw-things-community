@@ -50,6 +50,20 @@ struct Workflow: Codable, Identifiable {
   var controls: [String: Double]?
   var tiles: Bool?
   var layers: [Layer]?
+  var strokes: [Stroke]?
+  var hasPaint: Bool { strokes?.contains { !$0.mask && !$0.erase } == true }
+  var hasReference: Bool { image != nil || hasPaint }
+  var masked: Bool { mode == .still && strokes?.contains { $0.mask && !$0.erase } == true }
+  var usesCanvas: Bool { mode != .still || masked || (strength ?? 1) < 1 }
+  struct Stroke: Codable, Equatable {
+    var points: [CGPoint]
+    var width: CGFloat
+    var red: Double
+    var green: Double
+    var blue: Double
+    var erase: Bool
+    var mask: Bool
+  }
   struct Layer: Identifiable, Codable, Equatable {
     var id = UUID()
     var url: URL
@@ -69,8 +83,8 @@ struct Workflow: Codable, Identifiable {
       [width,height].allSatisfy({ (128...2048).contains($0) && $0 % 64 == 0 }) else { return false }
     guard (0...1).contains(strength ?? 1), (0...30).contains(guidance ?? 1),
       Self.samplers.indices.contains(sampler ?? 0) else { return false }
-    if mode == .still { return (strength ?? 1) == 1 || image != nil }
-    guard image != nil, (2...257).contains(frames) else { return false }
+    if mode == .still { return !usesCanvas || hasReference }
+    guard hasReference, (2...257).contains(frames) else { return false }
     if mode == .joint { return video != nil && audio != nil && frames >= 22 }
     if mode == .motion { return video != nil && frames >= 22 }
     return mode != .voice || audio != nil
@@ -99,7 +113,9 @@ struct Workflow: Codable, Identifiable {
       "--steps", String(steps), "--seed", String(seed), "--prompt", prompt, "--output", output.path]
     if checkpoint.kind == "avatar" { args += ["--cfg", "1"] }
     else if let guidance { args += ["--cfg", String(guidance)] }
-    if mode == .still, let image, let strength, strength < 1 {
+    if usesCanvas && image == nil { throw CocoaError(.fileReadNoSuchFile) }
+    if mode == .still, let image, usesCanvas {
+      let strength = strength ?? 1
       files.append(image)
       args += ["--image", image.path, "--crop", "--strength", String(strength)]
     }

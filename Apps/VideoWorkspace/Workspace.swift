@@ -28,6 +28,10 @@ struct Workspace: View {
   @ViewState var showLeft = true
   @ViewState var negative = false
   @ViewState var tools = false
+  @ViewState var draft: Workflow.Stroke?
+  @ViewState var brush = BrushMode.move
+  @ViewState var ink = Color.indigo
+  @ViewState var diameter: CGFloat = 26
   @ViewState var compact = false
   @ViewState var fit = 0
   @ViewState var offset = CGSize.zero

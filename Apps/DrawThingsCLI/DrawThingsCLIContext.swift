@@ -44,6 +44,8 @@ public final class DrawThingsCLIContext {
   private var cloudAuthenticationFailed = false
   let modelDownloadEvent: ((ModelDownloadEvent) -> Void)?
   let imageGenerationEvent: ((ImageGenerationEvent) -> Void)?
+  /// Optional local still-image mask. Row-major, top left first, in generator byte format.
+  let canvasMask: (width: Int, height: Int, bytes: [UInt8])?
   var offline = false
 
   public init(
@@ -51,6 +53,7 @@ public final class DrawThingsCLIContext {
     error: UnsafeMutablePointer<FILE>, environment: [String: String],
     executablePath: String? = nil, isStandardOutputTTY: Bool,
     resolvePath: @escaping (String) -> String,
+    canvasMask: (width: Int, height: Int, bytes: [UInt8])? = nil,
     cancellationRequested: @escaping () -> Bool = { false },
     accountProvider: ToolAccountProvider? = nil,
     resolveModelsDirectory: ((URL?, @escaping (Result<URL, Error>) -> Void) -> Void)? = nil,
@@ -58,6 +61,7 @@ public final class DrawThingsCLIContext {
     modelDownloadEvent: ((ModelDownloadEvent) -> Void)? = nil,
     imageGenerationEvent: ((ImageGenerationEvent) -> Void)? = nil
   ) {
+    self.canvasMask = canvasMask
     self.input = input
     self.output = output
     self.error = error

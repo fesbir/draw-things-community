@@ -2295,6 +2295,21 @@ private final class LocalGenerationRunner {
     let context = self.context
     try context.checkCancellation()
     defer { context.setCancellation(nil) }
+    let region: Tensor<UInt8>?
+    if let mask = context.canvasMask {
+      guard inputImage != nil, mask.width == Int(configuration.startWidth) * 64,
+        mask.height == Int(configuration.startHeight) * 64,
+        mask.bytes.count == mask.width * mask.height else {
+        throw ValidationError("Mask dimensions must match the input canvas.")
+      }
+      var tensor = Tensor<UInt8>(.CPU, .NC(mask.height, mask.width))
+      for y in 0..<mask.height {
+        for x in 0..<mask.width { tensor[y, x] = mask.bytes[y * mask.width + x] }
+      }
+      region = tensor
+    } else {
+      region = nil
+    }
     let trace = ImageGeneratorTrace(fromBridge: true)
     let progressPrinter = ProgressBarPrinter(output: context.output)
     let estimation = GenerationEstimation.default
@@ -2325,7 +2340,7 @@ private final class LocalGenerationRunner {
               return !context.isCancelled
             }
         let result = imageGenerator.generate(
-          trace: trace, image: inputImage, scaleFactor: 1, mask: nil, hints: hints,
+          trace: trace, image: inputImage, scaleFactor: 1, mask: region, hints: hints,
           text: prompt, negativeText: negativePrompt, configuration: configuration,
           fileMapping: fileMapping,
           keywords: [], cancellation: { context.setCancellation($0) },
@@ -4594,7 +4609,7 @@ extension DrawThingsCLI {
         name: modelSpecification.name, version: modelSpecification.version,
         prompt: promptValues.prompt,
         signposts: ImageGeneratorUtils.expectedSignposts(
-          hasCanvas, mask: false, text: promptValues.prompt,
+          hasCanvas, mask: context.canvasMask != nil, text: promptValues.prompt,
           negativeText: resolvedNegativePrompt, configuration: configuration,
           version: modelSpecification.version, memorizedBy: Set(files)))
       defer { context.finishImageGeneration(generationID) }

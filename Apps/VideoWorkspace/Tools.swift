@@ -78,8 +78,12 @@ extension Workspace {
           }
         }.well()
       }
+      if flow.hasPaint { Label("Trazos",systemImage:"paintbrush").well() }
+      if flow.masked { Label("Máscara de generación",systemImage:"square.dashed").well() }
       if let image = flow.image {
         Label(image.lastPathComponent,systemImage:"photo").lineLimit(1).truncationMode(.middle).well()
+      }
+      if flow.hasReference {
         Button("Exportar PNG…") { exportPhoto() }.well()
       }
     }

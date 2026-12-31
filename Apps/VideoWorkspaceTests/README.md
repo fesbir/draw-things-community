@@ -36,3 +36,9 @@ medidas.csv usa tiempos monotónicos y GB decimales. GPU es actividad global del
 Para comparar perfiles mantén fijas las referencias, el texto, el adaptador, los pasos y la semilla. Compara primero 4 y 8 bits a 384 × 704. Después cambia solo la resolución a 768 × 1408 manteniendo 4 bits. Distingue arranque frío y caliente, repite al menos tres veces y compara medianas, incremento de swap frente a la primera muestra, presión y picos de Metal. Evalúa calidad y sincronía por separado.
 
 El selector consulta el catálogo incluido y los metadatos locales en caché. Se puede cambiar de carpeta y seleccionar otro checkpoint sin descargar archivos. Las opciones de referencia dependen de la familia. Consulta [cobertura y límites experimentales](Parity.md).
+
+## Pintura y edición regional
+
+En Lienzo, el pincel dibuja en una capa de trazos independiente. La goma quita pintura sin tocar la foto. Los puntos se guardan en coordenadas normalizadas y el diámetro se expresa en píxeles de salida. Deshacer y rehacer operan sobre los trazos. El PNG compuesto excluye la superposición de máscara.
+
+Con un modelo de imagen y una referencia aparecen los pinceles de máscara. El área marcada se envía al generador local como región de edición y el resto se marca para preservar. Las pruebas comprueban orientación y composición sin cargar pesos. El efecto final depende de la arquitectura y no se ha validado con inferencia. La máscara queda inactiva en modos de video.

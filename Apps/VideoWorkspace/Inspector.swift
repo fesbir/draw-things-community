@@ -22,6 +22,7 @@ extension Workspace {
             next.video = flow.video
             next.audio = flow.audio
             next.layers = flow.layers
+            next.strokes = flow.strokes
             switchProject(next)
           }.disabled(copied == nil)
           Button("Restablecer ajustes del modelo") { session.flow.select(flow.checkpoint) }
@@ -86,7 +87,7 @@ extension Workspace {
 
   func switchProject(_ item: Workflow) {
     if session.running { return }
-    if !flow.prompt.isEmpty || flow.image != nil || session.saved.contains(where: { $0.id == flow.id }) {
+    if !flow.prompt.isEmpty || flow.hasReference || session.saved.contains(where: { $0.id == flow.id }) {
       session.record()
     }
     session.restore(item)
@@ -194,14 +195,14 @@ extension Workspace {
         "Un valor bajo conserva más detalles de la imagen original. Al 100 % se parte de ruido.") {
         if flow.mode == .still {
           Picker("Fuerza",selection: Binding(get: { (flow.strength ?? 1) < 1 },set: { enabled in
-            if enabled && flow.image == nil { importPhoto() }
-            session.flow.strength = enabled && flow.image != nil ? 0.75 : 1
+            if enabled && !flow.hasReference { importPhoto() }
+            session.flow.strength = enabled && flow.hasReference ? 0.75 : 1
           })) { Text("Texto a Imagen").tag(false); Text("Imagen a Imagen").tag(true) }.labelsHidden().pickerStyle(.segmented)
         }
         VStack(alignment:.trailing) {
           Text((flow.fixedStrength ? 1 : flow.strength ?? 1).formatted(.percent)).font(.caption)
           Slider(value: flow.fixedStrength ? .constant(1.0) : optional($session.flow.strength,1),in: 0...1,step: 0.01)
-            .tint(coral).disabled(flow.fixedStrength || flow.image == nil)
+            .tint(coral).disabled(flow.fixedStrength || !flow.hasReference)
         }.padding(7)
       }
       sizeCard
