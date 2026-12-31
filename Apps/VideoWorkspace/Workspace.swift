@@ -168,7 +168,17 @@ struct Workspace: View {
           else { section = index; panels.open(.inspector) }
         } label: {
           VStack(spacing: 4) {
-            if index == 1 { SettingsGlyph(tab:0) }
+            if index == 0 {
+              Path { path in
+                path.addRect(CGRect(x:1,y:2,width:14,height:10))
+                path.move(to:CGPoint(x:0,y:2)); path.addLine(to:CGPoint(x:16,y:2))
+                path.move(to:CGPoint(x:8,y:12)); path.addLine(to:CGPoint(x:8,y:14))
+                path.addEllipse(in:CGRect(x:7,y:14,width:2,height:2))
+                for x in [5,8,11] {
+                  path.move(to:CGPoint(x:x,y:10)); path.addLine(to:CGPoint(x:x,y:9-x/3))
+                }
+              }.stroke(style:StrokeStyle(lineWidth:1,lineCap:.round)).frame(width:16,height:17)
+            } else if index == 1 { SettingsGlyph(tab:0) }
             else if index == 4 {
               ZStack(alignment:.bottomLeading) {
                 Image(systemName:"doc").font(.system(size:15))
@@ -177,7 +187,7 @@ struct Workspace: View {
             } else if index == 5 {
               Image(systemName:"shoe").font(.system(size:14)).rotationEffect(.degrees(24)).frame(height:17)
             } else {
-              Image(systemName: ["chart.bar.doc.horizontal","sun.max","point.3.connected.trianglepath.dotted","cube"][index])
+              Image(systemName:index == 2 ? "point.3.connected.trianglepath.dotted" : "cube")
                 .font(.system(size:15)).frame(height:17)
             }
             Text(title).font(.system(size:10)).lineLimit(1).minimumScaleFactor(0.82).frame(width:72)
@@ -310,15 +320,15 @@ struct Card<Content: View>: View {
         Button { expanded.toggle() } label: { Image(systemName: expanded ? "info.circle.fill" : "info.circle") }
           .buttonStyle(.plain).font(.system(size:10)).foregroundStyle(Color(red:0.33,green:0.36,blue:0.41)).help(note).accessibilityLabel("Ayuda de " + title)
         accessory
-      }.padding(.top, accessory == nil ? 7 : 0).padding(.leading,9).padding(.trailing,accessory == nil ? 13 : 0)
+      }.padding(.top, accessory == nil ? 7 : 0).padding(.leading,9).padding(.trailing,accessory == nil ? 10 : 0)
       if expanded {
-        Text(note).font(.system(size: 10)).foregroundColor(Color(red: 0.51, green: 0.55, blue: 0.61))
+        Text(note).font(.system(size: 10)).tracking(0.12).foregroundColor(Color(red: 0.51, green: 0.55, blue: 0.61))
           .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 9)
       }
       content
     }.padding(6).background(Color(red: 0.955, green: 0.96, blue: 0.97), in: RoundedRectangle(cornerRadius: 12))
       .overlay(RoundedRectangle(cornerRadius: 12).stroke(.black.opacity(0.09),lineWidth: 0.7))
-      .shadow(color: .black.opacity(0.047), radius: 4, y: 1)
+      .compositingGroup().shadow(color: .black.opacity(0.047), radius: 4, y: 1)
   }
 }
 

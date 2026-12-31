@@ -92,9 +92,10 @@ extension Workspace {
       Divider()
       icon(panels.showsInspector ? "arrow.left.to.line" : "arrow.right.to.line","Mostrar u ocultar configuraciones") { panels.toggle(.inspector) }
     }.disabled(session.running).frame(height:40).padding(.horizontal,10)
+      .background(Color(white:0.88).opacity(0.55),in:RoundedRectangle(cornerRadius:13))
       .background(.regularMaterial,in:RoundedRectangle(cornerRadius:13))
       .overlay(RoundedRectangle(cornerRadius:13).stroke(.black.opacity(0.12)))
-      .shadow(color:.black.opacity(0.1),radius:6,y:3)
+      .compositingGroup().shadow(color:.black.opacity(0.1),radius:6,y:3)
   }
 
   var dragTarget:Workflow.Layer? {

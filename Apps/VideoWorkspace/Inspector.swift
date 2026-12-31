@@ -3,7 +3,7 @@ import SwiftUI
 extension Workspace {
   var inspector: some View {
     VStack(spacing: 0) {
-      HStack {
+      HStack(spacing:4) {
         Text(section == 1 ? ["Configuración Básica","Configuración Avanzada","Todas las Configuraciones"][tab] : section == 0 ? "Proyectos" : section == 4 ? "Scripts" : "Flujos")
           .font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
         Spacer()
@@ -14,7 +14,20 @@ extension Workspace {
           icon("plus.square","Crear proyecto") { createLocalProject() }
         } else {
           icon("ellipsis","Opciones de configuración") { configurationOpen.toggle() }
-          icon("externaldrive","Guardar versión del flujo") { session.save() }.keyboardShortcut("s")
+          Button { session.save() } label: {
+            Path { path in
+              path.move(to:CGPoint(x:1,y:1))
+              path.addLine(to:CGPoint(x:11,y:1))
+              path.addLine(to:CGPoint(x:14,y:4))
+              path.addLine(to:CGPoint(x:14,y:14))
+              path.addLine(to:CGPoint(x:1,y:14))
+              path.closeSubpath()
+              path.addRect(CGRect(x:4,y:1,width:6,height:4))
+              path.addRect(CGRect(x:4,y:9,width:7,height:5))
+            }.stroke(style:StrokeStyle(lineWidth:1,lineJoin:.round)).frame(width:15,height:15)
+              .frame(width:26,height:27).contentShape(Rectangle())
+          }.buttonStyle(.plain).keyboardShortcut("s")
+            .help("Guardar versión del flujo").accessibilityLabel("Guardar versión del flujo")
         }
       }.padding(.leading,19).padding(.trailing,11).frame(height:40)
       Divider()
@@ -24,12 +37,12 @@ extension Workspace {
             Button { tab = i } label: {
               HStack(spacing: 3) {
                 SettingsGlyph(tab:i)
-                Text(["Básico","Avanzado","Todos"][i]).font(.system(size:12,weight:.medium)).lineLimit(1)
+                Text(["Básico","Avanzado","Todos"][i]).font(.system(size:12,weight:tab == i ? .semibold : .medium)).lineLimit(1)
               }.frame(maxWidth:.infinity,minHeight:26)
-                .background(tab == i ? Color.black.opacity(0.055) : .clear,in:Capsule())
+                .background(tab == i ? Color.black.opacity(0.02) : .clear,in:Capsule())
             }.buttonStyle(.plain).accessibilityAddTraits(tab == i ? .isSelected : [])
           }
-        }.padding(2).background(.white.opacity(0.58),in:Capsule())
+        }.padding(2).background(.black.opacity(0.026),in:Capsule())
           .overlay(Capsule().stroke(.black.opacity(0.1),lineWidth:0.6))
           .padding(.horizontal,18).padding(.top,9)
       }
@@ -212,7 +225,7 @@ extension Workspace {
             }
           }.padding(2).background(.black.opacity(0.04),in:Capsule())
         }
-        VStack(alignment:.trailing,spacing:3) {
+        VStack(alignment:.trailing,spacing:0) {
           let amount = Binding<Double>(get:{ flow.fixedStrength ? 1 : flow.strength ?? 1 },set:{
             guard !flow.fixedStrength, $0.isFinite else { return }
             session.flow.strength = min(1,max(0,($0*1000).rounded()/1000))

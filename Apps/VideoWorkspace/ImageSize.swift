@@ -23,6 +23,14 @@ struct ImageSize: Hashable {
   var nearestRatio: Self {
     Self.ratios.min { abs(log($0.aspect/aspect)) < abs(log($1.aspect/aspect)) } ?? Self(1,1)
   }
+  var dimensionRange:ClosedRange<Double> {
+    128...(max(width,height) > 2048 ? 4096 : 2048)
+  }
+
+  func changing(width horizontal:Bool, to value:Double) -> Self {
+    horizontal ? Self(Self.snap(value),height) : Self(width,Self.snap(value))
+  }
+
   static func snap(_ value: Double) -> Int {
     Int((min(4096,max(128,value))/64).rounded()) * 64
   }

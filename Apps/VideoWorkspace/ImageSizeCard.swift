@@ -62,31 +62,9 @@ struct ImageSizeCard: View {
   }
 
   private var proportions: some View {
-    ScrollViewReader { proxy in
-      ScrollView(.horizontal,showsIndicators:false) {
-        HStack(spacing:8) {
-          ForEach(ratios,id:\.self) { ratio in
-            let target = ratio.scaled(to:current.side)
-            Button {
-              choose(target,ratio:ratio)
-              withAnimation { proxy.scrollTo(ratio,anchor:.center) }
-            } label: {
-              VStack(spacing:5) {
-                RoundedRectangle(cornerRadius:2).stroke(lineWidth:0.65)
-                  .frame(width:38*min(1,ratio.aspect),height:38*min(1,1/ratio.aspect))
-                  .frame(width:38,height:38)
-                Text(ratio.ratio).font(.system(size:12))
-              }.frame(width:62,height:70)
-                .background(active == ratio ? Color.white : .clear,in:RoundedRectangle(cornerRadius:6))
-                .contentShape(Rectangle())
-            }.buttonStyle(.plain).id(ratio).help(target.label)
-              .accessibilityAddTraits(active == ratio ? .isSelected : [])
-          }
-        }.padding(.horizontal,training ? 0 : 105)
-      }.frame(height:70).padding(.horizontal,-6)
-        .onAppear { if !training { proxy.scrollTo(active,anchor:.center) } }
-        .onChange(of:active) { value in withAnimation { proxy.scrollTo(value,anchor:.center) } }
-    }
+    RatioStrip(items:ratios,active:active,side:current.side,choose:{ size,ratio in
+      choose(size,ratio:ratio)
+    }).frame(height:70).padding(.horizontal,-6)
   }
 
   private var tiers: some View {
@@ -104,35 +82,157 @@ struct ImageSizeCard: View {
     }.padding(2).background(.black.opacity(0.04),in:Capsule())
   }
 
-  private func dimension(_ name: String, _ value: Binding<Int>) -> some View {
-    VStack(spacing:3) {
+  private func dimension(_ name:String, width:Bool) -> some View {
+    let pixels = width ? current.width : current.height
+    let value = Binding<Double>(get:{ Double(width ? current.width : current.height) },
+      set:{ choose(current.changing(width:width,to:$0)) })
+    return VStack(spacing:3) {
       HStack {
         Text(name).fontWeight(.medium)
         Spacer()
-        Button(String(value.wrappedValue),action:edit).buttonStyle(.plain).monospacedDigit()
-          .help("Editar " + name.lowercased())
+        Button(String(pixels)) {
+          if pixels < 4096 { value.wrappedValue += 64 }
+          else { edit() }
+        }.buttonStyle(.plain).monospacedDigit()
+          .help(pixels >= 4096 ? "Editar tamaño" : "Aumentar 64 píxeles. Clic secundario para reducir o editar.")
+          .accessibilityLabel(name + " en píxeles").accessibilityValue(String(pixels))
+          .contextMenu {
+            Button("Aumentar 64 píxeles") { value.wrappedValue += 64 }.disabled(pixels >= 4096)
+            Button("Reducir 64 píxeles") { value.wrappedValue -= 64 }.disabled(pixels <= 128)
+            Button("Forma libre…",action:edit)
+          }
       }.font(.system(size:10))
-      CoralSlider(value:Binding(get:{ Double(value.wrappedValue) },set:{ value.wrappedValue = ImageSize.snap($0) }),
-        range:128...(training && value.wrappedValue <= 2048 ? 2048 : 4096))
-        .accessibilityLabel(name).accessibilityValue(String(value.wrappedValue))
-        .accessibilityAdjustableAction { direction in
-          value.wrappedValue = ImageSize.snap(Double(value.wrappedValue) + (direction == .increment ? 64 : -64))
-        }
+      DimensionSlider(value:value,name:name,limits:current.dimensionRange)
     }.padding(.horizontal,9).padding(.top,6)
   }
-
   var body: some View {
     Card("Tamaño de Imagen","El tamaño de la imagen generada. Para obtener mejores resultados, utilice 1:1/Normal.") {
       VStack(spacing:6) {
         sizes
         proportions
         tiers
-        dimension("Ancho",training ? $session.training.width : $session.flow.width)
-        dimension("Alto",training ? $session.training.height : $session.flow.height)
+        dimension("Ancho",width:true)
+        dimension("Alto",width:false)
       }.padding(.bottom,6)
     }.sheet(isPresented:$custom) {
       FreeSizeEditor(size:current) { choose($0) }
     }
+  }
+}
+
+// Position the actual AppKit clip view after layout. A scroll request made before
+// the nested inspector has a viewport can otherwise leave the selection off screen.
+private struct RatioStrip: NSViewRepresentable {
+  let items:[ImageSize]
+  let active:ImageSize
+  let side:Double
+  let choose:(ImageSize,ImageSize)->Void
+  @Environment(\.isEnabled) var enabled
+
+  final class Strip:NSScrollView {
+    var selection:Int?
+    var lastWidth:CGFloat = 0
+    var buttons:[NSButton] = []
+    var action:((Int)->Void)?
+    @objc func selectRatio(_ sender:NSButton) {
+      action?(sender.tag)
+      center(sender.tag)
+    }
+    func center(_ index:Int) {
+      guard buttons.indices.contains(index), contentSize.width > 0 else { return }
+      let point = NSPoint(x:buttons[index].frame.midX-contentSize.width/2,y:0)
+      contentView.scroll(to:point)
+      reflectScrolledClipView(contentView)
+    }
+    override func layout() {
+      super.layout()
+      let width = contentSize.width
+      guard width > 0, width != lastWidth else { return }
+      lastWidth = width
+      let gap:CGFloat = 70
+      documentView?.frame = NSRect(x:0,y:0,width:width+gap*CGFloat(max(0,buttons.count-1)),height:70)
+      for button in buttons {
+        button.frame = NSRect(x:(width-62)/2+CGFloat(button.tag)*gap,y:0,width:62,height:70)
+      }
+      if let selection { center(selection) }
+    }
+    override func scrollWheel(with event:NSEvent) {
+      if abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
+        nextResponder?.scrollWheel(with:event)
+      } else { super.scrollWheel(with:event) }
+    }
+  }
+
+  func makeNSView(context:Context) -> Strip {
+    let strip = Strip()
+    strip.drawsBackground = false
+    strip.horizontalScrollElasticity = .allowed
+    strip.verticalScrollElasticity = .none
+    let document = NSView()
+    strip.documentView = document
+    for (i,ratio) in items.enumerated() {
+      let image = NSImage(size:NSSize(width:38,height:45),flipped:false) { _ in
+        let w = 37*min(1,ratio.aspect), h = 37*min(1,1/ratio.aspect)
+        let path = NSBezierPath(roundedRect:NSRect(x:(38-w)/2,y:(38-h)/2,width:w,height:h),xRadius:2,yRadius:2)
+        path.lineWidth = 0.95
+        NSColor.black.setStroke()
+        path.stroke()
+        return true
+      }
+      image.isTemplate = true
+      let button = NSButton(title:ratio.ratio,image:image,target:strip,action:#selector(Strip.selectRatio(_:)))
+      button.tag = i
+      button.isBordered = false
+      button.imagePosition = .imageAbove
+      button.contentTintColor = NSColor(red:0.33,green:0.36,blue:0.41,alpha:1)
+      button.font = .systemFont(ofSize:12)
+      button.setAccessibilityLabel(ratio.ratio)
+      button.wantsLayer = true
+      button.layer?.cornerRadius = 6
+      strip.buttons.append(button)
+      document.addSubview(button)
+    }
+    strip.lastWidth = -1
+    strip.needsLayout = true
+    return strip
+  }
+
+  func updateNSView(_ strip:Strip,context:Context) {
+    strip.action = { index in
+      guard items.indices.contains(index) else { return }
+      let ratio = items[index]
+      choose(ratio.scaled(to:side),ratio)
+    }
+    let selected = items.firstIndex(of:active)
+    for button in strip.buttons {
+      let current = button.tag == selected
+      button.layer?.backgroundColor = (current ? NSColor.white : .clear).cgColor
+      button.isEnabled = enabled
+      button.toolTip = items[button.tag].scaled(to:side).label
+      button.setAccessibilitySelected(current)
+      button.setAccessibilityValue(current ? 1 : 0)
+    }
+    if selected != strip.selection {
+      strip.selection = selected
+      if let selected { strip.center(selected) }
+    }
+  }
+}
+
+private struct DimensionSlider: View {
+  @Binding var value:Double
+  let name:String
+  let limits:ClosedRange<Double>
+  @ViewState private var draggingRange:ClosedRange<Double>?
+
+  var body:some View {
+    let range = draggingRange ?? limits
+    return CoralSlider(value:$value,range:range,editing:{ active in
+      draggingRange = active ? range : nil
+    }).accessibilityLabel(name).accessibilityValue(String(Int(value)))
+      .accessibilityAdjustableAction { direction in
+        value += direction == .increment ? 64 : -64
+      }
   }
 }
 
@@ -175,8 +275,9 @@ private struct FreeSizeEditor: View {
 struct CoralSlider: View {
   @Binding var value: Double
   var range: ClosedRange<Double>
+  var editing:(Bool)->Void = { _ in }
   var body: some View {
-    Slider(value:$value,in:range).controlSize(.small).opacity(0.02)
+    Slider(value:$value,in:range,onEditingChanged:editing).controlSize(.small).opacity(0.02)
       .overlay {
         GeometryReader { area in
           let fraction = min(1,max(0,(value-range.lowerBound)/(range.upperBound-range.lowerBound)))
@@ -190,10 +291,11 @@ struct CoralSlider: View {
           }.frame(height:area.size.height)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local).onChanged { event in
+              editing(true)
               let width = max(1,area.size.width-14)
               let position = min(1,max(0,(event.location.x-7)/width))
               value = range.lowerBound + position*(range.upperBound-range.lowerBound)
-            })
+            }.onEnded { _ in editing(false) })
         }.accessibilityHidden(true)
       }
   }

@@ -152,7 +152,7 @@ extension Workspace {
       Divider().frame(height:30)
       Stepper(value:Binding(get:{ count },set:{ session.flow.repetitions = $0 == 1 ? nil : $0 }),in:1...32) {
         Text("\(count)").monospacedDigit().frame(width:18)
-      }.controlSize(.small).padding(.horizontal,6).fixedSize()
+      }.controlSize(.small).environment(\.layoutDirection,.rightToLeft).padding(.horizontal,6).fixedSize()
         .disabled(flow.modelDisabled).accessibilityLabel("Cantidad de tomas").help("Tomas en serie · \(flow.sequence.label)")
     }.foregroundStyle(session.canStart ? Color.white : .secondary)
       .background(session.canStart ? coral : Color.black.opacity(0.075),in:Capsule())
@@ -228,6 +228,6 @@ extension Workspace {
       actionRow
     }.background(.white,in:RoundedRectangle(cornerRadius:24))
       .overlay(RoundedRectangle(cornerRadius:24).stroke(.black.opacity(0.055)).allowsHitTesting(false))
-      .shadow(color:.black.opacity(0.13),radius:10,y:4)
+      .compositingGroup().shadow(color:.black.opacity(0.13),radius:10,y:4)
   }
 }

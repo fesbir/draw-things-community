@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.54 | Diferencias pendientes |
+| Área | Video Workspace 0.55 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -356,3 +356,11 @@ El menú de importación y el botón de añadir capa aceptan mapas desde archivo
 Se revisó la vista SwiftUI de Capas fuera de pantalla. Con un patrón sintético de 128 × 128 se comprobó la salida de 64 × 32 con un canal y extremos −1 y +1. Las pruebas cubren el mapa desactivado al reabrir, el traslado de su archivo y la igualdad de dos exportaciones con y sin mapa. Se importó un tensor de profundidad de SQLite junto a una máscara y una imagen independientes en una sola rama.
 
 La lectura de profundidad nativa convierte a PNG de 8 bits y puede perder precisión. En superposiciones se prioriza el último plano. Faltan contrastar esa regla, la apariencia con mapas reales y la respuesta del motor con pesos reales. La disposición del control es propia. Computer Use permitió leer el menú Imagen del original pero no capturar sus capas en esta comprobación.
+
+## Vista inicial y proporciones · 0.55
+
+Computer Use confirmó en Draw Things la selección Normal, ambos ejes a 512 píxeles y el 20 % en los reguladores. Al inspeccionar el botón de ancho se produjo un incremento a 576 píxeles y el regulador pasó al 23 %. Se restablecieron y comprobaron 512 × 512 y Normal en el original. El intervalo 128–2048 es una inferencia a partir de esos dos puntos y del paso de 64. En el fork, cuando una dimensión supera 2048, ambos reguladores pasan a 128–4096. El botón de la cifra aumenta un paso y el menú secundario permite reducir o abrir Forma libre.
+
+El carrusel de AppKit centra la proporción activa al calcular el ancho del panel. Se ajustaron las pestañas, iconos, sombras de grupo, color del panel derecho y posición del contador de tomas. Se comparó la captura de referencia de 1024 × 768 con la vista SwiftUI y se revisó la ventana de 760 × 620. La captura en vivo del original solo mostró parte de la barra izquierda, por lo que se utilizó la referencia guardada para la comparación visual. Se mantienen Flujos y Modelos en la barra lateral, los avisos de archivos y las ayudas específicas del fork.
+
+Las pruebas de tamaño cubren el incremento, la orientación, los límites y la escala compartida. Falta comprobar el desplazamiento con trackpad en el nuevo carrusel, calibrar otras familias de modelos y comparar el comportamiento del editor durante un cambio de tamaño en vivo.

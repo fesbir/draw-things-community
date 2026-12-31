@@ -47,9 +47,10 @@ extension Workspace {
           }
         }.padding(.horizontal,10).padding(.vertical,10)
       }.id(right)
-    }.background(.regularMaterial,in:RoundedRectangle(cornerRadius:14))
+    }.background(Color(red:0.87,green:0.88,blue:0.89).opacity(0.65),in:RoundedRectangle(cornerRadius:14))
+      .background(.regularMaterial,in:RoundedRectangle(cornerRadius:14))
       .overlay(RoundedRectangle(cornerRadius:14).stroke(.black.opacity(0.15)))
-      .shadow(color:.black.opacity(0.1),radius:8,y:3)
+      .compositingGroup().shadow(color:.black.opacity(0.1),radius:8,y:3)
   }
 
   var versions: some View {

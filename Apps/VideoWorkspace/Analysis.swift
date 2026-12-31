@@ -132,7 +132,7 @@ struct AnalysisCards: View {
         }.well().disabled(busy)
       }
     }
-    Card("Puntuación CLIP","Compara la imagen con la descripción positiva. La similitud coseno se expresa de 0 a 100 y los valores negativos se muestran como cero.",symbol:"balance") {
+    Card("Puntuación CLIP","Mide la similitud de la imagen con la descripción positiva de 0 a 100. Los valores negativos se muestran como cero.",symbol:"balance") {
       HStack {
         Text(session.analysis.scoring ? "Activado" : "Desactivado")
         Spacer()
