@@ -4622,7 +4622,7 @@ extension DrawThingsCLI {
         }
         for control in configuration.controls where control.weight > 0 {
           let result = ImageGeneratorUtils.canInjectControls(
-            hasImage: hasCanvas, hasDepth: false, hasHints: [], hasCustom: context.controlImage != nil,
+            hasImage: hasCanvas, hasDepth: context.depthImage != nil, hasHints: [], hasCustom: context.controlImage != nil,
             shuffleCount: moodboardIndices.count + context.workspaceMoodboard.count, controls: [control], version: modelSpecification.version,
             memorizedBy: Set(files))
           guard result.injectControls || result.injectT2IAdapters || result.injectAttentionKVs ||
@@ -4671,6 +4671,11 @@ extension DrawThingsCLI {
           preserveAlpha: modelSpecification.version == .qwenImage2_1)
       }
       var hints: [(ControlHintType, [(AnyTensor, Float)])] = []
+      if context.workspaceControls, let url = context.depthImage {
+        guard !backend.isRemoteOrCloud else { throw ValidationError("La profundidad requiere el motor local.") }
+        let depth = try DrawThingsCLI.workspaceDepth(url,width:canvasWidth,height:canvasHeight)
+        hints.append((.depth, [(depth, Float(1))]))
+      }
       if context.workspaceControls, let url = context.controlImage {
         guard url.isFileURL, !backend.isRemoteOrCloud else { throw ValidationError("Se requiere una imagen local.") }
         let hint = try loadInputImageTensor(path: url.path, imageWidth: canvasWidth, imageHeight: canvasHeight)
@@ -5488,6 +5493,33 @@ private func validateVideoOutputOptions(outputPath: String, videoFormat: VideoEx
 }
 
 extension DrawThingsCLI {
+  // LocalImageGenerator expects one signed channel, separate from the RGB custom hint.
+  public static func workspaceDepth(_ url:URL,width:Int,height:Int) throws -> AnyTensor {
+    guard url.isFileURL, (1...16384).contains(width), (1...16384).contains(height),
+      width <= 64_000_000 / height else { throw ValidationError("Mapa de profundidad no válido.") }
+    let size = try inputImageSize(path:url.path)
+    guard size.width > 0, size.height > 0, size.width <= 64_000_000 / size.height else {
+      throw ValidationError("Mapa de profundidad demasiado grande.")
+    }
+    let scale = max(Double(width)/Double(size.width),Double(height)/Double(size.height))
+    guard ceil(Double(size.width)*scale) * ceil(Double(size.height)*scale) <= 64_000_000
+    else { throw ValidationError("La proporción del mapa excede el límite de memoria.") }
+    let rgb = try loadInputImageTensor(path:url.path,imageWidth:width,imageHeight:height)
+    guard rgb.shape[0] == 1, rgb.shape[1] == height, rgb.shape[2] == width, rgb.shape[3] == 3 else { throw ValidationError("Se esperaba una imagen RGB.") }
+    var depth = Tensor<FloatType>(.CPU,.NHWC(1,height,width,1))
+    rgb.withUnsafeBytes { source in
+      depth.withUnsafeMutableBytes { target in
+        let pixels = source.bindMemory(to:FloatType.self)
+        let values = target.bindMemory(to:FloatType.self)
+        for i in 0..<(width * height) {
+          let r = Float(pixels[i*3]), g = Float(pixels[i*3+1]), b = Float(pixels[i*3+2])
+          values[i] = FloatType(min(1,max(-1,0.2126*r + 0.7152*g + 0.0722*b)))
+        }
+      }
+    }
+    return depth
+  }
+
   // Independent of --image, whose first argument may become the canvas. Preserve
   // the full source aspect ratio even when the canvas itself needs --crop.
   public static func workspaceHints(_ inputs:[(URL,Float)],width:Int,height:Int,
@@ -6765,6 +6797,37 @@ extension DrawThingsCLI {
       }
     }
     return images
+  }
+
+  public static func historyDepths(database:URL,folder:URL,ids:Set<Int64>) throws -> [Int64:URL] {
+    var maps = [Int64:URL]()
+    try DynamicGraph().openStore(database.path,flags:.readOnly) { store in
+      for id in ids where id > 0 {
+        guard let raw = store.read("depth_map_\(id)",codec:[.fpzip,.zip]) else { continue }
+        let depth = Tensor<FloatType>(from:raw)
+        let shape = depth.shape
+        let offset = shape.count == 4 ? 1 : 0
+        guard shape.count == 2 || (shape.count == 3 && shape[2] == 1) ||
+          (shape.count == 4 && shape[0] == 1 && shape[3] == 1) else { continue }
+        let h = shape[offset], w = shape[offset+1]
+        guard (1...8192).contains(h), (1...8192).contains(w) else { continue }
+        let pixels = depth.withUnsafeBytes { bytes -> [PNG.RGBA<UInt8>] in
+          let values = bytes.bindMemory(to:FloatType.self)
+          guard values.count == w*h, values.allSatisfy({ $0.isFinite }) else { return [] }
+          return values.map {
+            let v = pixelByte(max(-1,min(1,$0)))
+            return PNG.RGBA<UInt8>(v,v,v,255)
+          }
+        }
+        guard !pixels.isEmpty else { continue }
+        let png = PNG.Data.Rectangular(packing:pixels,size:(x:w,y:h),
+          layout:PNG.Layout(format:.rgb8(palette:[],fill:nil,key:nil)))
+        let url = folder.appendingPathComponent(UUID().uuidString + ".png")
+        try PNGFile.write(png,path:url.path)
+        maps[id] = url
+      }
+    }
+    return maps
   }
 
   public static func historyMasks(database:URL,folder:URL,ids:Set<Int64>) throws -> [Int64:URL] {

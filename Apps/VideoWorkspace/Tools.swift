@@ -90,11 +90,36 @@ extension Workspace {
       Menu {
         sourceOptions(.layer)
         Divider()
+        Menu("Mapa de profundidad…") { sourceOptions(.depth) }
         Menu("Añadir máscara") { sourceOptions(.mask) }.disabled(flow.mode != .still || !flow.hasReference)
       } label: {
         Image(systemName:"plus").frame(width:31,height:31).background(.white,in:RoundedRectangle(cornerRadius:6))
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(5).background(.white,in:RoundedRectangle(cornerRadius:6)).help("Añadir capa").accessibilityLabel("Añadir capa")
     )) {
+      if let url = flow.depthImage {
+        VStack(alignment:.leading,spacing:5) {
+          HStack(spacing:5) {
+            LayerPreview(layer:Workflow.Layer(url:url)).frame(width:32,height:32).clipped()
+              .saturation(0).opacity(flow.activeDepth == nil ? 0.4 : 1)
+            Text("Profundidad").lineLimit(1).help(url.lastPathComponent)
+            Spacer(minLength:0)
+            let off = flow.activeDepth == nil
+            icon(off ? "eye.slash" : "eye",off ? "Activar profundidad" : "Desactivar profundidad") {
+              guard session.preserveChanges() else { return }
+              session.flow.depthDisabled = off ? nil : true
+              session.record(action:off ? "Activar profundidad" : "Desactivar profundidad")
+            }
+            icon("trash","Quitar mapa de profundidad") {
+              guard session.preserveChanges() else { return }
+              session.flow.depthImage = nil
+              session.flow.depthDisabled = nil
+              session.record(action:"Quitar mapa de profundidad")
+            }
+          }
+          Text(flow.activeDepth == nil ? "Mapa desactivado" : "Para Control de profundidad. Se recorta al centro y se excluye del PNG.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }.padding(.vertical,4).well()
+      }
       if flow.contains(.mask) && flow.mode == .still { planeRow(.mask,"square.dashed.inset.filled") }
       if flow.contains(.paint) { planeRow(.paint,"paintbrush") }
       ForEach((flow.layers ?? []).reversed().map { $0 }) { layer in

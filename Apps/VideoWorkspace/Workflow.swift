@@ -116,6 +116,9 @@ struct Workflow: Codable, Identifiable, Equatable {
   var controls: [String: Double]?
   var controlSettings: [String:ControlSettings]?
   var controlImage: URL?
+  var depthImage: URL?
+  var depthDisabled: Bool?
+  var activeDepth: URL? { depthDisabled == true ? nil : depthImage }
   struct Mood: Identifiable, Codable, Equatable {
     var id = UUID()
     var url:URL
@@ -222,7 +225,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var hasActiveControls: Bool { controls?.values.contains(where:{ $0 > 0 }) == true }
   var usesCanvas: Bool {
     if mode == .textVideo { return false }
-    return mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && controlImage == nil && (hasReference || activeMoods.isEmpty))
+    return mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && controlImage == nil && (hasReference || (activeMoods.isEmpty && activeDepth == nil)))
   }
   struct Stroke: Codable, Equatable {
     var points: [CGPoint]
@@ -353,7 +356,7 @@ struct Workflow: Codable, Identifiable, Equatable {
       !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     if mode == .still { return !usesCanvas || hasReference }
     guard frameChoices.contains(frames) else { return false }
-    if mode == .textVideo { return !hasActiveControls || controlImage != nil || !activeMoods.isEmpty }
+    if mode == .textVideo { return !hasActiveControls || controlImage != nil || activeDepth != nil || !activeMoods.isEmpty }
     guard hasReference else { return false }
     if mode == .joint { return video != nil && audio != nil && frames >= 22 }
     if mode == .motion { return video != nil && frames >= 22 }
@@ -397,6 +400,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     }
     var files = [models.appendingPathComponent(model)]
     files += activeMoods.map(\.url)
+    if hasActiveControls, let activeDepth { files.append(activeDepth) }
     if hasActiveControls, let controlImage { files.append(controlImage) }
     var args = ["generate", "--local", "--offline", "--no-download-missing", "--models-dir", models.path,
       "--model", model, "--width", String(width), "--height", String(height),

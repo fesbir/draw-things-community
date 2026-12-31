@@ -363,7 +363,7 @@ struct TensorPlacement {
     return try png(cg)
   }
 
-  static func mask(_ planes:[(URL,CGRect)],canvas:ImageSize) throws -> Data {
+  static func mask(_ planes:[(URL,CGRect)],canvas:ImageSize,depth:Bool = false) throws -> Data {
     let w = canvas.width, h = canvas.height
     guard canvas.valid, let context = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,
       space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue) else {
@@ -373,7 +373,7 @@ struct TensorPlacement {
     context.setShouldAntialias(false)
     context.setFillColor(gray:0,alpha:1)
     context.fill(CGRect(x:0,y:0,width:w,height:h))
-    context.setBlendMode(.lighten)
+    context.setBlendMode(depth ? .normal : .lighten)
     for (url,rect) in planes {
       let target = CGRect(x:rect.minX*CGFloat(w),y:(1-rect.maxY)*CGFloat(h),
         width:rect.width*CGFloat(w),height:rect.height*CGFloat(h))

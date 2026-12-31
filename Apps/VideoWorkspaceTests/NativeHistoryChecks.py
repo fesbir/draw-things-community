@@ -109,9 +109,13 @@ def fixture(source):
     b.PrependInt64Slot(1, 1, 0)
     b.PrependInt64Slot(8, 12345, 0)
     b.PrependInt64Slot(9, 98765, 0)
+    b.PrependInt64Slot(10, 2468, 0)
     b.Finish(b.EndObject())
     db.execute("CREATE TABLE tensordata(__pk0 INTEGER, __pk1 INTEGER, __pk2 INTEGER, p BLOB)")
     db.execute("INSERT INTO tensordata VALUES(1,1,0,?)", (b.Output(),))
+    depthdim = struct.pack("<12i", 1, 128, 128, 1, *([0] * 8))
+    db.execute("INSERT INTO tensors VALUES('depth_map_2468',1,1,131072,?,?)",
+               (depthdim, struct.pack("<ee", -1, 1) * (128 * 64)))
     maskdim = struct.pack("<12i", 128, 128, *([0] * 10))
     db.execute("INSERT INTO tensors VALUES('binary_mask_98765',1,1,4096,?,?)",
                (maskdim, bytes([2, 3]) * (128 * 64)))
@@ -197,6 +201,11 @@ if __name__ == "__main__":
         assert (flow["width"], flow["height"], flow["steps"], flow["sampler"]) == (512, 768, 8, 2)
         assert flow["adapters"] == {"adapter.ckpt": 0.0625}
         assert flow["image"] == entries[1503]["output"]
+        assert archive["format"] == 6 and flow["depthImage"] not in (flow["image"], flow["maskImage"])
+        assert "depthImage" not in entries[2]["flow"]
+        depth = (root / "Test.vwproject" / flow["depthImage"]).read_bytes()
+        assert struct.unpack(">II", depth[16:24]) == (128, 128)
+        print("Native depth, mask and image remain independent")
         assert flow["maskImage"] != flow["image"]
         assert (root / "Test.vwproject" / flow["maskImage"]).is_file()
         png = (root / "Test.vwproject" / flow["image"]).read_bytes()

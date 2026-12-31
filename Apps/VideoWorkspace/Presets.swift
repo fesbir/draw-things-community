@@ -33,6 +33,8 @@ struct Preset: Codable, Identifiable {
     var base = current
     base.select(checkpoint)
     base.controlImage = current.controlImage
+    base.depthImage = current.depthImage
+    base.depthDisabled = current.depthDisabled
     let data = try JSONEncoder().encode(base)
     guard var values = try JSONSerialization.jsonObject(with:data) as? [String:Any] else {
       throw CocoaError(.fileReadCorruptFile)

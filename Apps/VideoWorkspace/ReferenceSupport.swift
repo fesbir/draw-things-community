@@ -37,7 +37,7 @@ struct ControlInput {
     }
   }
 
-  func issue(canvas:Bool,custom:Bool,board:Bool,version:String) -> String? {
+  func issue(canvas:Bool,custom:Bool,board:Bool,version:String,depth:Bool = false) -> String? {
     if mode.isEmpty { return "Elige la entrada en Ajustes de Control." }
     if readsBoard {
       if board || custom && type != "inject_kv" { return nil }
@@ -49,7 +49,10 @@ struct ControlInput {
     switch mode {
     case "pose","custom","seg","lineart","normalbae":
       return custom ? nil : "Añade una imagen de control para esta entrada."
-    case "depth","inpaint","ip2p","scribble":
+    case "depth":
+      if depth || (canvas && type != "t2iadapter") { return nil }
+      return "Añade un mapa de profundidad en Capas."
+    case "inpaint","ip2p","scribble":
       return canvas ? nil : "Esta entrada necesita una imagen en el lienzo."
     case "canny","tile","gray","blur","mlsd","lowquality","low quality","softedge":
       return canvas || custom ? nil : "Añade una imagen al lienzo o a Control."

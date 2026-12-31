@@ -348,6 +348,7 @@ struct NativeHistory:Codable,LocalImportRequest {
     struct Plane {
       let id:Int64
       let mask:Int64
+      let depth:Int64
       let placement:TensorPlacement?
     }
     var boards = [Key:[(id:Int64,weight:Double)]]()
@@ -362,23 +363,28 @@ struct NativeHistory:Codable,LocalImportRequest {
     let moods = !moodIDs.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:moodIDs,moodboard:true) : [:]
     var layers = [Key:[Plane]]()
-    var ids = Set<Int64>(), maskSet = Set<Int64>()
+    var ids = Set<Int64>(), maskSet = Set<Int64>(), depthSet = Set<Int64>()
     for item in try db.rows("tensordata","ORDER BY __pk0, __pk1, __pk2") {
       let key = try Key(lineage:item.long(0),time:item.long(1))
       let placement = try TensorPlacement(
         origin:CGPoint(x:Int(item.value(3,Int32(0))),y:Int(item.value(4,Int32(0)))),
         pixels:CGSize(width:Int(item.value(5,Int32(0))),height:Int(item.value(6,Int32(0)))),
         scale:item.value(7,Int32(120)))
-      let plane = try Plane(id:item.long(8),mask:item.long(9),placement:placement)
+      let plane = try Plane(id:item.long(8),mask:item.long(9),depth:item.long(10),placement:placement)
       layers[key,default:[]].append(plane)
       if plane.id > 0 { ids.insert(plane.id) }
       if plane.mask > 0 { maskSet.insert(plane.mask) }
-      for slot in 10...14 where try item.long(slot) > 0 { warnings.insert("mapas auxiliares") }
+      if plane.depth > 0 { depthSet.insert(plane.depth) }
+      for slot in 11...14 where try item.long(slot) > 0 { warnings.insert("mapas auxiliares") }
     }
     for row in rows {
       ids.insert(try row.long(9))
       maskSet.insert(try row.long(10))
+      depthSet.insert(try row.long(22))
     }
+    depthSet.remove(0)
+    let depths = !depthSet.isEmpty && db.contains("tensors")
+      ? try DrawThingsCLI.historyDepths(database:copy,folder:folder,ids:depthSet) : [:]
     maskSet.remove(0)
     let masks = !maskSet.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyMasks(database:copy,folder:folder,ids:maskSet) : [:]
@@ -421,7 +427,9 @@ struct NativeHistory:Codable,LocalImportRequest {
       let key = Key(lineage:line,time:time)
       let main = try row.long(9)
       let mask = try row.long(10)
-      let sources = layers[key] ?? [Plane(id:main,mask:mask,placement:nil)]
+      let depth = try row.long(22)
+      let sources = layers[key] ?? [Plane(id:main,mask:mask,depth:depth,placement:nil)]
+      var depthPlanes = [(URL,CGRect)]()
       let offset = try CGPoint(x:Int(row.value(42,Int32(0))),y:Int(row.value(43,Int32(0))))
       let zoom = try row.value(44,Int32(120))
       let unit = CGRect(x:0,y:0,width:1,height:1)
@@ -439,8 +447,20 @@ struct NativeHistory:Codable,LocalImportRequest {
           incomplete = true
           warnings.insert("imágenes ausentes")
         }
+        if let url = depths[source.depth] { depthPlanes.append((url,rect ?? unit)) }
+        else if source.depth > 0 { warnings.insert("profundidad") }
         if let url = masks[source.mask] { selections.append((url,rect ?? unit)) }
         else if source.mask > 0 { warnings.insert("máscaras") }
+      }
+      if depthPlanes.isEmpty && depth > 0 {
+        w.depthImage = depths[depth]
+        if w.depthImage == nil { warnings.insert("profundidad") }
+      } else if depthPlanes.count == 1, depthPlanes[0].1 == unit {
+        w.depthImage = depthPlanes[0].0
+      } else if !depthPlanes.isEmpty {
+        let url = folder.appendingPathComponent(UUID().uuidString + ".png")
+        try TensorPlacement.mask(depthPlanes,canvas:w.imageSize,depth:true).write(to:url)
+        w.depthImage = url
       }
       if !planes.isEmpty { w.layers = planes }
       if selections.count == 1, selections[0].1 == unit { w.maskImage = selections[0].0 }

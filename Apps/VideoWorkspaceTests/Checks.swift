@@ -906,6 +906,33 @@ import Metal
     let hintURL = dir.appendingPathComponent("Control.png")
     try png.write(to:hintURL)
     do {
+      var map = Workflow.emptyCanvas()
+      map.depthImage = hintURL
+      map.controls = ["depth.ckpt":1]
+      let control = ControlInput(type:"controlnet",mode:"depth")
+      precondition(!map.hasReference && !map.usesCanvas && map.media == [hintURL])
+      precondition(control.issue(canvas:false,custom:true,board:true,version:"v1") != nil)
+      precondition(control.issue(canvas:false,custom:false,board:false,version:"v1",depth:true) == nil)
+      map.depthDisabled = true
+      precondition(map.activeDepth == nil && map.usesCanvas && map.media == [hintURL])
+      let entry = Revision(flow:map)
+      let location = dir.appendingPathComponent("Depth.vwproject")
+      let store = RevisionStore(folder:dir.appendingPathComponent("DepthHistory"))
+      try ProjectArchive(active:entry.id,entries:[entry]).export(to:location)
+      let imported = try ProjectArchive.load(from:location,models:dir,store:store)
+      var restored = imported.entries[0].flow
+      precondition(imported.format == 6 && restored.depthDisabled == true && restored.activeDepth == nil)
+      restored.depthDisabled = nil
+      let copy = try Data(contentsOf:restored.activeDepth!)
+      precondition(copy == png && restored.activeDepth != hintURL && !restored.hasReference)
+      restored.image = hintURL
+      let withMap = try composite(restored)
+      restored.depthImage = nil
+      let withoutMap = try composite(restored)
+      precondition(withMap == withoutMap)
+      print("Depth plane and format 6 OK")
+    }
+    do {
       var board = Workflow.emptyCanvas()
       let one = Workflow.Mood(url:hintURL,weight:0.625)
       let two = Workflow.Mood(url:hintURL,weight:1.25)

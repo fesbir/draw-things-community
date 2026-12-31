@@ -349,6 +349,10 @@ private struct ControlEditor: View {
             Text("Control").tag(ControlSettings.Priority.control)
           }
         }
+        if mode == "depth" {
+          Text(session.flow.activeDepth?.lastPathComponent ?? "Añade un mapa en Capas o usa un estimador compatible con el lienzo.")
+            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }
         if mode == "shuffle" {
           Toggle("Promedio global",isOn:binding(\.pooling))
         }

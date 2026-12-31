@@ -293,6 +293,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     guard !running else { return }
     if flow.hasReference && !record() { return }
     canvasEpoch = UUID()
+    if url == nil { flow.depthImage = nil; flow.depthDisabled = nil }
     flow.maskImage = nil
     flow.strokes = nil
     redoStrokes = []
@@ -525,6 +526,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       inputs += (request.strokes ?? []).compactMap(\.clip)
       inputs += (request.layers ?? []).filter(\.visible).map(\.url)
     }
+    if request.hasActiveControls, let depth = request.activeDepth { inputs.append(depth) }
     if request.hasActiveControls, let control = request.controlImage { inputs.append(control) }
     if request.mode == .joint || request.mode == .motion, let video = request.video { inputs.append(video) }
     if request.mode != .still, request.mode == .voice || request.mode == .joint || request.soundtrack,
@@ -643,6 +645,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
         canvasMask: mask, workspaceControls: request.hasActiveControls,
         controlImage: request.hasActiveControls ? request.controlImage : nil,
+        depthImage: request.hasActiveControls ? request.activeDepth : nil,
         workspaceMoodboard:request.boardInputs,
         imageGenerationEvent: { [weak self] event in
           if case .segmentStarted = event { clock.mark("segment"); return }
