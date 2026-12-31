@@ -6871,7 +6871,14 @@ extension DrawThingsCLI {
     guard (1...8192).contains(width), (1...8192).contains(height),
       mask == nil || mask?.count == width * height else { throw CocoaError(.fileWriteUnknown) }
     let image = try png.map { url -> Tensor<FloatType> in
-      let rgba = try loadInputImageTensor(path:url.path,imageWidth:width,imageHeight:height,preserveAlpha:true)
+      // A generated output can exceed the input canvas after upscaling.
+      guard let size = inspectTrainingImage(url:url), (1...16384).contains(size.width),
+        (1...16384).contains(size.height), size.width * size.height <= 64_000_000 else {
+        throw CocoaError(.fileReadCorruptFile)
+      }
+      let width = size.width, height = size.height
+      guard let (rgba,_,_,_) = loadTrainingTensor(url:url,imageWidth:width,imageHeight:height,preserveAlpha:true)
+      else { throw CocoaError(.fileReadCorruptFile) }
       let transparent = rgba.withUnsafeBytes { raw in
         let values = raw.bindMemory(to:FloatType.self)
         return stride(from:0,to:values.count,by:4).contains { values[$0] < 1 }

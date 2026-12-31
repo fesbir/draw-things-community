@@ -997,6 +997,7 @@ if FileManager.default.fileExists(atPath: localCodePath) {
     name: "VideoWorkspace", dependencies: [
       "DrawThingsCLILib", "ImageGenerator", "WorkspaceTelemetry", "Scripting", "TextHistory",
       .product(name: "FlatBuffers", package: "flatbuffers"),
+      .product(name: "SQLiteDflat", package: "dflat"),
       .product(name: "NIOCore", package: "swift-nio"),
       .product(name: "NIOPosix", package: "swift-nio"),
       .product(name: "NIOHTTP1", package: "swift-nio"),

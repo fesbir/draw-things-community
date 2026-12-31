@@ -6,12 +6,12 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.73 | Diferencias pendientes |
+| Área | Video Workspace 0.74 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
 | Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
-| Proyectos SQLite | Lectura de Dflat y tensores NNC en una copia privada y exportación experimental de una instantánea de imagen | Faltan archivos exportados reales, apertura en Draw Things, escritura de ramas completas, verificación de máscaras superpuestas, calibración de coordenadas y sincronía audiovisual con clips reales |
+| Proyectos SQLite | Lectura de Dflat y tensores NNC en una copia privada y exportación experimental de instantáneas e historiales de imagen | Faltan archivos exportados reales, apertura en Draw Things, edición nativa de ramas, verificación de máscaras superpuestas, calibración de coordenadas y sincronía audiovisual con clips reales |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Intercambio de JSON del motor y listas de ConfigurationZoo. Falta verificar el tipo privado del portapapeles de Draw Things |
 | Salida avanzada | Dos pasadas con resolución inicial y fuerza editables, seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
@@ -523,7 +523,7 @@ Se revisaron las vistas SwiftUI en 1024 × 768 y 760 × 580. A 760 puntos se inv
 
 ## Instantáneas SQLite de imagen · 0.73
 
-En Proyectos → Intercambio SQLite o desde el menú del proyecto se puede exportar el lienzo de entrada de una versión de imagen. Se crea un archivo nuevo con nombre único en la carpeta elegida. La operación no actualiza bases abiertas. Para guardar las ramas, capas separadas, medios auxiliares, resultados o vídeo se mantiene la exportación completa de Video Workspace en formato .vwproject.
+En Proyectos → Intercambio SQLite o desde el menú del proyecto se puede exportar el lienzo de entrada de una versión de imagen. Se crea un archivo nuevo con nombre único en la carpeta elegida. La operación no actualiza bases abiertas. Para guardar las capas separadas, medios auxiliares y vídeo se mantiene la exportación completa de Video Workspace en formato .vwproject.
 
 La copia incluye la composición visible en RGB o con alfa, una máscara visible independiente, los textos positivo y negativo, las variantes por codificador y parámetros de imagen. Las referencias a modelos, LoRA y Control guardan nombres y ajustes. No se copian los pesos, las rutas de origen, los mapas de Control ni el tablero. La imagen se representa como un plano en tensordata. El historial contiene una instantánea y el estado de texto actual.
 
@@ -532,3 +532,13 @@ Se usan las tablas y campos de tensor_history.fbs, tensor_data.fbs y TextHistory
 Las pruebas leen las tablas con SQLite y FlatBuffers de Python, comprueban la integridad, los identificadores y el rechazo de sobrescritura, y reimportan con el ejecutable. Se compararon PNG de imagen opaca y máscara por bytes. Una prueba adicional comprueba píxeles transparentes y opacos. Se revisaron la tarjeta y el resultado de preparar, exportar y reabrir un dibujo con máscara en SwiftUI fuera de pantalla.
 
 La compatibilidad con la aplicación original sigue sin comprobarse. No se abrió ni se escribió ningún proyecto personal. Quedan pendientes la validación de índices secundarios Dflat, las miniaturas, los clips y la edición de un historial completo en Draw Things.
+
+## Historial SQLite de imágenes · 0.74
+
+Proyectos → Intercambio SQLite permite guardar todas las versiones del proyecto de imagen. El menú del proyecto y las acciones de la lista ofrecen la misma opción. El exportador guarda el resultado PNG de las versiones con salida y la composición visible en las demás. Cada versión usa un plano con máscara independiente. Las imágenes idénticas y las máscaras de igual tamaño y contenido se almacenan una sola vez. Si la salida ampliada ocupa el plano completo se conserva su resolución original.
+
+La rama elegida recibe el linaje superior. Los demás finales se recorren hasta el primer antecesor ya asignado. El diccionario Dflat guarda las posiciones de imagen y texto según ImageHistoryManager y TextHistoryManager. Las descripciones se segmentan cada 50 modificaciones UTF-16. Una entrada adicional en el espacio video_workspace_parent conserva la relación de origen cuando dos ramas secundarias se bifurcan. La interpretación de esa entrada es propia de Video Workspace.
+
+El conjunto de pruebas cubre siete versiones, bifurcaciones anidadas, un resultado sintético, la selección intermedia, fechas, 66 estados del editor de texto, identificadores duplicados, ciclos y un final ajeno a la rama elegida. Se comprobó visualmente la reapertura de cuatro versiones con dibujo, máscara, texto y selección de rama en vistas SwiftUI aisladas.
+
+La escritura es experimental y se limita a archivos nuevos. No se ha verificado la lectura en Draw Things. Los cambios simultáneos de texto positivo y negativo se codifican como dos modificaciones consecutivas. Las acciones se traducen a los motivos del esquema original. Los historiales con clips o modos de vídeo se rechazan antes de publicar la copia. Los proyectos .vwproject conservan los archivos auxiliares, resultados y capas por separado.

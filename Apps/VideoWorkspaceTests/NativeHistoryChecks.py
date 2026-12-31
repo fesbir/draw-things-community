@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import zlib
+import uuid
 from pathlib import Path
 
 import flatbuffers
@@ -403,6 +404,63 @@ if __name__ == "__main__":
         export_snapshot(dict(flow=prepared,destination=blank.as_uri()), True)
         reopened = run("Empty.vwproject", True, blank)
         assert len(reopened["entries"]) == 1 and reopened["entries"][0]["flow"]["prompt"] == prepared["prompt"]
+        # The parent of side-B2 must remain side-B, not the higher lineage at depth 1.
+        db_path = root / "Branches.sqlite3"
+        ids = [str(uuid.uuid4()).upper() for _ in range(7)]
+        parents = [None,0,1,0,3,3,5]
+        texts = [dict(positive=f"🌙 revisión {i}",negative="noche") for i in range(66)]
+        def version(i):
+            canvas = dict(plan,flow=dict(prepared,seed=i+100,prompt=f"Rama {i}"))
+            if i == 0:
+                canvas.pop("png")
+                canvas.pop("mask")
+            return dict(id=ids[i],parent=ids[parents[i]] if i else None,date=800000000+i,
+                        generated=i == 6,action=["Lienzo borrado","Pincel","Máscara","Boceto","Profundidad","Guardado","Generación"][i],
+                        edits=texts[:52] if i==3 else None,canvas=canvas)
+        frames = [version(i) for i in [6,5,4,3,2,1,0]]
+        history = dict(flow=prepared,frames=frames,destination=db_path.as_uri(),
+                       active=ids[1],head=ids[2],editor=dict(items=texts,index=49))
+        export_snapshot(history, True)
+        with sqlite3.connect(db_path) as check:
+            assert check.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            assert check.execute("SELECT count(*) FROM tensorhistorynode").fetchone() == (7,)
+            assert check.execute("SELECT count(*) FROM tensordata").fetchone() == (6,)
+            assert check.execute("SELECT count(*) FROM tensors").fetchone() == (2,)
+            assert check.execute("SELECT __pk1 FROM tensorhistorynode ORDER BY __pk0 DESC, __pk1 DESC LIMIT 1").fetchone() == (2,)
+            assert check.execute("SELECT count(*) FROM texthistorynode WHERE __pk0=7").fetchone() == (2,)
+        check.close()
+        result = run("Branches.vwproject", True, db_path)
+        nodes = {e["flow"]["seed"]-100:e for e in result["entries"]}
+        assert len(nodes)==7 and result["active"]==nodes[1]["id"] and result["head"]==nodes[2]["id"]
+        for i, parent in enumerate(parents):
+            assert nodes[i].get("parent") == (nodes[parent]["id"] if i else None)
+            assert nodes[i]["date"] == 800000000+i
+            assert ("output" in nodes[i]) == (i==6)
+            assert nodes[i]["action"] == ["Lienzo borrado","Pincel","Máscara","Boceto","Profundidad","Edición","Generación"][i]
+        assert result["editor"] == history["editor"]
+        assert nodes[3]["promptEdits"][:52] == texts[:52]
+        invalid = root / "Invalid.sqlite3"
+        export_snapshot(dict(history,head=ids[6],destination=invalid.as_uri()), False)
+        assert not invalid.exists()
+        export_snapshot(dict(history,frames=frames+[frames[0]],destination=invalid.as_uri()), False)
+        assert not invalid.exists()
+        export_snapshot(dict(history,frames=frames[:-1]+[dict(frames[-1],parent=ids[6])],
+                             destination=invalid.as_uri()), False)
+        assert not invalid.exists()
+        larger = root / "Double.png"
+        pixels = (b"\x00" + bytes([255,0,0]) * 256) * 256
+        larger.write_bytes(b"\x89PNG\r\n\x1a\n" +
+                           chunk(b"IHDR", struct.pack(">IIBBBBB",256,256,8,2,0,0,0)) +
+                           chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+        double_db = root / "Double.sqlite3"
+        frame = dict(frames[0],parent=None,canvas=dict(plan,png=larger.as_uri()))
+        export_snapshot(dict(flow=prepared,frames=[frame],active=ids[6],destination=double_db.as_uri()),True)
+        double = run("Double.vwproject",True,double_db)["entries"][0]
+        full = root / "Double.vwproject" / double["flow"]["layers"][0]["url"]
+        assert struct.unpack(">II",full.read_bytes()[16:24]) == (256,256)
+        assert double["flow"]["width"] == 128 and double["output"] == full.name
+        print("Full-resolution source tensor retained for upscaled results OK")
+        print("Nested SQLite branches, generated results, editor segment and cursor round trip OK")
         print("SQLite snapshot, Unicode, parameters, tensors, mask and collision OK")
         with sqlite3.connect(source) as db:
             db.execute("INSERT INTO tensors SELECT 'binary_mask_98766', type, format, datatype, dim, ? "

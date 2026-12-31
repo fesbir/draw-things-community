@@ -522,6 +522,16 @@ struct NativeHistory:Codable,LocalImportRequest {
     }
     // Draw Things resolves the main slider to the highest lineage at each
     // logical time. Process timestamps in order so moved ancestors already exist.
+    // Native rows carry no explicit edge at a fork. Video Workspace also
+    // saves the parent's lineage in its own Dflat dictionary namespace.
+    var origins = [Key:Int64]()
+    for value in try db.rows("dictitem_v_dflat_internal__","WHERE __pk1 = 'video_workspace_parent'") {
+      guard try value.string(1) == "video_workspace_parent", try value.byte(3) == 1,
+        let key = try value.string(0) else { continue }
+      let parts = key.split(separator:",",omittingEmptySubsequences:false)
+      guard parts.count == 2, let line = Int64(parts[0]), let time = Int64(parts[1]), time > 0 else { continue }
+      origins[Key(lineage:line,time:time)] = try value.long(5)
+    }
     var parents = [Key:UUID](), latest = [Int64:UUID]()
     var active:UUID?, highest:Int64 = -1, finalTime:Int64 = 0
     var lineHeads = [Int64:UUID]()
@@ -681,14 +691,20 @@ struct NativeHistory:Codable,LocalImportRequest {
       var result:URL?
       if generated && !incomplete && w.hasReference {
         if planes.isEmpty { result = w.image }
-        else {
+        else if w.image == nil, planes.count == 1, let only = planes.first,
+          only.x == 0, only.y == 0, only.nativeExtent == unit.size {
+          // Retain the original PNG when the tensor already covers the canvas.
+          // Rendering at the requested canvas size would lose upscaled pixels.
+          result = only.url
+        } else {
           let url = folder.appendingPathComponent(UUID().uuidString + ".png")
           try autoreleasepool { try TensorPlacement.render(w).write(to:url) }
           result = url
         }
       }
       guard parents[key] == nil else { throw HistoryBuffer.invalid }
-      let parent = parents[Key(lineage:line,time:time-1)] ?? latest[time-1]
+      let origin = origins[key].flatMap { parents[Key(lineage:$0,time:time-1)] }
+      let parent = parents[Key(lineage:line,time:time-1)] ?? origin ?? latest[time-1]
       if time > 0 && parent == nil { warnings.insert("saltos en el historial") }
       var entry = Revision(flow:w,output:result,parent:parent,action:action)
       if textLine >= 0, !trail.isEmpty {

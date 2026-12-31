@@ -1,7 +1,9 @@
+import CryptoKit
 import DrawThingsCLILib
 import FlatBuffers
 import Foundation
 import SQLite3
+import SQLiteDflat
 import TextHistory
 
 // An independent snapshot, never an update to an existing database.
@@ -22,11 +24,63 @@ struct NativeSnapshot: Codable, LocalImportRequest {
   let mask: URL?
   let destination: URL
 
-  static func prepare(_ flow:Workflow,in folder:URL,destination:URL) throws -> Self {
+  struct Frame:Codable {
+    let id:UUID
+    let parent:UUID?
+    let date:Date
+    let generated:Bool
+    let edits:[PromptPair]?
+    let canvas:NativeSnapshot
+    var action:String?
+
+    var reason:Int32 {
+      if generated { return 1 }
+      switch action {
+      case "Imagen importada","Capa añadida": return 2
+      case "Pincel","Goma": return 3
+      case "Máscara","Máscara importada": return 4
+      case "Boceto","Boceto importado","Borrar boceto": return 5
+      case "Tablero de referencias","Referencia añadida","Referencias añadidas": return 6
+      case "Profundidad","Mapa de profundidad": return 7
+      case "Lienzo borrado","Limpieza": return 8
+      case nil: return canvas.png == nil && canvas.mask == nil ? 8 : 2
+      default: return 0
+      }
+    }
+  }
+  var frames:[Frame]?
+  var active:UUID?
+  var head:UUID?
+  var editor:PromptHistory?
+
+  static func prepare(_ archive:ProjectArchive,in folder:URL,destination:URL) throws -> Self {
+    guard let active = archive.entries.first(where:{ $0.id == archive.active }),
+      archive.entries.allSatisfy({ $0.flow.mode == .still && $0.clip == nil }) else {
+      throw TrainingError("Este historial contiene vídeo. Usa Exportar el proyecto para conservarlo.")
+    }
+    var request = Self(flow:active.flow,png:nil,mask:nil,destination:destination)
+    request.active = active.id
+    request.head = archive.head
+    request.editor = archive.editor
+    request.frames = try archive.entries.map { revision in
+      try autoreleasepool {
+        let canvas = try prepare(revision.flow,in:folder,destination:destination,result:revision.output)
+        return Frame(id:revision.id,parent:revision.parent,date:revision.date,
+          generated:revision.isGeneration,edits:revision.promptEdits,canvas:canvas,action:revision.action ?? "Edición")
+      }
+    }
+    return request
+  }
+
+  static func prepare(_ flow:Workflow,in folder:URL,destination:URL,result:URL? = nil) throws -> Self {
     guard flow.mode == .still, flow.validParameters else { throw CocoaError(.fileWriteUnknown) }
     var png:URL?, mask:URL?
-    if flow.hasReference {
-      let url = folder.appendingPathComponent("canvas.png")
+    if let result {
+      try ProjectArchive.check(result)
+      guard result.pathExtension.lowercased() == "png" else { throw CocoaError(.fileReadUnsupportedScheme) }
+      png = result
+    } else if flow.hasReference {
+      let url = folder.appendingPathComponent(UUID().uuidString + ".png")
       try composite(flow).write(to:url,options:.withoutOverwriting)
       png = url
     }
@@ -44,7 +98,13 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     } catch { print(error.localizedDescription); return 1 }
   }
 
-  private func node(hasPlane:Bool) throws -> Data {
+  private struct Position {
+    let line:Int64
+    let time:Int64
+  }
+
+  private func node(_ frame:Frame,at pos:Position,textLine:Int64,edits:Int64) throws -> Data {
+    let hasPlane = png != nil || mask != nil
     let w = flow, e = w.extras ?? EngineOptions()
     var b = FlatBufferBuilder()
     var refs = [Int:Offset]()
@@ -84,14 +144,17 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     }
     let start = b.startTable(with:123)
     for slot in refs.keys.sorted() { if let offset = refs[slot] { b.ref(slot,offset) } }
-    b.put(0,Int64(0)); b.put(1,Int64(hasPlane ? 1 : 0))
+    b.put(0,pos.line); b.put(1,pos.time)
     b.put(2,UInt16(w.width/64)); b.put(3,UInt16(w.height/64))
     b.put(4,UInt32(w.seed)); b.put(5,UInt32(w.steps))
     b.put(6,Float(w.guidance ?? 1)); b.put(7,Float(w.strength ?? 1))
-    b.put(11,Int64(Date().timeIntervalSince1970 * 1_000_000))
-    b.put(12,Int64(0)); b.put(13,Int64(0)); b.put(15,Int8(w.sampler ?? 0))
+    guard let stamp = Int64(exactly:(frame.date.timeIntervalSince1970 * 1_000_000).rounded()) else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    b.put(11,stamp)
+    b.put(12,edits); b.put(13,textLine); b.put(15,Int8(w.sampler ?? 0))
     b.put(16,e.hiresFix); b.put(17,e.hiresFixWidth.map { $0/64 }); b.put(18,e.hiresFixHeight.map { $0/64 })
-    b.put(23,false); b.put(25,Int8(w.effectiveNoiseMode?.rawValue ?? 0))
+    b.put(23,frame.generated); b.put(25,Int8(w.effectiveNoiseMode?.rawValue ?? 0))
     b.put(26,e.clipSkip.map(UInt32.init)); b.put(38,e.negativePromptForImagePrior)
     b.put(39,e.imagePriorSteps); b.put(40,Int32(hasPlane ? 1 : 0)); b.put(44,Int32(120))
     b.put(46,e.originalImageHeight.map(UInt32.init)); b.put(47,e.originalImageWidth.map(UInt32.init))
@@ -112,7 +175,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     b.put(91,e.teaCacheStart); b.put(92,e.teaCacheEnd); b.put(94,e.teaCache)
     b.put(95,w.encoderPrompts?.t5?.enabled); b.put(97,e.teaCacheMaxSkipSteps)
     b.put(102,(e.causalInference ?? 0) > 0); b.put(103,e.causalInference); b.put(104,e.causalInferencePad)
-    b.put(105,e.cfgZeroStar); b.put(106,e.cfgZeroInitSteps); b.put(108,Int32(hasPlane ? 2 : 8))
+    b.put(105,e.cfgZeroStar); b.put(106,e.cfgZeroInitSteps); b.put(108,frame.reason)
     b.put(109,Int8(["disabled","h264","h265","jpeg"].firstIndex(of:e.compressionArtifacts ?? "disabled") ?? 0))
     b.put(112,Int8(e.colorCalibration == "lab" ? 1 : 0)); b.put(113,e.expandPromptToJson)
     b.put(115,e.usesSolAttention); b.put(116,e.solAttentionStart); b.put(118,e.snapback); b.put(122,e.snapbackShadeMatch)
@@ -133,10 +196,10 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     return b.data
   }
 
-  private func plane(_ image:Int64,_ mask:Int64) -> Data {
+  private func plane(_ image:Int64,_ mask:Int64,at pos:Position) -> Data {
     var b = FlatBufferBuilder()
     let start = b.startTable(with:15)
-    b.put(0,Int64(0)); b.put(1,Int64(1)); b.put(2,Int64(0))
+    b.put(0,pos.line); b.put(1,pos.time); b.put(2,Int64(0))
     b.put(5,Int32(flow.width)); b.put(6,Int32(flow.height)); b.put(7,Int32(120))
     b.put(8,image); b.put(9,mask)
     let root = b.done(start)
@@ -144,32 +207,143 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     return b.data
   }
 
+  // Draw Things seeks to the highest lineage at a given logical time.
+  // Assign the entire preferred path first, then each remaining stem up to
+  // its already assigned ancestor. Never infer a parent from the date.
+  private func positions(_ items:[Frame],selected:UUID) throws -> [UUID:Position] {
+    let invalid = TrainingError("No se puede reconstruir el árbol de versiones.")
+    guard !items.isEmpty, items.count <= 50_000, Set(items.map(\.id)).count == items.count,
+      Set(items.map { $0.canvas.flow.id }).count == 1 else { throw invalid }
+    let byID = Dictionary(uniqueKeysWithValues:items.map { ($0.id,$0) })
+    let parents = Set(items.compactMap(\.parent))
+    guard byID[selected] != nil, parents.allSatisfy({ byID[$0] != nil }) else { throw invalid }
+    var children = [UUID:UUID]()
+    for item in items.reversed() {
+      if let parent = item.parent { children[parent] = item.id }
+    }
+    var tip = head ?? selected
+    var seen = Set<UUID>()
+    while let next = children[tip] {
+      guard seen.insert(tip).inserted else { throw invalid }
+      tip = next
+    }
+    let tips = items.filter { !parents.contains($0.id) && $0.id != tip }.map(\.id)
+    var result = [UUID:Position]()
+    for (i,end) in ([tip] + tips).enumerated() {
+      var path = [UUID]()
+      var node:UUID? = end
+      while let id = node, result[id] == nil {
+        guard let frame = byID[id], path.count < items.count else { throw invalid }
+        path.append(id)
+        node = frame.parent
+      }
+      var time = node.flatMap { result[$0]?.time }.map { $0+1 } ?? 0
+      for id in path.reversed() {
+        result[id] = Position(line:Int64(tips.count-i),time:time)
+        time += 1
+      }
+      if i == 0 && result[selected] == nil { throw invalid }
+    }
+    guard result.count == items.count else { throw invalid }
+    return result
+  }
+
   private func write() throws {
     let fm = FileManager.default
-    guard flow.mode == .still, flow.validParameters, flow.modelDisabled || Preset.validFile(flow.model),
-      destination.isFileURL, destination.pathExtension == "sqlite3",
+    guard destination.isFileURL, destination.pathExtension == "sqlite3",
       !fm.fileExists(atPath:destination.path) else { throw CocoaError(.fileWriteInvalidFileName) }
-    if let png { try ProjectArchive.check(png) }
-    let binary = try mask.map { try NativeMask(reading:$0) }
-    if let binary, binary.width != flow.width || binary.height != flow.height { throw CocoaError(.fileReadCorruptFile) }
+    let single = Frame(id:UUID(),parent:nil,date:Date(),generated:false,edits:nil,canvas:self)
+    let items = frames ?? [single]
+    let selected = active ?? single.id
+    var addresses = try positions(items,selected:selected)
+    if frames == nil && (png != nil || mask != nil) {
+      addresses[selected] = Position(line:0,time:1)
+    }
+    guard editor?.valid != false, let cursor = addresses[selected] else { throw CocoaError(.fileWriteUnknown) }
     let folder = destination.deletingLastPathComponent().appendingPathComponent(".vw-" + UUID().uuidString)
     try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
     defer { try? fm.removeItem(at:folder) }
     let file = folder.appendingPathComponent("snapshot.sqlite3")
-    let imageID = png == nil ? 0 : Int64.random(in:100_000_000...299_999_999)
-    let maskID = binary == nil ? 0 : Int64.random(in:300_000_000...599_999_999)
-    let hasPlane = imageID != 0 || maskID != 0
-    if hasPlane {
-      try DrawThingsCLI.writeHistoryCanvas(database:file,png:png,mask:binary?.bytes,
-        width:flow.width,height:flow.height,imageID:imageID,maskID:maskID)
+    var tensors = [(Int64,Int64)]()
+    var images = [SHA256.Digest:Int64](), masks = [SHA256.Digest:Int64]()
+    for (index,item) in items.enumerated() {
+      let canvas = item.canvas, w = canvas.flow
+      guard w.mode == .still, w.validParameters, w.modelDisabled || Preset.validFile(w.model),
+        canvas.frames == nil, !item.generated || canvas.png != nil else { throw CocoaError(.fileWriteUnknown) }
+      if let png = canvas.png { try ProjectArchive.check(png) }
+      let binary = try canvas.mask.map { try NativeMask(reading:$0) }
+      if let binary, binary.width != w.width || binary.height != w.height { throw CocoaError(.fileReadCorruptFile) }
+      // Pixel-identical files may be referenced by many text-only revisions.
+      var imageID:Int64 = 0, maskID:Int64 = 0
+      var newImage:URL?, newMask:[UInt8]?
+      if let url = canvas.png {
+        let key = SHA256.hash(data:try Data(contentsOf:url,options:.mappedIfSafe))
+        if let existing = images[key] { imageID = existing }
+        else {
+          imageID = Int64(100_000_000 + index)
+          images[key] = imageID
+          newImage = url
+        }
+      }
+      if let binary {
+        var digest = SHA256()
+        digest.update(data:Data("\(w.width)x\(w.height):".utf8))
+        digest.update(data:Data(binary.bytes))
+        let key = digest.finalize()
+        if let existing = masks[key] { maskID = existing }
+        else {
+          maskID = Int64(300_000_000 + index)
+          masks[key] = maskID
+          newMask = binary.bytes
+        }
+      }
+      if newImage != nil || newMask != nil {
+        try DrawThingsCLI.writeHistoryCanvas(database:file,png:newImage,mask:newMask,
+          width:w.width,height:w.height,imageID:imageID,maskID:maskID)
+      }
+      tensors.append((imageID,maskID))
     }
-    try records(file,hasPlane:hasPlane,image:imageID,mask:maskID)
+    try records(file,items:items,addresses:addresses,tensors:tensors,cursor:cursor)
     guard !fm.fileExists(atPath:file.path+"-wal"), !fm.fileExists(atPath:file.path+"-journal")
     else { throw CocoaError(.fileWriteUnknown) }
     try fm.moveItem(at:file,to:destination)
   }
 
-  private func records(_ file:URL,hasPlane:Bool,image:Int64,mask:Int64) throws {
+  // TextHistoryManager stores at most 50 UTF-16 edits per segment.
+  private func textRows(_ pairs:[PromptPair],line:Int64,cursor:Int,
+    insert:(Int64,Data) throws -> Void) throws -> Int64 {
+    guard pairs.indices.contains(cursor), pairs.count <= 100,
+      pairs.allSatisfy({ $0.positive.utf8.count <= 256_000 && $0.negative.utf8.count <= 256_000 })
+    else { throw CocoaError(.fileWriteUnknown) }
+    var start = pairs[0], current = start
+    var edits = [TextModification]()
+    var time:Int64 = 0, offset:Int64 = 0
+    func flush() throws {
+      let node = TextHistoryNode(lineage:line,logicalTime:time,startEdits:time*50,
+        startPositiveText:start.positive,startNegativeText:start.negative,modifications:edits)
+      try insert(time,node.toData())
+      time += 1
+      start = current
+      edits.removeAll()
+    }
+    for (index,pair) in pairs.enumerated() {
+      for negative in [false,true] {
+        let old = negative ? current.negative : current.positive
+        let value = negative ? pair.negative : pair.positive
+        guard old != value else { continue }
+        edits.append(TextModification(type:negative ? .negativeText : .positiveText,
+          range:TextRange(location:0,length:Int32(old.utf16.count)),text:value))
+        if negative { current.negative = value } else { current.positive = value }
+        if edits.count == 50 { try flush() }
+      }
+      if index == cursor { offset = time*50 + Int64(edits.count) }
+    }
+    try flush()
+    return offset
+  }
+
+  private func records(_ file:URL,items:[Frame],addresses:[UUID:Position],
+    tensors:[(Int64,Int64)],cursor:Position) throws {
     var db:OpaquePointer?
     defer { sqlite3_close(db) }
     let error = CocoaError(.fileWriteUnknown)
@@ -177,26 +351,62 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     func sql(_ command:String) throws {
       guard sqlite3_exec(db,command,nil,nil,nil) == SQLITE_OK else { throw error }
     }
-    func insert(_ name:String,_ time:Int,_ data:Data) throws {
-      let plane = name == "tensordata"
-      let index = plane ? ", __pk2 INTEGER" : ""
-      let keys = plane ? "__pk0,__pk1,__pk2" : "__pk0,__pk1"
-      try sql("CREATE TABLE \(name)(rowid INTEGER PRIMARY KEY AUTOINCREMENT,__pk0 INTEGER,__pk1 INTEGER\(index),p BLOB,UNIQUE(\(keys)))")
+    var totals = [String:Int]()
+    func insert(_ name:String,_ keys:String,_ data:Data) throws {
       var stmt:OpaquePointer?
       defer { sqlite3_finalize(stmt) }
-      let values = plane ? "0,1,0" : "0,\(time)"
-      guard data.count <= 16 << 20,
-        sqlite3_prepare_v2(db,"INSERT INTO \(name)(\(keys),p) VALUES(\(values),?)",-1,&stmt,nil) == SQLITE_OK else { throw error }
+      totals[name,default:0] += data.count
+      guard data.count <= 16 << 20, totals[name,default:0] <= ProjectArchive.limit,
+        sqlite3_prepare_v2(db,"INSERT INTO \(name) VALUES(NULL,\(keys),?)",-1,&stmt,nil) == SQLITE_OK else { throw error }
       try data.withUnsafeBytes { bytes in
         guard sqlite3_bind_blob(stmt,1,bytes.baseAddress,Int32(bytes.count),unsafeBitCast(-1,to:sqlite3_destructor_type.self)) == SQLITE_OK,
           sqlite3_step(stmt) == SQLITE_DONE else { throw error }
       }
     }
+    // Only fixed internal identifiers and numeric addresses enter the key columns.
+    func bookmark(_ name:String,_ value:Int64,namespace:String = "") throws {
+      let item = DictItem(key:name,namespace:namespace,valueType:.longValue,longValue:value)
+      try insert("dictitem_v_dflat_internal__","'\(name)','\(namespace)'",item.toData())
+    }
     try sql("PRAGMA journal_mode=DELETE; BEGIN IMMEDIATE")
-    let text = TextHistoryNode(lineage:0,logicalTime:0,startPositiveText:flow.prompt,startNegativeText:flow.negative)
-    try insert("texthistorynode",0,text.toData())
-    try insert("tensorhistorynode",hasPlane ? 1 : 0,try node(hasPlane:hasPlane))
-    if hasPlane { try insert("tensordata",1,plane(image,mask)) }
+    for name in ["texthistorynode","tensorhistorynode","tensordata","dictitem_v_dflat_internal__"] {
+      let plane = name == "tensordata"
+      let type = name == "dictitem_v_dflat_internal__" ? "TEXT" : "INTEGER"
+      let index = plane ? ", __pk2 INTEGER" : ""
+      let keys = plane ? "__pk0,__pk1,__pk2" : "__pk0,__pk1"
+      try sql("CREATE TABLE \(name)(rowid INTEGER PRIMARY KEY AUTOINCREMENT,__pk0 \(type),__pk1 \(type)\(index),p BLOB,UNIQUE(\(keys)))")
+    }
+    var textCursor:Int64 = 0, textLine:Int64 = 0
+    for (i,item) in items.enumerated() {
+      guard let pos = addresses[item.id] else { throw error }
+      let canvas = item.canvas, line = Int64(i)
+      let pairs = (item.edits ?? []) + [canvas.flow.texts]
+      let count = try textRows(pairs,line:line,cursor:pairs.count-1) { time,data in
+        try insert("texthistorynode","\(line),\(time)",data)
+      }
+      if item.id == active { textCursor = count; textLine = line }
+      let key = "\(pos.line),\(pos.time)"
+      try insert("tensorhistorynode",key,try canvas.node(item,at:pos,textLine:line,edits:count))
+      let (image,mask) = tensors[i]
+      if image != 0 || mask != 0 {
+        try insert("tensordata",key+",0",canvas.plane(image,mask,at:pos))
+      }
+      if let parent = item.parent, let origin = addresses[parent], origin.line != pos.line {
+        try bookmark(key,origin.line,namespace:"video_workspace_parent")
+      }
+    }
+    if frames != nil {
+      if let editor {
+        textLine = Int64(items.count)
+        textCursor = try textRows(editor.items,line:textLine,cursor:editor.index) { time,data in
+          try insert("texthistorynode","\(textLine),\(time)",data)
+        }
+      }
+      try bookmark("image_seek_to",cursor.time)
+      try bookmark("image_seek_to_lineage",cursor.line)
+      try bookmark("text_seek_to",textCursor)
+      try bookmark("text_seek_to_lineage",textLine)
+    }
     try sql("COMMIT")
   }
 }

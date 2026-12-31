@@ -23,6 +23,7 @@ extension Workspace {
     Button("Exportar el proyecto…") { exportProject(flow,history:true) }
     if flow.mode == .still {
       Button("Exportar instantánea SQLite…") { exportSnapshot(flow) }
+      Button("Exportar historial SQLite…") { exportSnapshot(flow,history:true) }
     }
     Button("Comenzar un nuevo proyecto") { newProject() }
     Divider()
@@ -116,16 +117,29 @@ extension Workspace {
     }
   }
 
-  private func exportSnapshot(_ item:Workflow) {
+  private func exportSnapshot(_ item:Workflow,history:Bool = false) {
     guard !session.running, !session.transferring, item.mode == .still else { return }
     let panel = NSOpenPanel()
     panel.canChooseFiles = false
     panel.canChooseDirectories = true
-    panel.title = "Exportar instantánea SQLite experimental"
+    panel.title = history ? "Exportar historial SQLite experimental" : "Exportar instantánea SQLite experimental"
     panel.prompt = "Exportar copia"
-    panel.message = "Se guardarán el lienzo de entrada con transparencia, la máscara visible, los textos y los ajustes. Se combinarán las capas. Para guardar el historial, archivos auxiliares y resultados usa Exportar el proyecto."
+    panel.message = history
+      ? "Se incluirán las ramas, los resultados de imagen y el historial de texto. Cada versión combina las capas visibles en un plano. Para conservar archivos auxiliares, capas editables y clips, exporta el proyecto completo."
+      : "Se guardarán el lienzo de entrada con transparencia, la máscara visible, los textos y los ajustes. Se combinarán las capas. Para guardar el historial, archivos auxiliares y resultados usa Exportar el proyecto."
     guard panel.runModal() == .OK, let folder = panel.url else { return }
-    let file = folder.appendingPathComponent("Lienzo-" + UUID().uuidString.prefix(8) + ".sqlite3")
+    let prefix = history ? "Historial-" : "Lienzo-"
+    let file = folder.appendingPathComponent(prefix + UUID().uuidString.prefix(8) + ".sqlite3")
+    let archive:ProjectArchive? = {
+      guard history else { return nil }
+      var project = session.archive(item,history:true)
+      if item.id == flow.id {
+        project.editor = session.textHistory.including(item.texts)
+      } else if project.editor == nil, let current = project.entries.first(where:{ $0.id == project.active }) {
+        project.editor = ProjectHistory(project.entries,project:item.id).prompts(at:current.id,current:current.flow.texts)
+      }
+      return project
+    }()
     session.transferring = true
     Task { @MainActor in
       defer { session.transferring = false }
@@ -135,12 +149,13 @@ extension Workspace {
         try fm.createDirectory(at:temp,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         defer { try? fm.removeItem(at:temp) }
         let request = try await Task.detached(priority:.utility) {
-          try NativeSnapshot.prepare(item,in:temp,destination:file)
+          if let archive { return try NativeSnapshot.prepare(archive,in:temp,destination:file) }
+          return try NativeSnapshot.prepare(item,in:temp,destination:file)
         }.value
         _ = try await request.execute(command:"--workspace-history-export")
-        session.status = "Instantánea SQLite exportada"
+        session.status = history ? "Historial SQLite exportado" : "Instantánea SQLite exportada"
         NSWorkspace.shared.activateFileViewerSelecting([file])
-      } catch { session.status = "No se pudo exportar la instantánea. " + error.localizedDescription }
+      } catch { session.status = "No se pudo exportar la copia SQLite. " + error.localizedDescription }
     }
   }
 
@@ -186,6 +201,7 @@ extension Workspace {
     Button("Exportar solo esta versión…") { exportProject(item,history:false) }
     if item.mode == .still {
       Button("Exportar instantánea SQLite…") { exportSnapshot(item) }
+      Button("Exportar historial SQLite…") { exportSnapshot(item,history:true) }
     }
     Button("Renombrar") { editName(item) }
     Button("Duplicar") { duplicateProject(item,name:item.name + " · copia",asFlow:false) }
@@ -245,7 +261,11 @@ extension Workspace {
         }
       }
       if flow.mode == .still {
-        Card("Intercambio SQLite","Copia experimental del lienzo de entrada, la máscara y los ajustes de imagen. Para conservar capas, referencias e historial, exporta el proyecto completo.",symbol:"externaldrive") {
+        Card("Intercambio SQLite","Guarda una instantánea del lienzo o el historial con sus ramas. Las capas visibles se combinan por versión. Formato experimental para proyectos de imagen.",symbol:"externaldrive") {
+          Button { exportSnapshot(flow,history:true) } label: {
+            Label("Exportar historial…",systemImage:"clock.arrow.circlepath")
+              .frame(maxWidth:.infinity).contentShape(Rectangle())
+          }.buttonStyle(.plain).well()
           Button { exportSnapshot(flow) } label: {
             Label("Exportar instantánea…",systemImage:"square.and.arrow.up")
               .frame(maxWidth:.infinity).contentShape(Rectangle())
