@@ -350,6 +350,17 @@ struct NativeHistory:Codable,LocalImportRequest {
       let mask:Int64
       let placement:TensorPlacement?
     }
+    var boards = [Key:[(id:Int64,weight:Double)]]()
+    var moodIDs = Set<Int64>()
+    for row in try db.rows("tensormoodboarddata","ORDER BY __pk0, __pk1, __pk2") {
+      let key = try Key(lineage:row.long(0),time:row.long(1))
+      let id = try row.long(3), weight = try row.real(4)
+      guard id > 0, (0...2).contains(weight) else { warnings.insert("pesos del tablero"); continue }
+      boards[key,default:[]].append((id,weight))
+      moodIDs.insert(id)
+    }
+    let moods = !moodIDs.isEmpty && db.contains("tensors")
+      ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:moodIDs,moodboard:true) : [:]
     var layers = [Key:[Plane]]()
     var ids = Set<Int64>(), maskSet = Set<Int64>()
     for item in try db.rows("tensordata","ORDER BY __pk0, __pk1, __pk2") {
@@ -442,9 +453,16 @@ struct NativeHistory:Codable,LocalImportRequest {
         incomplete = true
         warnings.insert("capas ausentes")
       }
-      if try row.number(58) > 0 { warnings.insert("tablero de referencias") }
+      let moodCount = try row.number(58)
+      if moodCount > 0 {
+        let board = (boards[key] ?? []).compactMap { item in
+          moods[item.id].map { Workflow.Mood(url:$0,weight:item.weight) }
+        }
+        if !board.isEmpty { w.moodboard = board }
+        if board.count != moodCount { warnings.insert("tablero de referencias") }
+      }
       let generated = try row.byte(23,1) != 0
-      let actions = ["Edición","Generación","Imagen importada","Pincel","Máscara","Boceto","Referencias","Profundidad","Lienzo borrado"]
+      let actions = ["Edición","Generación","Imagen importada","Pincel","Máscara","Boceto","Tablero de referencias","Profundidad","Lienzo borrado"]
       let reason = try row.number(108)
       let action = actions.indices.contains(reason) && reason > 0 ? actions[reason] : (generated ? "Generación" : "Edición")
       var result:URL?

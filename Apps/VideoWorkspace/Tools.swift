@@ -10,11 +10,12 @@ extension Workspace {
         Menu {
           Button("Herramientas") { right = 0 }
           Button("Capas") { right = 1 }
+          Button("Tablero de referencias") { right = 4 }
           Button("Rendimiento") { right = 2 }
           Button("Historial de Versiones") { historyGallery = true }
           Button("Árbol de versiones") { right = 3 }
         } label: {
-          Text(["Herramientas","Capas","Rendimiento","Árbol de versiones"][right])
+          Text(["Herramientas","Capas","Rendimiento","Árbol de versiones","Referencias"][right])
             .font(.system(size:14,weight:.semibold))
         }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Cambiar panel")
         Spacer()
@@ -23,10 +24,22 @@ extension Workspace {
       Divider()
       ScrollView {
         VStack(spacing:10) {
-          if right == 3 { versions.disabled(session.running) }
+          if right == 4 { moodboard.disabled(session.running) }
+          else if right == 3 { versions.disabled(session.running) }
           else if right == 2 { monitor }
           else if right == 1 { layers.disabled(session.running) }
           else {
+            if let board = flow.moodboard, !board.isEmpty {
+              Button { right = 4 } label: {
+                HStack {
+                  Image(systemName:"photo.stack")
+                  Text("Referencias").fontWeight(.semibold)
+                  Spacer()
+                  Text("\(flow.activeMoods.count)/\(board.count)").monospacedDigit()
+                  Image(systemName:"chevron.right").font(.caption)
+                }.well()
+              }.buttonStyle(.plain).help("Abrir tablero de referencias")
+            }
             AnalysisCards(session:session)
             versions.disabled(session.running)
           }

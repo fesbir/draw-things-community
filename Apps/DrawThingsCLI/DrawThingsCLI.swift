@@ -4556,6 +4556,9 @@ extension DrawThingsCLI {
         backend.cloudCompute = try context.cloudAPIKey(prepareIfNeeded: false) != nil
         backend.automaticCloudCompute = backend.cloudCompute
       }
+      if !context.workspaceMoodboard.isEmpty && backend.isRemoteOrCloud {
+        throw ValidationError("El tablero de referencias requiere ejecución local.")
+      }
       if execution.estimate {
         struct EstimateOutput: Encodable {
           let model: String
@@ -4565,7 +4568,7 @@ extension DrawThingsCLI {
         let computeUnits = ComputeUnits.from(
           configuration, hasImage: hasCanvas,
           imageFrames: imageInput.video == nil ? 1 : Int(configuration.numFrames),
-          shuffleCount: moodboardIndices.count)
+          shuffleCount: moodboardIndices.count + context.workspaceMoodboard.count)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(
@@ -4620,7 +4623,7 @@ extension DrawThingsCLI {
         for control in configuration.controls where control.weight > 0 {
           let result = ImageGeneratorUtils.canInjectControls(
             hasImage: hasCanvas, hasDepth: false, hasHints: [], hasCustom: context.controlImage != nil,
-            shuffleCount: moodboardIndices.count, controls: [control], version: modelSpecification.version,
+            shuffleCount: moodboardIndices.count + context.workspaceMoodboard.count, controls: [control], version: modelSpecification.version,
             memorizedBy: Set(files))
           guard result.injectControls || result.injectT2IAdapters || result.injectAttentionKVs ||
             result.injectPrompts || !result.injectIPAdapterLengths.isEmpty else {
@@ -4673,9 +4676,10 @@ extension DrawThingsCLI {
         let hint = try loadInputImageTensor(path: url.path, imageWidth: canvasWidth, imageHeight: canvasHeight)
         hints.append((.custom, [(hint as AnyTensor, Float(1))]))
       }
-      if !moodboardImages.isEmpty {
-        hints.append((.shuffle, moodboardImages.map { ($0 as AnyTensor, Float(1)) }))
-      }
+      var weighted = moodboardImages.map { ($0 as AnyTensor, Float(1)) }
+      weighted += try DrawThingsCLI.workspaceHints(context.workspaceMoodboard,
+        width:canvasWidth,height:canvasHeight,preserveAlpha:modelSpecification.version == .qwenImage2_1)
+      if !weighted.isEmpty { hints.append((.shuffle,weighted)) }
 
       if backend.isRemoteOrCloud {
         let runner = RemoteGenerationRunner(context: context, backendOptions: backend)
@@ -5480,6 +5484,30 @@ private func validateVideoOutputOptions(outputPath: String, videoFormat: VideoEx
     throw ValidationError("--video-format can only be used with .mov or .mp4 output")
   default:
     return
+  }
+}
+
+extension DrawThingsCLI {
+  // Independent of --image, whose first argument may become the canvas. Preserve
+  // the full source aspect ratio even when the canvas itself needs --crop.
+  public static func workspaceHints(_ inputs:[(URL,Float)],width:Int,height:Int,
+    preserveAlpha:Bool = false) throws -> [(AnyTensor,Float)] {
+    try inputs.map { url, weight in
+      guard url.isFileURL, weight.isFinite, weight > 0, weight <= 2,
+        (1...16384).contains(width), (1...16384).contains(height)
+      else { throw ValidationError("Referencia o peso no válido en el tablero.") }
+      let size = try inputImageSize(path:url.path)
+      guard size.width > 0, size.height > 0, size.width <= 64_000_000 / size.height
+      else { throw ValidationError("Imagen de referencia demasiado grande.") }
+      let scale = max(Double(width)/Double(size.width),Double(height)/Double(size.height))
+      let w = Int((Double(size.width)*scale).rounded())
+      let h = Int((Double(size.height)*scale).rounded())
+      guard w > 0, h > 0, w <= 64_000_000 / h else {
+        throw ValidationError("La proporción de la referencia excede el límite de memoria.")
+      }
+      let tensor = try loadInputImageTensor(path:url.path,imageWidth:w,imageHeight:h,preserveAlpha:preserveAlpha)
+      return (tensor as AnyTensor,weight)
+    }
   }
 }
 
@@ -6719,11 +6747,11 @@ extension DrawThingsCLI {
   }
 
   // Read only the staged project, never the user's live database.
-  public static func historyImages(database:URL,folder:URL,ids:Set<Int64>) throws -> [Int64:URL] {
+  public static func historyImages(database:URL,folder:URL,ids:Set<Int64>,moodboard:Bool = false) throws -> [Int64:URL] {
     var images = [Int64:URL]()
     try DynamicGraph().openStore(database.path,flags:.readOnly) { store in
       for id in ids where id > 0 {
-        guard let raw = store.read("tensor_history_\(id)",codec:[.fpzip,.zip]) else { continue }
+        guard let raw = store.read((moodboard ? "shuffle_" : "tensor_history_") + String(id),codec:[.fpzip,.zip]) else { continue }
         let tensor = Tensor<FloatType>(from:raw)
         let shape = try imageTensorShape(tensor)
         guard (1...16384).contains(shape.width), (1...16384).contains(shape.height),

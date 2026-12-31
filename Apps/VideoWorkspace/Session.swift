@@ -517,7 +517,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     else { return "Falta una versión del proyecto" }
     if trash.contains(request.id.uuidString) { return "Proyecto en la papelera" }
     if !request.ready { return "Revisa los ajustes del flujo" }
-    var inputs = [URL]()
+    var inputs = request.activeMoods.map(\.url)
     if request.usesCanvas {
       inputs += [request.image,request.maskImage].compactMap { $0 }
       inputs += (request.strokes ?? []).compactMap(\.clip)
@@ -641,6 +641,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
         canvasMask: mask, workspaceControls: request.hasActiveControls,
         controlImage: request.hasActiveControls ? request.controlImage : nil,
+        workspaceMoodboard:request.boardInputs,
         imageGenerationEvent: { [weak self] event in
           if case .segmentStarted = event { clock.mark("segment"); return }
           guard case let .progress(_,mark,marks,_) = event else { return }

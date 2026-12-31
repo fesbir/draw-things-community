@@ -10,7 +10,7 @@ from pathlib import Path
 import flatbuffers
 
 
-def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_line=0):
+def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_line=0, moods=0):
     b = flatbuffers.Builder(1024)
     model = b.CreateString("sample.ckpt")
     prompt = b.CreateString("direct")
@@ -38,6 +38,7 @@ def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_lin
         b.PrependInt32Slot(42, 32, 0)
         b.PrependInt32Slot(43, 16, 0)
         b.PrependInt32Slot(44, 240, 120)
+    b.PrependInt32Slot(58, moods, 0)
     b.PrependInt64Slot(11, 1750000000000000 + seed, 0)
     b.PrependInt64Slot(12, edit, -1)
     b.PrependInt64Slot(13, text_line, -1)
@@ -255,6 +256,29 @@ if __name__ == "__main__":
         db.commit()
         db.close()
         print("Saved image and text cursors, branch selection, namespace and mixed segments OK")
+        db = sqlite3.connect(source)
+        db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=0 AND __pk1=0", (node(0,0,1,0,moods=2),))
+        db.execute("CREATE TABLE tensormoodboarddata(__pk0 INTEGER, __pk1 INTEGER, __pk2 INTEGER, p BLOB)")
+        for index, weight in [(1,1.25), (0,0.625)]:
+            builder = flatbuffers.Builder(128)
+            builder.StartObject(5)
+            builder.PrependInt64Slot(2,index,0)
+            builder.PrependInt64Slot(3,12345,0)
+            builder.PrependFloat32Slot(4,weight,0)
+            builder.Finish(builder.EndObject())
+            db.execute("INSERT INTO tensormoodboarddata VALUES(0,0,?,?)", (index,builder.Output()))
+        db.execute("INSERT INTO tensors SELECT 'shuffle_12345',type,format,datatype,dim,data FROM tensors WHERE name='tensor_history_12345'")
+        db.commit()
+        db.close()
+        board = run("Board.vwproject", True)
+        assert board["format"] == 5
+        base = next(e["flow"] for e in board["entries"] if e["flow"]["seed"] == 1)
+        assert not base.get("image") and not base.get("layers")
+        assert [item["weight"] for item in base["moodboard"]] == [0.625,1.25]
+        names = {item["url"] for item in base["moodboard"]}
+        assert len(names) == 1 and (root / "Board.vwproject" / names.pop()).is_file()
+        assert all(not e["flow"].get("moodboard") for e in board["entries"] if e["flow"]["seed"] != 1)
+        print("Native moodboard order, weights, shared tensor and lineage OK")
         wal = root / "Studio.sqlite3-wal"
         wal.touch()
         run("Active", False)

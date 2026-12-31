@@ -116,6 +116,26 @@ struct Workflow: Codable, Identifiable, Equatable {
   var controls: [String: Double]?
   var controlSettings: [String:ControlSettings]?
   var controlImage: URL?
+  struct Mood: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var url:URL
+    var weight:Double = 1
+    var enabled = true
+  }
+  var moodboard:[Mood]?
+  var boardValid:Bool {
+    let items = moodboard ?? []
+    return Set(items.map(\.id)).count == items.count &&
+      items.allSatisfy { (0...2).contains($0.weight) }
+  }
+  var activeMoods:[Mood] { (moodboard ?? []).filter { $0.enabled && $0.weight > 0 } }
+  var boardInputs:[(URL,Float)] { activeMoods.map { ($0.url,Float($0.weight)) } }
+  mutating func moveMood(_ id:UUID,by step:Int) {
+    guard var items = moodboard, let i = items.firstIndex(where:{ $0.id == id }),
+      items.indices.contains(i+step) else { return }
+    items.swapAt(i,i+step)
+    moodboard = items
+  }
   var tiles: Bool?
   var decodeGeometry: TileGeometry?
   var diffusionTiles: Bool?
@@ -202,7 +222,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var hasActiveControls: Bool { controls?.values.contains(where:{ $0 > 0 }) == true }
   var usesCanvas: Bool {
     if mode == .textVideo { return false }
-    return mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && controlImage == nil)
+    return mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && controlImage == nil && (hasReference || activeMoods.isEmpty))
   }
   struct Stroke: Codable, Equatable {
     var points: [CGPoint]
@@ -306,7 +326,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     if mode == .still { strength = previousStrength }
   }
   var validParameters: Bool {
-    guard (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
+    guard boardValid, (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
       Self.seedRange.contains(seed), (1...100).contains(steps),
       imageSize.valid else { return false }
     guard (0...30).contains(shift ?? 1), (0...1).contains(strength ?? 1), (0...50).contains(guidance ?? 1),
@@ -325,7 +345,7 @@ struct Workflow: Codable, Identifiable, Equatable {
       !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     if mode == .still { return !usesCanvas || hasReference }
     guard frameChoices.contains(frames) else { return false }
-    if mode == .textVideo { return !hasActiveControls || controlImage != nil }
+    if mode == .textVideo { return !hasActiveControls || controlImage != nil || !activeMoods.isEmpty }
     guard hasReference else { return false }
     if mode == .joint { return video != nil && audio != nil && frames >= 22 }
     if mode == .motion { return video != nil && frames >= 22 }
@@ -368,6 +388,7 @@ struct Workflow: Codable, Identifiable, Equatable {
       throw CocoaError(.fileReadUnknown)
     }
     var files = [models.appendingPathComponent(model)]
+    files += activeMoods.map(\.url)
     if hasActiveControls, let controlImage { files.append(controlImage) }
     var args = ["generate", "--local", "--offline", "--no-download-missing", "--models-dir", models.path,
       "--model", model, "--width", String(width), "--height", String(height),

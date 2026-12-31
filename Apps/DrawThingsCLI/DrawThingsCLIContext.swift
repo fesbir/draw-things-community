@@ -48,6 +48,7 @@ public final class DrawThingsCLIContext {
   let canvasMask: (width: Int, height: Int, bytes: [UInt8])?
   let workspaceControls: Bool
   let controlImage: URL?
+  let workspaceMoodboard: [(URL,Float)]
   var offline = false
 
   public init(
@@ -57,6 +58,7 @@ public final class DrawThingsCLIContext {
     resolvePath: @escaping (String) -> String,
     canvasMask: (width: Int, height: Int, bytes: [UInt8])? = nil,
     workspaceControls: Bool = false, controlImage: URL? = nil,
+    workspaceMoodboard: [(URL,Float)] = [],
     cancellationRequested: @escaping () -> Bool = { false },
     accountProvider: ToolAccountProvider? = nil,
     resolveModelsDirectory: ((URL?, @escaping (Result<URL, Error>) -> Void) -> Void)? = nil,
@@ -67,6 +69,7 @@ public final class DrawThingsCLIContext {
     self.canvasMask = canvasMask
     self.workspaceControls = workspaceControls
     self.controlImage = controlImage
+    self.workspaceMoodboard = workspaceMoodboard
     self.input = input
     self.output = output
     self.error = error

@@ -3,7 +3,7 @@ import SwiftUI
 import Photos
 import PhotosUI
 
-enum ImageDestination { case base, mask, layer }
+enum ImageDestination { case base, mask, layer, mood }
 
 struct PhotoSelection: ViewModifier {
   @Binding var presented: Bool
@@ -30,6 +30,12 @@ extension Workspace {
     }
     switch destination {
     case .base: session.setImage(url)
+    case .mood:
+      guard session.preserveChanges() else { return }
+      session.flow.moodboard = (flow.moodboard ?? []) + [Workflow.Mood(url:url)]
+      session.record(action:"Referencia añadida")
+      right = 4
+      panels.open(.tools)
     case .layer:
       guard session.record() else { return }
       if !flow.hasReference && flow.mode == .still { session.flow.strength = 0.75 }
@@ -91,6 +97,7 @@ extension Workspace {
       Divider()
       Menu("Máscara…") { sourceOptions(.mask) }.disabled(flow.mode != .still || !flow.hasReference)
       Menu("Agregar imagen…") { sourceOptions(.layer) }
+      Menu("Añadir al tablero…") { sourceOptions(.mood) }
     } label: { Image(systemName:"chevron.down") }
       .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Opciones de importación")
   }

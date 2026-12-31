@@ -5,7 +5,8 @@ extension Workflow {
   var media: [URL] {
     var seen = Set<URL>()
     let items = [image,video,audio,maskImage,controlImage].compactMap { $0 } + (layers ?? []).map(\.url)
-    return (items + (strokes ?? []).compactMap(\.clip)).filter { seen.insert($0).inserted }
+    let board = (moodboard ?? []).map(\.url)
+    return (items + board + (strokes ?? []).compactMap(\.clip)).filter { seen.insert($0).inserted }
   }
 
   mutating func mapMedia(_ convert:(URL) throws -> URL) rethrows {
@@ -14,6 +15,10 @@ extension Workflow {
     audio = try audio.map(convert)
     maskImage = try maskImage.map(convert)
     controlImage = try controlImage.map(convert)
+    if var board = moodboard {
+      for i in board.indices { board[i].url = try convert(board[i].url) }
+      moodboard = board
+    }
     if var lines = strokes {
       for i in lines.indices { lines[i].clip = try lines[i].clip.map(convert) }
       strokes = lines
@@ -101,6 +106,7 @@ struct ProjectArchive: Codable {
       archive.format = 3
     }
     if entries.contains(where:{ $0.clip != nil }) { archive.format = 4 }
+    if entries.contains(where:{ $0.flow.moodboard?.isEmpty == false }) { archive.format = 5 }
     for i in archive.entries.indices {
       if var frame = archive.entries[i].clip {
         frame.audio = try frame.audio.map(portable)
@@ -126,7 +132,7 @@ struct ProjectArchive: Codable {
       bytes <= limit else { throw CocoaError(.fileReadTooLarge) }
     var archive = try JSONDecoder().decode(Self.self,from:Data(contentsOf:manifest))
     let ids = Set(archive.entries.map(\.id))
-    guard (1...4).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
+    guard (1...5).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
       Set(archive.entries.map(\.flow.id)).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
     let project = UUID()
     let newIDs = Dictionary(uniqueKeysWithValues:ids.map { ($0,UUID()) })
@@ -161,7 +167,8 @@ struct ProjectArchive: Codable {
       var entry = archive.entries[i]
       let flow = entry.flow
       let files = (flow.modelDisabled ? [] : [flow.model]) + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys)
-      guard (entry.promptEdits?.count ?? 0) <= 99, (1...32).contains(flow.repetitions ?? 1), flow.effectsValid, flow.imageSize.valid,
+      guard flow.boardValid, archive.format >= 5 || flow.moodboard?.isEmpty != false,
+        (entry.promptEdits?.count ?? 0) <= 99, (1...32).contains(flow.repetitions ?? 1), flow.effectsValid, flow.imageSize.valid,
         (1...100).contains(flow.steps), (2...257).contains(flow.frames) || flow.frameChoices.contains(flow.frames),
         Workflow.seedRange.contains(flow.seed), Workflow.samplers.indices.contains(flow.sampler ?? 0),
         files.allSatisfy({ $0.hasSuffix(".ckpt") && !$0.hasPrefix(".") && ($0 as NSString).lastPathComponent == $0 }),

@@ -879,6 +879,33 @@ import Metal
     print("Imported masks, mask erasing, viewport crop and canvas location OK")
     let hintURL = dir.appendingPathComponent("Control.png")
     try png.write(to:hintURL)
+    do {
+      var board = Workflow.emptyCanvas()
+      let one = Workflow.Mood(url:hintURL,weight:0.625)
+      let two = Workflow.Mood(url:hintURL,weight:1.25)
+      board.moodboard = [one,two]
+      board.controls = ["test.ckpt":1]
+      precondition(!board.hasReference && !board.usesCanvas && board.media == [hintURL])
+      board.moveMood(two.id,by:-1)
+      precondition(board.boardInputs.map { $0.1 } == [1.25,0.625])
+      board.moodboard?[1].enabled = false
+      precondition(board.boardInputs.count == 1)
+      let entry = Revision(flow:board)
+      let location = dir.appendingPathComponent("Board.vwproject")
+      let store = RevisionStore(folder:dir.appendingPathComponent("BoardHistory"))
+      try ProjectArchive(active:entry.id,entries:[entry]).export(to:location)
+      let imported = try ProjectArchive.load(from:location,models:dir,store:store)
+      let loaded = imported.entries[0].flow
+      precondition(imported.format == 5 && loaded.moodboard?.map { $0.id } == [two.id,one.id])
+      precondition(loaded.activeMoods.first?.weight == 1.25 && loaded.media.count == 1)
+      precondition(loaded.id != board.id && loaded.models == dir && loaded.media.first != hintURL)
+      precondition(loaded.relinked([loaded.media[0]:hintURL]).moodboard == board.moodboard)
+      board.moodboard = [one,one]
+      precondition(!board.validParameters)
+      board.moodboard = [Workflow.Mood(url:hintURL,weight:0)]
+      precondition(board.boardInputs.isEmpty && board.usesCanvas)
+      print("Moodboard and portable references OK")
+    }
     flow.controlImage = hintURL
     let store = RevisionStore(folder:dir.appendingPathComponent("History"))
     do {

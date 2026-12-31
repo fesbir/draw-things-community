@@ -6,9 +6,10 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.51 | Diferencias pendientes |
+| Área | Video Workspace 0.52 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
+| Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
 | Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
 | Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, máscaras complejas, calibración de coordenadas y sincronía audiovisual con clips reales |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
@@ -329,3 +330,15 @@ El historial de texto enlaza segmentos contiguos con estado de frontera idéntic
 La copia local almacena la posición importada en Position.json. Al abrir desde Proyectos se recupera mientras no se haya guardado otra versión. El archivo completo incluye los cursores recuperados. Una versión aislada omite el historial intermedio y los cursores. Se verificaron los campos de Dflat, la selección de una rama antigua, la posición fuera de rango, la separación de espacios de nombres, las ediciones UTF-16 y el rechazo de una rama sin relación con la imagen activa. Faltan proyectos exportados reales y la persistencia general de cada desplazamiento posterior en el editor.
 
 En la comprobación integral se convirtió una base SQLite sintética de tres versiones con el ejecutable firmado. Tras importar la carpeta y reabrir el proyecto se conservaron la primera imagen y la segunda de tres posiciones de texto. El cambio de proyecto no creó versiones adicionales. La vista del editor se inspeccionó en SwiftUI fuera de pantalla.
+
+## 0.52 · Tablero de referencias
+
+El menú de Herramientas abre Referencias. También se puede añadir una imagen desde el menú de importación del lienzo. La posición en el panel derecho y el intervalo de pesos de cero a dos son decisiones de Video Workspace. La ventana original con el modelo desactivado no expuso este tablero en accesibilidad.
+
+La lectura experimental sigue tensor_moodboard_data.fbs e ImageHistoryManager. Cada versión recupera sus entradas por rama, tiempo e índice desde los tensores shuffle. Las entradas desactivadas o de peso cero permanecen en el proyecto y se excluyen de la inferencia. La cola comprueba los archivos activos. El formato portátil 5 copia cada archivo una sola vez y conserva el orden, los pesos y los identificadores. Los ajustes copiados al portapapeles no transfieren las referencias.
+
+DrawThingsCLILib carga los archivos locales con su proporción original, sin usarlos como lienzo. Las referencias adicionales se anexan a las pistas shuffle con pesos independientes. Su efecto depende de la arquitectura, el modificador y Control. Algunos modelos solo comprueban que el peso sea positivo y otros no admiten las pistas. El tablero no sustituye la imagen principal obligatoria en los flujos de video con imagen.
+
+Se inspeccionaron las vistas de SwiftUI de Herramientas y Referencias con tres imágenes sintéticas. Se cargaron dos tensores activos con pesos 0,625 y 1,25. El tercero estaba desactivado. Se probaron la reordenación, el cambio de ruta, el guardado y la reapertura. Falta verificar una inferencia completa con pesos compatibles, así como el arrastre interactivo y la fototeca.
+
+La prueba del ejecutable firmado recuperó dos referencias con identificador de tensor compartido, pesos distintos e índices insertados en orden inverso. Se comprobó que la imagen del tablero no apareciera en el lienzo ni en otras versiones de la base de prueba.
