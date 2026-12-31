@@ -6,9 +6,9 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.32 | Diferencias pendientes |
+| Área | Video Workspace 0.33 | Diferencias pendientes |
 | --- | --- | --- |
-| Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
+| Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
@@ -178,3 +178,7 @@ La barra sitúa PEFT debajo de Scripts, como en la ventana original inspeccionad
 La validación sin escritura pasó con un conjunto sintético, incluidas comprobaciones de imágenes duplicadas o ilegibles, presencia de descripciones, archivos ausentes, resolución, rango y versiones incompatibles. Una prueba de la sesión SwiftUI verificó que el botón de entrenamiento siguiera deshabilitado sin pesos y que cambiar los parámetros invalidara la revisión.
 
 Se revisó el renderizado fuera de pantalla de la barra y las tarjetas. La sección PEFT abierta en Draw Things sigue pendiente de inspección interactiva. No se entrenaron adaptadores, no se probó una reanudación real y no se verificaron escritura de checkpoints ni cancelación durante el cálculo.
+
+## Ventanas de la versión 0.33
+
+Se verificó la disposición con vistas nativas aisladas en 760 × 580, 986 × 680, 987 × 680, 1024 × 768 y 1440 × 900. El cambio de tamaño conserva las decisiones de cierre manual. El botón lateral recupera la herramienta seleccionada. La comparación con la captura de referencia de 1024 × 768 permitió ajustar la barra de proyecto, las tarjetas, los títulos y los márgenes. Queda pendiente comparar las ventanas compactas con la aplicación original desbloqueada.

@@ -90,7 +90,7 @@ struct AnalysisCards: View {
 
   var busy: Bool { session.service != nil || session.running || session.analyzing || downloads.busy }
   var body: some View {
-    Card("Intérprete de imagen","Un modelo de lenguaje local analiza la imagen del lienzo y propone una descripción. Puedes editarla y usarla como punto de partida para generar imágenes con un estilo similar.",symbol:"character.book.closed.fill") {
+    Card("Intérprete de imagen","Un modelo de lenguaje local describe la imagen del lienzo. Puedes editar la descripción y usarla para generar imágenes con un estilo similar.",symbol:"character.book.closed.fill") {
       HStack {
         Button("Interrogar") { begin(false) }.frame(maxWidth:.infinity)
         Divider().frame(height:20)
@@ -142,17 +142,7 @@ struct AnalysisCards: View {
         Button("Calcular puntuación") { begin(true) }.well().disabled(busy)
       }
     }
-    VStack(alignment:.leading) {
-      if session.analyzing {
-        ProgressView("Analizando…").controlSize(.small)
-        Button("Cancelar") { stop() }
-      }
-      if !message.isEmpty { Text(message).textSelection(.enabled) }
-      if !downloads.message.isEmpty { Text(downloads.message) }
-      if downloads.cancellable { Button("Cancelar descarga") { downloads.cancel() } }
-    }.font(.caption).fixedSize(horizontal:false,vertical:true)
-      .padding(.top,!session.analyzing && message.isEmpty && downloads.message.isEmpty ? -10 : 0)
-      .onChange(of:session.flow) { _ in invalidate() }
+    .onChange(of:session.flow) { _ in invalidate() }
       .onChange(of:session.showingResult) { _ in invalidate() }
       .onChange(of:session.output) { _ in invalidate() }
       .onDisappear { stop() }
@@ -162,6 +152,21 @@ struct AnalysisCards: View {
       } message: { model in
         Text(([model.name] + session.components.missing(model.components) + [session.flow.models.path]).joined(separator:"\n"))
       }
+    if session.analyzing || !message.isEmpty || !downloads.message.isEmpty || downloads.cancellable {
+      analysisStatus
+    }
+  }
+
+  private var analysisStatus: some View {
+    VStack(alignment:.leading) {
+      if session.analyzing {
+        ProgressView("Analizando…").controlSize(.small)
+        Button("Cancelar") { stop() }
+      }
+      if !message.isEmpty { Text(message).textSelection(.enabled) }
+      if !downloads.message.isEmpty { Text(downloads.message) }
+      if downloads.cancellable { Button("Cancelar descarga") { downloads.cancel() } }
+    }.font(.caption).fixedSize(horizontal:false,vertical:true)
   }
 
   func stop() {

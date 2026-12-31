@@ -59,7 +59,6 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var search = ""
   @Published var libraryFilter = 0
   @Published var browsing = false
-  @Published var monitoring = true
   @Published var intervals: [Double] = []
   @Published var versions: [Revision] = []
   @Published var transferring = false

@@ -18,7 +18,7 @@ extension Workspace {
             .font(.system(size:14,weight:.semibold))
         }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Cambiar panel")
         Spacer()
-        icon("sidebar.right","Ocultar herramientas") { session.monitoring = false }
+        icon("sidebar.right","Ocultar herramientas") { panels.toggle(.tools) }
       }.padding(.horizontal,15).frame(height:40)
       Divider()
       ScrollView {
@@ -41,7 +41,7 @@ extension Workspace {
     VStack(spacing:9) {
       Button { historyGallery = true } label: {
         HStack(spacing:4) {
-          Image(systemName:"text.magnifyingglass")
+          Image(systemName:"text.line.first.and.arrowtriangle.forward")
           Text("Historial de Versiones").font(.system(size:12.5,weight:.semibold))
           Image(systemName:"chevron.right").font(.caption)
           Spacer(minLength:0)

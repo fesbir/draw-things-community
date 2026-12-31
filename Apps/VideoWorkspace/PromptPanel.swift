@@ -47,7 +47,7 @@ extension Workspace {
           }
         }.disabled(!flow.hasReference).foregroundStyle(selectingColor ? coral : .primary)
           .contextMenu {
-            Button("Mostrar capas") { right = 1; session.monitoring = true }
+            Button("Mostrar capas") { right = 1; panels.open(.tools) }
           }
       } else {
         Button { negative.toggle() } label: {
@@ -155,7 +155,7 @@ extension Workspace {
           Button {
             section = 1
             tab = 1
-            showLeft = true
+            panels.open(.inspector)
           } label: {
             Label(server.transport.rawValue + (server.ready ? " · " + String(server.port) : "…"),systemImage:"network")
           }.buttonStyle(.plain).help("Abrir configuración del servidor local")

@@ -34,7 +34,7 @@ struct Workspace: View {
   @ViewState var scriptDraft: ScriptDraft?
   @ViewState var tab = 0
   @ViewState var right = 0
-  @ViewState var showLeft = true
+  @ViewState var panels = PanelLayout()
   @ViewState var negative = false
   @ViewState var editorHeight: CGFloat = 106
   @ViewState var maximumEditorHeight: CGFloat = 280
@@ -115,8 +115,8 @@ struct Workspace: View {
         let title = ["Proyectos","Configuraciones","Flujos","Modelos","Scripts","PEFT"][index]
         Button {
           if index == 3 { session.search = ""; session.browsing = true }
-          else if section == index { showLeft.toggle() }
-          else { section = index; showLeft = true }
+          else if section == index { panels.toggle(.inspector) }
+          else { section = index; panels.open(.inspector) }
         } label: {
           VStack(spacing: 4) {
             if index == 1 { SettingsGlyph(tab:0) }
@@ -128,22 +128,22 @@ struct Workspace: View {
             } else if index == 5 {
               Image(systemName:"shoe").font(.system(size:14)).rotationEffect(.degrees(24)).frame(height:17)
             } else {
-              Image(systemName: ["rectangle.on.rectangle.angled","sun.max","point.3.connected.trianglepath.dotted","cube"][index])
+              Image(systemName: ["chart.bar.doc.horizontal","sun.max","point.3.connected.trianglepath.dotted","cube"][index])
                 .font(.system(size:15)).frame(height:17)
             }
-            Text(title).font(.system(size:10)).lineLimit(2).multilineTextAlignment(.leading).frame(width:68)
+            Text(title).font(.system(size:10)).lineLimit(1).minimumScaleFactor(0.82).frame(width:72)
           }.frame(width:78,height:52).contentShape(Rectangle())
             .overlay(alignment: .trailing) {
-              if section == index && showLeft { Rectangle().fill(coral).frame(width: 3) }
+              if section == index && panels.showsInspector { Rectangle().fill(coral).frame(width: 3) }
             }
-        }.foregroundColor(section == index && showLeft ? coral : Color(red:0.33,green:0.36,blue:0.41)).padding(.bottom,7)
+        }.foregroundColor(section == index && panels.showsInspector ? coral : Color(red:0.33,green:0.36,blue:0.41)).padding(.bottom,7)
           .disabled(index == 3 && session.running)
       }
       Spacer()
       VStack(spacing:9) {
-        railControl("square.stack.3d.up","Capas") { right = 1; session.monitoring = true }
-        railControl("cpu","Rendimiento") { right = 2; session.monitoring = true }
-        railControl("sidebar.right","Mostrar u ocultar herramientas") { right = 0; session.monitoring.toggle() }
+        railControl("square.stack.3d.up","Capas") { right = 1; panels.open(.tools) }
+        railControl("cpu","Rendimiento") { right = 2; panels.open(.tools) }
+        railControl("sidebar.right","Mostrar u ocultar herramientas") { panels.toggle(.tools) }
       }
     }.buttonStyle(.plain).padding(.bottom,16).background(Color(white:0.93))
   }
@@ -157,12 +157,9 @@ struct Workspace: View {
 
   var body: some View {
     GeometryReader { area in
-      let panel = session.monitoring && (area.size.width >= 987 || !showLeft)
       HStack(spacing: 0) {
-        rail.onChange(of: showLeft) { open in
-          if open && area.size.width < 987 { session.monitoring = false }
-        }
-        if showLeft {
+        rail
+        if panels.showsInspector {
           inspector.frame(width: 292).background(paper).clipShape(RoundedRectangle(cornerRadius: 12))
             .shadow(color: .black.opacity(0.08), radius: 7)
         }
@@ -170,7 +167,7 @@ struct Workspace: View {
           BoardGrid().overlay(Color.black.opacity(0.085))
           HStack(spacing: 0) {
             canvas
-            if panel { sidePanel.frame(width: 236).padding([.vertical,.trailing],15) }
+            if panels.showsTools { sidePanel.frame(width: 236).padding([.vertical,.trailing],15) }
           }
         }.clipped()
       }.overlay(alignment:.topLeading) {
@@ -195,13 +192,10 @@ struct Workspace: View {
       .onAppear {
         maximumEditorHeight = max(96,min(280,area.size.height-420))
         if !flow.texts.empty { tools = false; negative = !flow.negative.isEmpty }
-        if area.size.width < 987 { session.monitoring = false }
-      }.onChange(of: area.size.width) { width in
-        if width < 987 && showLeft { session.monitoring = false }
-      }.onChange(of: session.monitoring) { open in
-        if open && area.size.width < 987 { showLeft = false }
-      }.onChange(of: right) { _ in
-        if area.size.width < 987 { showLeft = false }
+        panels.width = area.size.width
+      }.onChange(of: area.size.width) { panels.width = $0 }
+      .onChange(of: panels.showsInspector) { visible in
+        if !visible { configurationOpen = false }
       }
     }.tint(Color(red: 0.29, green: 0.32, blue: 0.37)).foregroundStyle(Color(red: 0.21, green: 0.24, blue: 0.3))
       .background(paper).ignoresSafeArea(.container, edges: .top)
@@ -256,7 +250,7 @@ struct Card<Content: View>: View {
         Button { expanded.toggle() } label: { Image(systemName: expanded ? "info.circle.fill" : "info.circle") }
           .buttonStyle(.plain).font(.system(size:10)).foregroundStyle(Color(red:0.33,green:0.36,blue:0.41)).help(note).accessibilityLabel("Ayuda de " + title)
         accessory
-      }.padding(.top, accessory == nil ? 7 : 0).padding(.leading,9).padding(.trailing,accessory == nil ? 9 : 0)
+      }.padding(.top, accessory == nil ? 7 : 0).padding(.leading,9).padding(.trailing,accessory == nil ? 13 : 0)
       if expanded {
         Text(note).font(.system(size: 10)).foregroundColor(Color(red: 0.51, green: 0.55, blue: 0.61))
           .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 9)

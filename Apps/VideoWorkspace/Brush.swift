@@ -84,7 +84,7 @@ extension Workspace {
         Text("\(Int(diameter)) px").font(.caption).monospacedDigit()
         Slider(value:$diameter,in:1...200).tint(coral)
         Menu {
-          Button("Capas") { right = 1; session.monitoring = true }
+          Button("Capas") { right = 1; panels.open(.tools) }
           Button("Historial") { historyGallery = true }
           Button("Centrar") { resetZoom(0) }
           Button("Quitar máscara") {

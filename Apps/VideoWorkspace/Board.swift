@@ -44,7 +44,7 @@ extension Workspace {
   var projectBar: some View {
     HStack(spacing: 5) {
       Menu {
-        Button("Proyectos") { section = 0; showLeft = true }
+        Button("Proyectos") { section = 0; panels.open(.inspector) }
         Button("Guardar flujo") { session.save() }
         Divider()
         ForEach(availableProjects) { item in Button(item.name) { openProject(item) } }
@@ -64,7 +64,7 @@ extension Workspace {
       icon("square.and.arrow.down","Exportar composición PNG") { exportPhoto() }.disabled(!canExport)
       saveMenu.disabled(!canExport)
       Divider()
-      icon(showLeft ? "arrow.left.to.line" : "arrow.right.to.line","Mostrar u ocultar configuraciones") { showLeft.toggle() }
+      icon(panels.showsInspector ? "arrow.left.to.line" : "arrow.right.to.line","Mostrar u ocultar configuraciones") { panels.toggle(.inspector) }
     }.disabled(session.running).frame(height:40).padding(.horizontal,10)
       .background(.regularMaterial,in:RoundedRectangle(cornerRadius:13))
       .overlay(RoundedRectangle(cornerRadius:13).stroke(.black.opacity(0.12)))
@@ -86,7 +86,7 @@ extension Workspace {
         else if flow.hasBase { Button("Volver a localizar imagen") { if let url = flow.image { relink(url) } }.disabled(session.running) }
         ForEach((flow.layers ?? []).filter(\.visible)) { layer in LayerPreview(layer:layer) }
       } else if !drawing && (flow.contains(.base) || flow.contains(.paint) || flow.layers?.isEmpty == false) {
-        Button("Mostrar capas") { right = 1; session.monitoring = true }
+        Button("Mostrar capas") { right = 1; panels.open(.tools) }
       } else if !drawing {
         Button { importPhoto() } label: {
           Label(flow.image == nil ? "Arrastra o pega una imagen" : "Volver a localizar imagen",systemImage:"paperclip")
@@ -174,7 +174,7 @@ extension Workspace {
 
   var canvas: some View {
     VStack(spacing:0) {
-      projectBar.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,15).padding(.top,15)
+      projectBar.frame(maxWidth:345).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,15).padding(.top,15)
       GeometryReader { area in
         region(area.size)
           .onAppear { viewport = area.size }

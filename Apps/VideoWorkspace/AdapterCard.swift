@@ -11,7 +11,7 @@ struct AdapterCard: View {
   var body: some View {
     Card(title,control ?
       "Una red de control guía la generación a partir de una imagen. Elige una red compatible con el modelo y ajusta su peso para regular la influencia de la referencia." :
-      "LoRA permite ajustar el estilo o el comportamiento de un modelo mediante pequeños archivos entrenados por separado. Puedes combinar varios adaptadores y regular la influencia de cada uno con su peso.",
+      "Un adaptador LoRA modifica el estilo o el comportamiento de un modelo. Puedes combinar varios y ajustar el peso de cada uno para regular su influencia.",
       accessory:AnyView(AdapterButton(session:session,control:control,file:nil,add:true))) {
       if entries.isEmpty {
         AdapterButton(session:session,control:control,file:nil,add:false)

@@ -4,6 +4,24 @@ import Metal
 
 @main struct Checks {
   static func main() throws {
+    var layout = PanelLayout()
+    for width in [1024,987,986,760,987,1440] {
+      layout.width = CGFloat(width)
+      precondition(layout.showsInspector && layout.showsTools == (width >= 987))
+    }
+    layout.width = 760
+    layout.open(.tools)
+    precondition(layout.showsTools && !layout.showsInspector)
+    layout.toggle(.inspector)
+    precondition(layout.showsInspector && !layout.showsTools)
+    layout.width = 1440
+    precondition(layout.showsInspector && layout.showsTools)
+    layout.toggle(.tools)
+    layout.width = 760
+    layout.width = 1440
+    precondition(layout.showsInspector && !layout.showsTools)
+    layout.toggle(.inspector)
+    precondition(!layout.showsInspector && !layout.showsTools)
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }

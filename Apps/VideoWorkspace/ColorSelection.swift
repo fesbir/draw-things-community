@@ -63,7 +63,7 @@ extension Workspace {
         return
       }
       endSelection()
-      if !mask { right = 1; session.monitoring = true; session.status = "Selección añadida como capa" }
+      if !mask { right = 1; panels.open(.tools); session.status = "Selección añadida como capa" }
     } catch { selectionMessage = error.localizedDescription }
   }
 

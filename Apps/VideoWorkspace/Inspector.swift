@@ -33,7 +33,7 @@ extension Workspace {
           }
         }.padding(2).background(.white.opacity(0.58),in:Capsule())
           .overlay(Capsule().stroke(.black.opacity(0.1),lineWidth:0.6))
-          .padding(.horizontal,18).padding(.top,10)
+          .padding(.horizontal,18).padding(.top,9)
       }
       ScrollView {
         VStack(spacing: 10) {
@@ -45,7 +45,7 @@ extension Workspace {
             if tab != 1 { basic }
             if tab != 0 { advanced }
           }
-        }.padding(.horizontal,10).padding(.bottom,20).padding(.top,section == 1 ? 1 : 10)
+        }.padding(.horizontal,10).padding(.bottom,20).padding(.top,9)
       }.id(section * 3 + tab)
     }.disabled(session.running)
       .sheet(item:$scriptDraft) { draft in ScriptEditor(session:session,initial:draft) }
@@ -178,7 +178,7 @@ extension Workspace {
       }
       adapters(false)
       Card("Fuerza",flow.fixedStrength ? "En este flujo el motor parte de ruido. Las referencias guían la generación con la fuerza fijada al 100 %." :
-        "Al generar desde una imagen, aumenta la fuerza para dar más libertad al modelo o redúcela para conservar detalles de la referencia. Al 100 % se parte de ruido, igual que en Texto a Imagen.") {
+        "Al generar desde una imagen, aumenta la fuerza para dar más libertad al modelo o redúcela para conservar detalles de la referencia. Al 100 % se parte de ruido y se ignora la imagen inicial, igual que en Texto a Imagen.") {
         if flow.mode == .still {
           HStack(spacing:0) {
             ForEach([false,true],id:\.self) { image in
