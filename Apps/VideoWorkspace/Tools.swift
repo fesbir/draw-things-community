@@ -16,7 +16,7 @@ extension Workspace {
         } label: {
           Text(["Herramientas","Capas","Rendimiento","Árbol de versiones"][right])
             .font(.system(size:14,weight:.semibold))
-        }.menuStyle(.borderlessButton).fixedSize().help("Cambiar panel")
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Cambiar panel")
         Spacer()
         icon("sidebar.right","Ocultar herramientas") { session.monitoring = false }
       }.padding(.horizontal,15).frame(height:40)
@@ -42,7 +42,7 @@ extension Workspace {
       Button { historyGallery = true } label: {
         HStack(spacing:4) {
           Image(systemName:"text.magnifyingglass")
-          Text("Historial de Versiones").font(.system(size:13,weight:.semibold))
+          Text("Historial de Versiones").font(.system(size:12.5,weight:.semibold))
           Image(systemName:"chevron.right").font(.caption)
           Spacer(minLength:0)
         }.padding(.horizontal,9).padding(.vertical,7).contentShape(Rectangle())

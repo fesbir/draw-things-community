@@ -62,7 +62,7 @@ struct AnalysisCards: View {
 
   var busy: Bool { session.service != nil || session.running || session.analyzing || downloads.busy }
   var body: some View {
-    Card("Intérprete de imagen","Analiza el lienzo con un modelo de lenguaje local y redacta una descripción que puedes editar antes de usarla.",symbol:"text.book.closed") {
+    Card("Intérprete de imagen","Un modelo de lenguaje local analiza la imagen del lienzo y propone una descripción. Puedes editarla y usarla como punto de partida para generar imágenes con un estilo similar.",symbol:"character.book.closed.fill") {
       HStack {
         Button("Interrogar") { begin(false) }.frame(maxWidth:.infinity)
         Divider().frame(height:20)

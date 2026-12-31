@@ -6320,6 +6320,8 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
 
     public struct WorkspaceModel {
       public var defaultSide: Int = 512
+      public var videoFPS: Double? = nil
+      public var textVideo = false
       public let file: String
       public let name: String
       public let kind: String
@@ -6391,7 +6393,17 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
         }
         var files = ModelZoo.filesToDownload(spec).map(\.file)
         if kind == "avatar" { files.append("whisper_large_v3_f16.ckpt") }
-        return WorkspaceModel(defaultSide:Int(spec.defaultScale) * 64,file:spec.file,name:spec.name,kind:kind,
+        let textVideo: Bool
+        switch spec.version {
+        case .wan21_1_3b, .wan21_14b, .wan22_5b, .hunyuanVideo:
+          textVideo = spec.modifier == nil
+        case .ltx2, .ltx2_3:
+          textVideo = spec.modifier == nil || spec.modifier == .kontext
+        default: textVideo = false
+        }
+        let fps = kind == "image" ? nil : spec.framesPerSecond ?? ModelZoo.framesPerSecondForModel(spec.file)
+        return WorkspaceModel(defaultSide:Int(spec.defaultScale) * 64,videoFPS:fps,textVideo:textVideo,
+          file:spec.file,name:spec.name,kind:kind,
           family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
           components:ModelDownloader.orderedSet(files),builtin:ModelZoo.isBuiltinModel(spec.file),prefix:spec.prefix)
       }

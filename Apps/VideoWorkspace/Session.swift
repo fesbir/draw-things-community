@@ -170,6 +170,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     redoStrokes = []
     flow = next
     if catalog.isEmpty || loadedDirectory != next.models { reload(next.models) }
+    else if let current = catalog.first(where:{ $0.file == next.model }) { flow.checkpoint = current }
     prepareInitialRevision()
     let valid = result.map { FileManager.default.isReadableFile(atPath:$0.path) } ?? false
     output = valid ? result : nil

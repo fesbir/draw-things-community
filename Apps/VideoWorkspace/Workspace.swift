@@ -240,12 +240,12 @@ struct Card<Content: View>: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 11) {
-      HStack {
-        if let symbol { Image(systemName:symbol) }
-        Text(title).font(.system(size: 13, weight: .semibold))
+      HStack(spacing:4) {
+        if let symbol { Image(systemName:symbol).font(.system(size:12)) }
+        Text(title).font(.system(size: 12.5, weight: .semibold))
         Spacer()
         Button { expanded.toggle() } label: { Image(systemName: expanded ? "info.circle.fill" : "info.circle") }
-          .buttonStyle(.plain).foregroundStyle(.secondary).help(note).accessibilityLabel("Ayuda de " + title)
+          .buttonStyle(.plain).font(.system(size:10)).foregroundStyle(Color(red:0.33,green:0.36,blue:0.41)).help(note).accessibilityLabel("Ayuda de " + title)
         accessory
       }.padding(.top, accessory == nil ? 7 : 0).padding(.leading,9).padding(.trailing,accessory == nil ? 9 : 0)
       if expanded {

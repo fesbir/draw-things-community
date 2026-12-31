@@ -6,7 +6,7 @@ extension Workspace {
     let title = canvas ? "Herramientas de lienzo" : "Editor de prompts"
     return Button { tools = canvas; compact = false } label: {
       HStack(spacing:3) {
-        Image(systemName:canvas ? "paintpalette" : "textformat")
+        Image(systemName:canvas ? "paintpalette.fill" : "character.cursor.ibeam")
         if tools == canvas && viewport.width >= 362 { Text(title).lineLimit(1).minimumScaleFactor(0.78) }
       }.font(.system(size:10,weight:.semibold)).padding(.horizontal,6).frame(height:21)
         .background(tools == canvas ? Color.white : .clear,in:Capsule())
@@ -21,8 +21,21 @@ extension Workspace {
           .contextMenu {
             Button("Limpiar referencias del lienzo") { session.setImage(nil) }.disabled(!flow.hasReference)
           }
-        icon("paintbrush","Herramientas de dibujo") { toggleBrush(.paint) }
-          .foregroundStyle(brushOptions && brush != .erase ? coral : .primary)
+        Button { toggleBrush(.paint) } label: {
+          Path { path in
+            path.addRoundedRect(in:CGRect(x:1,y:1,width:13,height:9),cornerSize:CGSize(width:1.5,height:1.5))
+            path.move(to:CGPoint(x:1,y:7))
+            path.addLine(to:CGPoint(x:14,y:7))
+            path.move(to:CGPoint(x:10,y:1))
+            path.addLine(to:CGPoint(x:10,y:4.5))
+            path.move(to:CGPoint(x:6.5,y:10))
+            path.addLine(to:CGPoint(x:6,y:14))
+            path.addArc(center:CGPoint(x:7.5,y:14),radius:1.5,startAngle:.degrees(180),endAngle:.zero,clockwise:true)
+            path.addLine(to:CGPoint(x:8.5,y:10))
+          }.stroke(style:StrokeStyle(lineWidth:1,lineCap:.round)).frame(width:15,height:16)
+            .frame(width:26,height:27).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Herramientas de dibujo").accessibilityLabel("Herramientas de dibujo")
+          .foregroundStyle(brushOptions && brush != .erase ? coral : Color(red:0.33,green:0.36,blue:0.41))
         icon("wand.and.stars","Seleccionar por color") {
           if selectingColor { endSelection() }
           else {

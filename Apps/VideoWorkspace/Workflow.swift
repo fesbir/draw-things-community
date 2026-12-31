@@ -5,12 +5,17 @@ struct Checkpoint: Codable, Identifiable, Hashable {
   var name: String
   var kind: String
   var miniMaxVideo: Bool? = nil
+  var videoFamily: String?
+  var fps: Double?
+  var textVideo: Bool?
   var id: String { file }
   var modes: [Workflow.Mode] {
     switch kind {
     case "ref2va": return [.voice, .motion, .joint, .animate]
     case "avatar": return [.voice]
-    case "video": return [.animate]
+    case "video":
+      guard textVideo == true else { return [.animate] }
+      return ["wan21_1_3b","wan21_14b","hunyuanVideo"].contains(videoFamily ?? "") ? [.textVideo, .animate] : [.animate, .textVideo]
     default: return [.still]
     }
   }
@@ -23,6 +28,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     case voice = "Imagen + audio"
     case motion = "Imagen + video"
     case joint = "Imagen + video + voz (beta)"
+    case textVideo = "Texto a video"
     case animate = "Imagen a video"
     case still = "Texto a imagen"
   }
@@ -195,7 +201,8 @@ struct Workflow: Codable, Identifiable, Equatable {
   }
   var hasActiveControls: Bool { controls?.values.contains(where:{ $0 > 0 }) == true }
   var usesCanvas: Bool {
-    mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && controlImage == nil)
+    if mode == .textVideo { return false }
+    return mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && controlImage == nil)
   }
   struct Stroke: Codable, Equatable {
     var points: [CGPoint]
@@ -226,9 +233,15 @@ struct Workflow: Codable, Identifiable, Equatable {
       return Array(stride(from:mode == .motion || mode == .joint ? 22 : 5,through:362,by:17))
     }
     if checkpoint.kind == "avatar" { return Array(stride(from:5,through:257,by:4)) }
-    return Array(2...257)
+    switch checkpoint.videoFamily {
+    case "wan21_1_3b", "wan21_14b", "wan22_5b", "hunyuanVideo":
+      return Array(stride(from:5,through:257,by:4))
+    case "ltx2", "ltx2_3":
+      return Array(stride(from:9,through:257,by:8))
+    default: return Array(2...257)
+    }
   }
-  var fixedStrength: Bool { mode == .motion || mode == .joint || mode == .voice }
+  var fixedStrength: Bool { mode == .textVideo || mode == .motion || mode == .joint || mode == .voice }
   var model: String { checkpoint.file }
   var modelDisabled: Bool { checkpoint == .disabled }
   static func emptyCanvas() -> Workflow {
@@ -273,7 +286,9 @@ struct Workflow: Codable, Identifiable, Equatable {
     guard !model.isEmpty, validParameters, checkpoint.modes.contains(mode),
       !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     if mode == .still { return !usesCanvas || hasReference }
-    guard hasReference, frameChoices.contains(frames) else { return false }
+    guard frameChoices.contains(frames) else { return false }
+    if mode == .textVideo { return !hasActiveControls || controlImage != nil }
+    guard hasReference else { return false }
     if mode == .joint { return video != nil && audio != nil && frames >= 22 }
     if mode == .motion { return video != nil && frames >= 22 }
     return mode != .voice || audio != nil
@@ -328,9 +343,13 @@ struct Workflow: Codable, Identifiable, Equatable {
       args += ["--image", image.path, "--crop", "--strength", String(strength)]
     }
     if !negative.isEmpty { args += ["--negative-prompt", negative] }
-    if mode != .still, let image {
-      files.append(image)
-      args += ["--frames", String(frames), "--strength", fixedStrength ? "1" : String(strength ?? 1), "--image", image.path]
+    if mode != .still {
+      args += ["--frames", String(frames), "--strength", fixedStrength ? "1" : String(strength ?? 1)]
+      if usesCanvas, let image {
+        files.append(image)
+        args += ["--image", image.path]
+        if checkpoint.kind == "avatar" { args.append("--crop") }
+      }
       if mode == .voice || mode == .joint, let audio { files.append(audio); args += ["--audio", audio.path] }
       if mode == .motion || mode == .joint, let video { files.append(video); args += ["--video", video.path] }
       if mode == .joint { args.append("--experimental-joint-references") }

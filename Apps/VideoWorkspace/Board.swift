@@ -162,9 +162,13 @@ extension Workspace {
         Button("Copiar ubicación del lienzo") { copyLocation() }
         Button("Pegar ubicación del lienzo") { pasteLocation() }
       } label: {
-        Label(session.zoom.formatted(.percent.precision(.fractionLength(0...2))),systemImage:"magnifyingglass")
-      }.menuStyle(.borderlessButton).fixedSize().padding(.horizontal,10).frame(height:26)
-        .tint(.white).foregroundStyle(.white).background(Color(white:0.15),in:Capsule())
+        HStack(spacing:3) {
+          Image(systemName:"magnifyingglass").font(.system(size:10)).opacity(0.55)
+          Text(session.zoom.formatted(.percent.precision(.fractionLength(0...2)))).font(.system(size:12,weight:.medium))
+          Image(systemName:"chevron.down").font(.system(size:9))
+        }
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(.horizontal,7).frame(height:25)
+        .tint(.white).foregroundStyle(.white).background(Color(red:0.14,green:0.16,blue:0.2),in:Capsule())
     }
   }
 

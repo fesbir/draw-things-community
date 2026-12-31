@@ -90,7 +90,11 @@ extension Workspace {
         ForEach(flow.checkpoint.modes, id: \.self) { Text($0.rawValue).tag($0) }
       }.labelsHidden().well()
       if flow.mode != .still {
-        input("Imagen","photo",[.image],Binding(get: { flow.image },set: { session.setImage($0) })).well()
+        if flow.mode == .textVideo {
+          Text("Solo se usará la descripción. Se conserva el lienzo sin enviarlo al motor.").font(.caption).padding(6)
+        } else {
+          input("Imagen","photo",[.image],Binding(get: { flow.image },set: { session.setImage($0) })).well()
+        }
         if flow.mode == .motion || flow.mode == .joint {
           input("Video de movimiento","film",[.movie],$session.flow.video).well()
         }
@@ -104,6 +108,13 @@ extension Workspace {
         },onDecrement:{
           if let previous = choices.last(where:{ $0 < flow.frames }) { session.flow.frames = previous }
         }).accessibilityValue(String(flow.frames)).well()
+        if let fps = flow.checkpoint.fps, fps.isFinite, fps > 0, choices.contains(flow.frames) {
+          HStack {
+            Text("\(fps, specifier: "%g") fps")
+            Spacer()
+            Text("≈ \(Double(flow.frames) / fps, specifier: "%.2f") s")
+          }.font(.caption).monospacedDigit().foregroundStyle(.secondary).padding(.horizontal,6)
+        }
         if !choices.contains(flow.frames),let nearest = choices.min(by:{ abs(Double($0) - Double(flow.frames)) < abs(Double($1) - Double(flow.frames)) }) {
           Button("Cantidad incompatible · Usar \(nearest) cuadros") { session.flow.frames = nearest }
             .font(.caption).foregroundStyle(.orange)

@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.26 | Diferencias pendientes |
+| Área | Video Workspace 0.27 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
@@ -132,3 +132,11 @@ Se contrastó el selector de protocolos con las dos pestañas observadas en Draw
 Las pruebas con catálogo temporal vacío verificaron las dos rutas GET, las respuestas 422 para solicitudes incompletas de ambas rutas POST y el cierre de los puertos de los dos protocolos. Con un PNG sintético se validaron la lectura de la imagen, la fuerza, el tamaño, el rechazo de modelos de video y los argumentos sin descargas. No se ejecutó la generación de una imagen final ni se probaron clientes externos de terceros.
 
 Se verificaron visualmente las lecturas de memoria de los procesos auxiliares en reposo. Se comprobó por separado el cálculo de intervalos con índices sintéticos, incluidos saltos y cambios de pasada. Falta contrastar tiempos y consumos durante una inferencia real.
+
+## 0.27 · Entradas y duración de video
+
+El catálogo permite elegir texto a video en variantes sin modificador de Wan y Hunyuan Video y en LTX-2 y 2.3 sin modificador o con Kontext. Las variantes Wan con inpainting conservan su entrada de imagen. Texto a video omite el lienzo y utiliza fuerza 1. LongCat centra y recorta su imagen para cumplir la proporción de salida.
+
+La lista de cuadros sigue el cálculo de latentes de LocalImageGenerator. Wan, Hunyuan y LongCat avanzan de cuatro en cuatro a partir de cinco, LTX de ocho en ocho a partir de nueve y MiniMax mantiene sus intervalos de diecisiete. Los proyectos con cantidades antiguas incompatibles ofrecen corregirlas antes de continuar. Se conserva el límite del panel de 257 cuadros para modelos distintos de MiniMax.
+
+En la copia de prueba se comprobó con Computer Use el paso de 56 a 73 cuadros a 24 fps, con estimaciones de 2,33 y 3,04 segundos. Se compararon el zoom, el selector del editor y las tarjetas de herramientas con la ventana original. Los ensayos de seis variantes de video validan argumentos con datos sintéticos. Quedan pendientes la inferencia real, la duración del archivo codificado y la validación de modelos personalizados.

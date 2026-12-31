@@ -222,9 +222,34 @@ import Metal
       precondition(args.contains("--negative-prompt") && !args.contains("--config-json"))
       precondition(args.contains("--image") == (kind != "image"))
       precondition(args.contains("--cfg") == (kind == "avatar"))
+      precondition(args.contains("--crop") == (kind == "avatar"))
       flow.mode = .joint
       precondition(!flow.ready)
     }
+    for family in ["wan21_14b","wan21_1_3b","wan22_5b","hunyuanVideo","ltx2","ltx2_3"] {
+      var clip = flow
+      clip.select(Checkpoint(file:"test.ckpt", name:"Video", kind:"video", videoFamily:family,
+        fps:24, textVideo:true))
+      let stride = family.hasPrefix("ltx") ? 8 : 4
+      precondition(clip.frameChoices.prefix(2).elementsEqual([stride + 1,2 * stride + 1]))
+      clip.mode = .textVideo
+      clip.strength = 0.5
+      clip.image = dir.appendingPathComponent("unused.png")
+      let textArgs = try clip.arguments(output:output)
+      precondition(!textArgs.contains("--image") && !textArgs.contains("--audio") && !clip.usesCanvas)
+      precondition(textArgs[textArgs.firstIndex(of:"--frames")! + 1] == "49")
+      precondition(textArgs[textArgs.firstIndex(of:"--strength")! + 1] == "1")
+      clip.image = nil
+      precondition(clip.ready)
+      clip.frames = 50
+      precondition(!clip.ready)
+      clip.frames = 49
+      clip.checkpoint.textVideo = nil
+      precondition(!clip.ready)
+      clip.mode = .animate
+      precondition(!clip.ready)
+    }
+    print("Temporal grids and canvas-free video arguments OK")
     flow.select(Checkpoint(file: "test.ckpt", name: "Test", kind: "image"))
     flow.shift = 3.25
     flow.dynamicShift = false
