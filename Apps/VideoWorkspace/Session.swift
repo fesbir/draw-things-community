@@ -296,7 +296,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     if flow.hasReference && !record() { return }
     canvasEpoch = UUID()
     redoSketch = []
-    if url == nil { flow.palette = nil; flow.sketch = nil; flow.depthImage = nil; flow.depthDisabled = nil; flow.setControlImage(nil) }
+    if url == nil { flow.pose = nil; flow.palette = nil; flow.sketch = nil; flow.depthImage = nil; flow.depthDisabled = nil; flow.setControlImage(nil) }
     flow.maskImage = nil
     flow.strokes = nil
     redoStrokes = []
@@ -660,6 +660,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         environment: ProcessInfo.processInfo.environment, isStandardOutputTTY: false,
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
         canvasMask: mask, canvasSketch:usesGuide("scribble",request:request) ? try canvasSketch(request) : nil,
+        poseRGBA:request.hasPose && usesGuide("pose",request:request)
+          ? try request.pose?.raster(request.imageSize) : nil,
         colorPalette:request.hasPalette && usesGuide("color",request:request)
           ? request.palette?.resized(to:request.imageSize).rgb : nil,
         workspaceControls: request.hasActiveControls,

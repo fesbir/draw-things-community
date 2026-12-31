@@ -4622,6 +4622,7 @@ extension DrawThingsCLI {
         }
         var inputs = Set<ControlHintType>()
         if context.canvasSketch != nil { inputs.insert(.scribble) }
+        if context.poseRGBA != nil { inputs.insert(.pose) }
         if context.colorPalette != nil { inputs.insert(.color) }
         for control in configuration.controls where control.weight > 0 {
           let result = ImageGeneratorUtils.canInjectControls(
@@ -4674,6 +4675,12 @@ extension DrawThingsCLI {
           preserveAlpha: modelSpecification.version == .qwenImage2_1)
       }
       var hints: [(ControlHintType, [(AnyTensor, Float)])] = []
+      if context.workspaceControls, let pose = context.poseRGBA {
+        guard !backend.isRemoteOrCloud else { throw ValidationError("La pose requiere el motor local.") }
+        let rgb = try DrawThingsCLI.workspacePose(pose,width:canvasWidth,height:canvasHeight,
+          version:modelSpecification.version)
+        hints.append((.pose, [(rgb,Float(1))]))
+      }
       if context.workspaceControls, let palette = context.colorPalette {
         guard !backend.isRemoteOrCloud else { throw ValidationError("La paleta requiere el motor local.") }
         let rgb = try DrawThingsCLI.workspacePalette(palette,width:canvasWidth,height:canvasHeight)
@@ -5508,6 +5515,24 @@ private func validateVideoOutputOptions(outputPath: String, videoFormat: VideoEx
 }
 
 extension DrawThingsCLI {
+  static func workspacePose(_ bytes:Data,width:Int,height:Int,version:ModelVersion) throws -> AnyTensor {
+    guard (128...4096).contains(width), (128...4096).contains(height),
+      bytes.count == width*height*4 else { throw ValidationError("Dimensiones de pose incorrectas.") }
+    // Match the customRGB(true) fallback for pose in LocalImageGenerator.
+    let signed = version == .flux1 || version == .wan21_14b || version == .wan21_1_3b
+    let table = (0...255).map { FloatType(signed ? Float($0)/127.5 - 1 : Float($0)/255) }
+    var tensor = Tensor<FloatType>(.CPU,.NHWC(1,height,width,3))
+    tensor.withUnsafeMutableBytes { buffer in
+      let values = buffer.bindMemory(to:FloatType.self)
+      bytes.withUnsafeBytes { (src:UnsafeRawBufferPointer) in
+        for i in 0..<(width*height) {
+          for c in 0..<3 { values[3*i+c] = table[Int(src[4*i+c])] }
+        }
+      }
+    }
+    return tensor
+  }
+
   public static func workspacePalette(_ bytes:Data,width:Int,height:Int) throws -> AnyTensor {
     guard (128...4096).contains(width), (128...4096).contains(height),
       width % 64 == 0, height % 64 == 0, bytes.count == (width/64)*(height/64)*3 else {

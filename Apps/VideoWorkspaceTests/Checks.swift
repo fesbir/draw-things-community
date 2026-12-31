@@ -957,6 +957,30 @@ import Metal
       precondition(restored.hasPalette && restored.palette == grid)
       restored.palette?.rgb = Data([1,2,3])
       precondition(!restored.validParameters && !restored.hasPalette)
+      var pose = PoseGuide(people:[PoseGuide.figure(draft.imageSize)])
+      let rgba = try pose.raster(draft.imageSize)
+      let nose = pose.people[0][0]
+      let offset = 4*(Int(nose.y*1408)*768 + Int(nose.x*768))
+      precondition(rgba[offset] == 255 && rgba[offset+1] == 0 && rgba[offset+2] == 0)
+      pose.move(0,joint:4,by:CGSize(width:-2,height:0))
+      precondition(pose.people[0][4].x == 0 && pose.people[0][0] == nose)
+      pose.move(0,joint:nil,by:CGSize(width:-1,height:2))
+      precondition(pose.valid && pose.people[0][10].y == 1 && pose.people[0][0].x == nose.x)
+      draft.pose = pose
+      let input = ControlInput(type:"controlnet",mode:"pose")
+      precondition(!draft.usesCanvas && draft.hasPose)
+      precondition(input.issue(canvas:true,custom:false,board:false,version:"v1") != nil)
+      precondition(input.issue(canvas:false,custom:false,board:false,version:"v1",pose:true) == nil)
+      let withPose = Revision(flow:draft)
+      let posePath = dir.appendingPathComponent("Pose.vwproject")
+      try ProjectArchive(active:withPose.id,entries:[withPose]).export(to:posePath)
+      let decoded = try ProjectArchive.load(from:posePath,models:dir,store:store)
+      precondition(decoded.format == 10 && decoded.entries[0].flow.pose == pose)
+      draft.pose?.enabled = false
+      precondition(!draft.hasPose && draft.usesCanvas)
+      draft.pose?.people[0].removeLast()
+      precondition(!draft.validParameters)
+      print("Pose pixels, motion limits, visibility and format 10 OK")
       print("Palette sampling, painting, scale, visibility and format 9 OK")
     }
     do {

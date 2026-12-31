@@ -117,6 +117,7 @@ struct ProjectArchive: Codable {
     if entries.contains(where:{ $0.flow.controlImageDisabled == true }) { archive.format = 7 }
     if entries.contains(where:{ $0.flow.sketch != nil }) { archive.format = 8 }
     if entries.contains(where:{ $0.flow.palette != nil }) { archive.format = 9 }
+    if entries.contains(where:{ $0.flow.pose != nil }) { archive.format = 10 }
     for i in archive.entries.indices {
       if var frame = archive.entries[i].clip {
         frame.audio = try frame.audio.map(portable)
@@ -142,7 +143,7 @@ struct ProjectArchive: Codable {
       bytes <= limit else { throw CocoaError(.fileReadTooLarge) }
     var archive = try JSONDecoder().decode(Self.self,from:Data(contentsOf:manifest))
     let ids = Set(archive.entries.map(\.id))
-    guard (1...9).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
+    guard (1...10).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
       Set(archive.entries.map(\.flow.id)).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
     let project = UUID()
     let newIDs = Dictionary(uniqueKeysWithValues:ids.map { ($0,UUID()) })
@@ -177,7 +178,7 @@ struct ProjectArchive: Codable {
       var entry = archive.entries[i]
       let flow = entry.flow
       let files = (flow.modelDisabled ? [] : [flow.model]) + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys)
-      guard flow.boardValid, flow.palette?.valid != false, archive.format >= 9 || flow.palette == nil,
+      guard flow.boardValid, flow.pose?.valid != false, archive.format >= 10 || flow.pose == nil, flow.palette?.valid != false, archive.format >= 9 || flow.palette == nil,
         archive.format >= 8 || flow.sketch == nil,
         flow.sketch?.lines.allSatisfy({ $0.mask }) != false, archive.format >= 7 || flow.controlImageDisabled != true, archive.format >= 6 || flow.depthImage == nil, archive.format >= 5 || flow.moodboard?.isEmpty != false,
         (entry.promptEdits?.count ?? 0) <= 99, (1...32).contains(flow.repetitions ?? 1), flow.effectsValid, flow.imageSize.valid,

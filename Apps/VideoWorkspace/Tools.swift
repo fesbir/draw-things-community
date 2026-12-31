@@ -91,6 +91,7 @@ extension Workspace {
       Menu {
         sourceOptions(.layer)
         Divider()
+        Button(flow.pose == nil ? "Crear pose…" : "Editar pose…") { editPose() }
         Button(flow.sketch == nil ? "Dibujar boceto" : "Editar boceto") { editSketch() }
         Menu("Paleta de color") {
           Button(flow.palette == nil ? "Crear paleta…" : "Editar paleta…") { editPalette() }
@@ -106,6 +107,7 @@ extension Workspace {
         Image(systemName:"plus").frame(width:31,height:31).background(.white,in:RoundedRectangle(cornerRadius:6))
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(5).background(.white,in:RoundedRectangle(cornerRadius:6)).help("Añadir capa").accessibilityLabel("Añadir capa")
     )) {
+      if let pose = flow.pose { poseRow(pose) }
       if let palette = flow.palette { paletteRow(palette) }
       if let sketch = flow.sketch { sketchRow(sketch) }
       if let url = flow.controlImage { guideRow(url,depth:false) }

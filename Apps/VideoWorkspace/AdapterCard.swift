@@ -374,6 +374,10 @@ private struct ControlEditor: View {
             Text("Control").tag(ControlSettings.Priority.control)
           }
         }
+        if mode == "pose" {
+          Text(session.flow.hasPose ? "Pose activa en Capas" : "Crea una pose en Capas o añade una imagen de control.")
+            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }
         if mode == "color" {
           Text(session.flow.hasPalette ? "Paleta activa en Capas" : "Añade una paleta en Capas o usa los colores del lienzo.")
             .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)

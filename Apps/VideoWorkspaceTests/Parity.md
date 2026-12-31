@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.58 | Diferencias pendientes |
+| Área | Video Workspace 0.59 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -390,3 +390,11 @@ Capas permite pintar una paleta, extraerla de una imagen, ocultarla y localizar 
 Se comprobó el editor de 12 × 22 celdas con datos sintéticos para 768 × 1408, la miniatura de Capas y la ficha del adaptador. Las pruebas cubren orientación, muestreo, trazos, escalado, visibilidad, reapertura y conversión al intervalo de −1 a 1 del motor. La importación de historial lee color_palette y coloca la guía en las coordenadas de la versión.
 
 La distribución del editor es propia. Queda compararla con una paleta activa de Draw Things y evaluar la salida del adaptador en una inferencia real.
+
+## Editor de poses · 0.59
+
+Capas → + → Crear pose permite ajustar las 18 articulaciones de cada figura, moverla entera y trabajar con hasta ocho figuras. El límite es una elección de Video Workspace. El editor conserva una pila de deshacer independiente. Aplicar activa la guía, que se guarda con coordenadas normalizadas en el formato 10. La miniatura permite editarla, ocultarla o quitarla. El botón de búsqueda filtra el catálogo de Control.
+
+La rama de pose de LocalImageGenerator admite una guía RGB independiente de la imagen de control. La implementación dibuja las articulaciones y extremidades sobre negro en sRGB a la resolución de salida. Las conversiones de rango siguen customRGB(true) del motor. Las pruebas con imágenes sintéticas cubren la orientación y los canales, los límites del movimiento, el archivo de proyecto y el rechazo de una figura incompleta.
+
+El editor es propio. Queda contrastarlo con el original, verificar la inferencia con pesos compatibles y decodificar las poses de los historiales nativos. No se interpretan tensores de estructura desconocida como coordenadas.

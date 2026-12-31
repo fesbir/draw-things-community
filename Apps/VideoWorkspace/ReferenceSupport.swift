@@ -37,7 +37,7 @@ struct ControlInput {
     }
   }
 
-  func issue(canvas:Bool,custom:Bool,board:Bool,version:String,depth:Bool = false,sketch:Bool = false,palette:Bool = false) -> String? {
+  func issue(canvas:Bool,custom:Bool,board:Bool,version:String,depth:Bool = false,sketch:Bool = false,palette:Bool = false,pose:Bool = false) -> String? {
     if mode.isEmpty { return "Elige la entrada en Ajustes de Control." }
     if readsBoard {
       if board || custom && type != "inject_kv" { return nil }
@@ -47,7 +47,9 @@ struct ControlInput {
       return type == "inject_kv" ? "Añade una imagen al tablero." : "Añade una referencia al tablero o una imagen de control."
     }
     switch mode {
-    case "pose","custom","seg","segmentation","lineart","normalbae","normal bae":
+    case "pose":
+      return pose || custom ? nil : "Crea una pose en Capas o añade una imagen de control."
+    case "custom","seg","segmentation","lineart","normalbae","normal bae":
       return custom ? nil : "Añade una imagen de control para esta entrada."
     case "depth":
       if depth || (canvas && type != "t2iadapter") { return nil }

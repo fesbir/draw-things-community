@@ -256,6 +256,15 @@ extension Workspace {
       generate:session.canStart && !session.transferring && !session.browsing && !configurationOpen
         ? requestGeneration : nil))
     .modifier(PhotoSelection(presented:$pickingPhoto) { importData($0,as:photoDestination) })
+    .sheet(item:$poseDraft) { draft in
+      PoseEditor(pose:draft.pose,size:flow.imageSize) { value in
+        guard !session.running, session.preserveChanges() else { return false }
+        session.flow.pose = value
+        right = 1
+        panels.open(.tools)
+        return session.record(action:"Pose")
+      }
+    }
     .sheet(item:$paletteDraft) { draft in
       PaletteEditor(grid:draft.grid) { value in
         guard !session.running, session.preserveChanges() else { return false }

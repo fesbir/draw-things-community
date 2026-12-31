@@ -47,6 +47,7 @@ public final class DrawThingsCLIContext {
   /// Optional local still-image mask. Row-major, top left first, in generator byte format.
   let canvasMask: (width: Int, height: Int, bytes: [UInt8])?
   let canvasSketch:(width:Int,height:Int,bytes:[UInt8])?
+  let poseRGBA:Data?
   let colorPalette:Data?
   let workspaceControls: Bool
   let controlImage: URL?
@@ -61,6 +62,7 @@ public final class DrawThingsCLIContext {
     resolvePath: @escaping (String) -> String,
     canvasMask: (width: Int, height: Int, bytes: [UInt8])? = nil,
     canvasSketch:(width:Int,height:Int,bytes:[UInt8])? = nil,
+    poseRGBA:Data? = nil,
     colorPalette:Data? = nil,
     workspaceControls: Bool = false, controlImage: URL? = nil, depthImage: URL? = nil,
     workspaceMoodboard: [(URL,Float)] = [],
@@ -73,6 +75,7 @@ public final class DrawThingsCLIContext {
   ) {
     self.canvasMask = canvasMask
     self.canvasSketch = canvasSketch
+    self.poseRGBA = poseRGBA
     self.colorPalette = colorPalette
     self.workspaceControls = workspaceControls
     self.controlImage = controlImage
