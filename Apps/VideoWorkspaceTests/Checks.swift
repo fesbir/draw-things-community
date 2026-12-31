@@ -904,6 +904,22 @@ import Metal
     precondition(CanvasLocation.badgeOffset(frame:fill,viewport:visibleSize) == CGSize(width:45,height:0))
     precondition(CanvasLocation.badgeOffset(frame:fill.offsetBy(dx:0,dy:-200),viewport:visibleSize) == CGSize(width:45,height:187))
     precondition(CanvasLocation.badgeOffset(frame:ref.offsetBy(dx:400,dy:0),viewport:visibleSize) == nil)
+    for fit in 0...2 {
+      let base = CanvasLocation(fit:fit,zoom:1.5,x:-0.18,y:0.26)
+      for anchor in [CGPoint.zero,CGPoint(x:0.8,y:0.25),CGPoint(x:0.5,y:0.5)] {
+        for factor in [0.01,0.7,1.0,2,10] {
+          let next = base.scaled(factor,anchor:anchor,flow:flow,viewport:visibleSize)
+          let a = base.frame(flow,viewport:visibleSize)
+          let b = next.frame(flow,viewport:visibleSize)
+          let px = visibleSize.width*anchor.x, py = visibleSize.height*anchor.y
+          precondition(next.valid && next.zoom == min(6,max(0.1,base.zoom*factor)))
+          precondition(abs((px-a.minX)/a.width-(px-b.minX)/b.width) < 0.00001)
+          precondition(abs((py-a.minY)/a.height-(py-b.minY)/b.height) < 0.00001)
+        }
+      }
+      precondition(base.scaled(.nan,anchor:.zero,flow:flow,viewport:visibleSize) == base)
+    }
+    print("Anchored zoom, bounds and three fit modes OK")
     let grid = CanvasGrid(frame:ref,pixelWidth:512)
     precondition(grid.cell == 23.3125 && grid.cell*16 == ref.width)
     for zoom in [0.1,0.5,1,1.25,2,4,6] {

@@ -6,9 +6,9 @@ extension Workspace {
     let title = canvas ? "Herramientas de lienzo" : "Editor de prompts"
     return Button { tools = canvas; compact = false } label: {
       HStack(spacing:3) {
-        Image(systemName:canvas ? "paintpalette.fill" : "character.cursor.ibeam")
+        Image(systemName:canvas ? "paintpalette.fill" : "text.bubble")
         if tools == canvas && viewport.width >= 362 { Text(title).lineLimit(1).minimumScaleFactor(0.78) }
-      }.font(.system(size:10,weight:.semibold)).padding(.horizontal,6).frame(height:21)
+      }.font(.system(size:10,weight:.semibold)).padding(.horizontal,viewport.width >= 395 ? 8 : 6).frame(height:21)
         .background(tools == canvas ? Color.white : .clear,in:Capsule())
     }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityAddTraits(tools == canvas ? .isSelected : [])
   }
@@ -147,12 +147,12 @@ extension Workspace {
     let label = flow.mode == .still ? "Generar imagen" : "Generar video"
     return HStack(spacing:0) {
       Button(action:requestGeneration) {
-        Image(systemName:"sparkles").frame(width:35,height:30).contentShape(Rectangle())
+        Image(systemName:"sparkles").font(.system(size:16)).frame(width:35,height:30).contentShape(Rectangle())
       }.buttonStyle(.plain).disabled(!session.canStart).accessibilityLabel(label).help(session.referenceReport(flow).issue ?? label)
       Divider().frame(height:30)
       Stepper(value:Binding(get:{ count },set:{ session.flow.repetitions = $0 == 1 ? nil : $0 }),in:1...32) {
         Text("\(count)").monospacedDigit().frame(width:18)
-      }.controlSize(.small).environment(\.layoutDirection,.rightToLeft).padding(.horizontal,6).fixedSize()
+      }.controlSize(.small).environment(\.layoutDirection,.rightToLeft).padding(.horizontal,8).fixedSize()
         .disabled(flow.modelDisabled).accessibilityLabel("Cantidad de tomas").help("Tomas en serie · \(flow.sequence.label)")
     }.foregroundStyle(session.canStart ? Color.white : .secondary)
       .background(session.canStart ? coral : Color.black.opacity(0.075),in:Capsule())

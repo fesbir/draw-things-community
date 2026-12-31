@@ -135,7 +135,7 @@ struct SamplingCards: View {
     Card("Guía de texto","La escala de guía controla la influencia de la descripción. Los valores altos pueden producir colores saturados y pérdida de detalle.") {
       Toggle(isOn:Binding(get:{ flow.guidance != nil },set:{ flow.guidance = $0 ? 1 : nil })) {
         Text(flow.guidance == nil ? "Según el modelo" : "Guía manual").frame(maxWidth:.infinity,alignment:.leading)
-      }.toggleStyle(.switch).well()
+      }.toggleStyle(InspectorSwitch()).well()
       if let value = flow.guidance {
         VStack(spacing:3) {
           Stepper("Guía   \(value.formatted())",value:guide,in:0...50,step:0.1).controlSize(.small)

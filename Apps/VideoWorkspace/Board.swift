@@ -9,6 +9,30 @@ struct GenerationBounds:PreferenceKey {
   }
 }
 
+struct CanvasPinch {
+  var scale:Double = 1
+  var anchor = CGPoint(x:0.5,y:0.5)
+}
+
+private extension View {
+  @ViewBuilder func zoomGesture(_ state:GestureState<CanvasPinch>,
+    commit:@escaping (CanvasPinch)->Void) -> some View {
+    if #available(macOS 14, *) {
+      simultaneousGesture(MagnifyGesture().updating(state) { value,live,_ in
+        live = CanvasPinch(scale:value.magnification,
+          anchor:CGPoint(x:value.startAnchor.x,y:value.startAnchor.y))
+      }.onEnded { value in
+        commit(CanvasPinch(scale:value.magnification,
+          anchor:CGPoint(x:value.startAnchor.x,y:value.startAnchor.y)))
+      })
+    } else {
+      simultaneousGesture(MagnificationGesture().updating(state) { value,live,_ in
+        live.scale = value
+      }.onEnded { commit(CanvasPinch(scale:$0)) })
+    }
+  }
+}
+
 struct BoardGrid: View {
   let frame:CGRect
   let pixelWidth:Int
@@ -71,10 +95,24 @@ extension Workspace {
       Menu { titleActions } label: {
         Text(flow.name).font(.system(size:14,weight:.medium)).lineLimit(1).truncationMode(.middle)
       }.menuStyle(.borderlessButton).frame(minWidth:42,maxWidth:145).padding(.leading,4).help(flow.name)
-      Divider()
+      Divider().padding(.trailing,4)
       icon("doc","Nuevo proyecto") { newProject() }
-      icon("rectangle.portrait.and.arrow.right","Abrir imagen") { importPhoto() }
-      importMenu.frame(width:16)
+      Button { importPhoto() } label: {
+        Path { p in
+          p.addRect(CGRect(x:1,y:1,width:9,height:12))
+          p.move(to:CGPoint(x:11,y:4))
+          p.addLine(to:CGPoint(x:15,y:4))
+          p.addLine(to:CGPoint(x:15,y:15))
+          p.addLine(to:CGPoint(x:6,y:15))
+          p.move(to:CGPoint(x:5,y:12))
+          p.addLine(to:CGPoint(x:11,y:7))
+          p.addLine(to:CGPoint(x:7,y:7))
+          p.move(to:CGPoint(x:11,y:7))
+          p.addLine(to:CGPoint(x:11,y:11))
+        }.stroke(style:StrokeStyle(lineWidth:1,lineCap:.round,lineJoin:.round))
+          .frame(width:16,height:16).frame(width:26,height:27).contentShape(Rectangle())
+      }.buttonStyle(.plain).accessibilityLabel("Abrir imagen").help("Abrir imagen")
+      importMenu.frame(width:16).padding(.trailing,5)
       ShareComposition {
         if session.showingResult, session.player != nil, let url = session.output { return url }
         do {
@@ -88,7 +126,7 @@ extension Workspace {
           .frame(width:26,height:27).contentShape(Rectangle())
       }.buttonStyle(.plain).help("Exportar composición PNG").accessibilityLabel("Exportar composición PNG")
         .disabled(!canExport)
-      saveMenu.frame(width:16).disabled(!canExport)
+      saveMenu.frame(width:16).padding(.trailing,4).disabled(!canExport)
       Divider()
       icon(panels.showsInspector ? "arrow.left.to.line" : "arrow.right.to.line","Mostrar u ocultar configuraciones") { panels.toggle(.inspector) }
     }.disabled(session.running).frame(height:40).padding(.horizontal,10)
@@ -105,8 +143,8 @@ extension Workspace {
   }
 
   func region(_ size: CGSize) -> some View {
-    let frame = CanvasLocation(fit:fit,zoom:min(6,max(0.1,session.zoom*magnify)),
-      x:canvasPan.width,y:canvasPan.height).frame(flow,viewport:size)
+    let frame = canvasLocation.scaled(pinch.scale,anchor:pinch.anchor,flow:flow,viewport:size)
+      .frame(flow,viewport:size)
     let width = frame.width, height = frame.height
     return ZStack {
       Color.clear
@@ -125,8 +163,8 @@ extension Workspace {
         Button("Mostrar capas") { right = 1; panels.open(.tools) }
       } else if !drawing {
         Button { importPhoto() } label: {
-          Label(flow.image == nil ? "Arrastra o pega una imagen" : "Volver a localizar imagen",systemImage:"paperclip")
-            .font(.system(size:12,weight:.medium)).lineLimit(1).minimumScaleFactor(0.7).padding(8).background(.regularMaterial,in:RoundedRectangle(cornerRadius:7))
+          Label(flow.image == nil ? "Pega o arrastra una imagen" : "Volver a localizar imagen",systemImage:"paperclip")
+            .font(.system(size:12,weight:.medium)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:165).padding(8).background(.regularMaterial,in:RoundedRectangle(cornerRadius:7))
             .overlay(RoundedRectangle(cornerRadius:7).stroke(.secondary,style: StrokeStyle(lineWidth:0.8,dash:[5,4])))
         }.buttonStyle(.plain).disabled(session.running)
       }
@@ -170,11 +208,13 @@ extension Workspace {
   }
 
   var zoomBar: some View {
-    HStack {
+    let liveZoom = min(6,max(0.1,session.zoom*pinch.scale))
+    let percent = liveZoom.formatted(.percent.precision(.fractionLength(0...2)))
+    return HStack {
       HStack(spacing:1) {
         fitButton(0,"sparkle","Auto")
-        fitButton(1,"arrow.left.and.right.square","Ajustar al ancho")
-        fitButton(2,"rectangle.dashed","Rellenar")
+        fitButton(1,"arrow.down.right.and.arrow.up.left","Ajustar al ancho")
+        fitButton(2,"arrow.up.left.and.arrow.down.right","Rellenar")
       }.buttonStyle(.plain).padding(2).background(.regularMaterial,in:Capsule())
         .overlay(Capsule().stroke(.black.opacity(0.13),lineWidth:0.6))
       Spacer()
@@ -200,14 +240,14 @@ extension Workspace {
         Button("Copiar ubicación del lienzo") { copyLocation() }
         Button("Pegar ubicación del lienzo") { pasteLocation() }
       } label: {
-        Text(session.zoom.formatted(.percent.precision(.fractionLength(0...2))))
+        Text(percent)
       }.menuStyle(.borderlessButton).menuIndicator(.hidden)
-        .frame(width:session.zoom == session.zoom.rounded() ? 74 : 92,height:25)
+        .frame(width:percent.count <= 5 ? 74 : 92,height:25)
         .opacity(0.02)
         .overlay {
           HStack(spacing:3) {
             Image(systemName:"magnifyingglass").font(.system(size:10)).opacity(0.55)
-            Text(session.zoom.formatted(.percent.precision(.fractionLength(0...2))))
+            Text(percent)
               .font(.system(size:12,weight:.medium)).lineLimit(1).minimumScaleFactor(0.8)
             Image(systemName:"chevron.down").font(.system(size:9))
           }.foregroundStyle(.white).allowsHitTesting(false).accessibilityHidden(true)
@@ -238,8 +278,11 @@ extension Workspace {
               session.record(action:"Mover capa")
             } else { canvasPan = canvasLocation.panned(value.translation,in:frame) }
           })
-        .simultaneousGesture(MagnificationGesture().updating($magnify) { value,state,_ in state = value }
-          .onEnded { session.zoom = min(6,max(0.1,session.zoom*$0)) })
+        .zoomGesture($pinch) { gesture in
+          let next = canvasLocation.scaled(gesture.scale,anchor:gesture.anchor,flow:flow,viewport:viewport)
+          session.zoom = next.zoom
+          canvasPan = CGSize(width:next.x,height:next.y)
+        }
         .dropDestination(for:URL.self) { urls,_ in
           guard !session.running, let url = urls.first, url.isFileURL, NSImage(contentsOf:url) != nil else { return false }
           session.setImage(url)
@@ -363,7 +406,7 @@ private struct ShareComposition: NSViewRepresentable {
     let button = ShareButton()
     button.title = ""
     button.isBordered = false
-    button.image = NSImage(systemSymbolName:"square.and.arrow.up",accessibilityDescription:"Compartir")
+    button.image = NSImage(systemSymbolName:"square.and.arrow.up",accessibilityDescription:"Compartir")?.withSymbolConfiguration(.init(pointSize:14,weight:.regular))
     button.imagePosition = .imageOnly
     button.toolTip = "Compartir"
     button.setAccessibilityLabel("Compartir")

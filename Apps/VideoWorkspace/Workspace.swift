@@ -115,7 +115,7 @@ struct Workspace: View {
   @ViewState var movingLayer:UUID?
   @GestureState var layerDrag = CGSize.zero
   @GestureState var drag = CGSize.zero
-  @GestureState var magnify = 1.0
+  @GestureState var pinch = CanvasPinch()
   @ViewState var historyFilter = RevisionFilter.edits
   @ViewState var historyGallery = false
   @ViewState var configurationOpen = false
@@ -322,10 +322,10 @@ struct Card<Content: View>: View {
         Spacer(minLength:0)
         Button { expanded.toggle() } label: { Image(systemName: expanded ? "info.circle.fill" : "info.circle") }
           .buttonStyle(.plain).font(.system(size:10)).foregroundStyle(Color(red:0.33,green:0.36,blue:0.41)).help(note).accessibilityLabel("Ayuda de " + title)
-        accessory
+        accessory.padding(.leading,5)
       }.padding(.top, accessory == nil ? 7 : 0).padding(.leading,9).padding(.trailing,accessory == nil ? 10 : 0)
       if expanded {
-        Text(note).font(.system(size: 10)).tracking(0.12).foregroundColor(Color(red: 0.51, green: 0.55, blue: 0.61))
+        Text(note).font(.system(size: 10)).tracking(0.12).foregroundColor(Color(red: 0.49, green: 0.55, blue: 0.62))
           .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 9)
       }
       content
@@ -344,3 +344,27 @@ extension View {
 
 // Explicit property wrapper for SDKs whose @State macro requires Xcode.
 typealias ViewState<Value> = SwiftUI.State<Value>
+
+struct InspectorSwitch: ToggleStyle {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration:Configuration) -> some View {
+    Button { configuration.isOn.toggle() } label: {
+      HStack(spacing:6) {
+        configuration.label.font(.system(size:12.5,weight:.medium))
+        Spacer(minLength:0)
+        Capsule().fill(configuration.isOn ? Color(red:0.99,green:0.37,blue:0.30) : Color(white:0.75))
+          .frame(width:49,height:21)
+          .overlay(alignment:configuration.isOn ? .trailing : .leading) {
+            Capsule().fill(.white).frame(width:28,height:17).padding(.horizontal,2)
+              .shadow(color:.black.opacity(0.1),radius:1,y:1)
+          }
+          .opacity(enabled ? 1 : 0.5)
+          .animation(reduceMotion ? nil : .easeOut(duration:0.15),value:configuration.isOn)
+      }.frame(minHeight:31).contentShape(Rectangle())
+    }.buttonStyle(.plain).accessibilityRepresentation {
+      Toggle(isOn:configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+    }
+  }
+}

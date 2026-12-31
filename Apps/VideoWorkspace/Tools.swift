@@ -20,7 +20,7 @@ extension Workspace {
         }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Cambiar panel")
         Spacer()
         icon("sidebar.right","Ocultar herramientas") { panels.toggle(.tools) }
-      }.padding(.horizontal,15).frame(height:40)
+      }.padding(.leading,12).padding(.trailing,11).frame(height:40)
       Divider()
       ScrollView {
         VStack(spacing:10) {
@@ -57,7 +57,15 @@ extension Workspace {
     VStack(spacing:6) {
       Button { historyGallery = true } label: {
         HStack(spacing:4) {
-          Image(systemName:"text.line.first.and.arrowtriangle.forward")
+          Path { path in
+            for y in [2.0,5.0,8.0] {
+              path.move(to:CGPoint(x:0,y:y))
+              path.addLine(to:CGPoint(x:y < 5 ? 12 : 6,y:y))
+            }
+            path.addEllipse(in:CGRect(x:8,y:5,width:4,height:4))
+            path.move(to:CGPoint(x:12,y:9))
+            path.addLine(to:CGPoint(x:14,y:11))
+          }.stroke(style:StrokeStyle(lineWidth:1.3,lineCap:.round)).frame(width:14,height:12)
           Text("Historial de Versiones").font(.system(size:12.5,weight:.semibold))
           Image(systemName:"chevron.right").font(.caption)
           Spacer(minLength:0)

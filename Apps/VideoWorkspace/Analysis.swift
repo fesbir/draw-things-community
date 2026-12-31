@@ -86,11 +86,11 @@ struct AnalysisCards: View {
   var busy: Bool { session.service != nil || session.running || session.analyzing || downloads.busy }
   var body: some View {
     Card("Intérprete de imagen","Un modelo de lenguaje describe la imagen del lienzo. Puedes editar el texto y usarlo para generar imágenes con un estilo similar.",symbol:"character.book.closed.fill",spacing:15.5) {
-      HStack {
+      HStack(spacing:3) {
         Button { begin(false) } label: {
-          Text("Interrogar").frame(maxWidth:.infinity,minHeight:30).contentShape(Rectangle())
+          Text("Interrogar").font(.system(size:12.5,weight:.medium)).frame(maxWidth:.infinity,minHeight:30).contentShape(Rectangle())
         }
-        Divider().frame(height:20)
+        Divider().frame(height:30)
         Menu {
           ForEach(models,id:\.file) { model in
             let local = session.components.missing(model.components).isEmpty
@@ -104,7 +104,7 @@ struct AnalysisCards: View {
                 model.file == selected.file ? "checkmark" : "internaldrive")
             }
           }
-        } label: { Image(systemName:"chevron.down") }
+        } label: { Image(systemName:"chevron.down").font(.system(size:10)) }
           .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Modelo del intérprete · " + selected.name)
           .accessibilityLabel("Modelo del intérprete").accessibilityValue(selected.name)
       }.buttonStyle(.plain).well().disabled(busy)
@@ -133,16 +133,14 @@ struct AnalysisCards: View {
       }
     }
     Card("Puntuación CLIP","Mide la similitud de la imagen con la descripción positiva de 0 a 100. Los valores negativos se muestran como cero.",symbol:"balance") {
-      HStack {
-        Text(session.analysis.scoring ? "Activado" : "Desactivado")
-        Spacer()
-        Toggle("Puntuación CLIP",isOn:Binding(get:{ session.analysis.scoring },set:{ value in
+      Toggle(isOn:Binding(get:{ session.analysis.scoring },set:{ value in
           session.analysis.score = ""
           session.analysis.message = ""
           session.analysis.scoring = value && session.components.missing(scorer.components).isEmpty
           if value { begin(true) }
-        })).toggleStyle(.switch).labelsHidden()
-      }.well().disabled(busy)
+      })) {
+        Text(session.analysis.scoring ? "Activado" : "Desactivado")
+      }.toggleStyle(InspectorSwitch()).well().disabled(busy).accessibilityLabel("Puntuación CLIP")
       if session.analysis.scoring {
         if !session.analysis.score.isEmpty { Text(session.analysis.score).monospacedDigit().well() }
         Button("Calcular puntuación") { begin(true) }.well().disabled(busy)

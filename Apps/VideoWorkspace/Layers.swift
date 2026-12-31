@@ -192,6 +192,19 @@ struct CanvasLocation: Codable, Equatable {
     let centered = Self.frame(flow,viewport:viewport,fit:fit,zoom:zoom,offset:.zero)
     return centered.offsetBy(dx:centered.width*x,dy:centered.height*y)
   }
+  /// Keep the pixel under the initial pinch point stationary as the scale changes.
+  func scaled(_ factor:Double,anchor:CGPoint,flow:Workflow,viewport:CGSize) -> Self {
+    guard factor.isFinite, factor > 0, anchor.x.isFinite, anchor.y.isFinite,
+      viewport.width > 0, viewport.height > 0 else { return self }
+    let scale = min(6,max(0.1,zoom*factor))
+    guard scale != zoom else { return self }
+    let before = frame(flow,viewport:viewport)
+    let after = Self.frame(flow,viewport:viewport,fit:fit,zoom:scale,offset:.zero)
+    let dx = (anchor.x-0.5)*viewport.width*(1/after.width-1/before.width)
+    let dy = (anchor.y-0.5)*viewport.height*(1/after.height-1/before.height)
+    return Self(fit:fit,zoom:scale,x:min(100,max(-100,x+dx)),y:min(100,max(-100,y+dy)))
+  }
+
   static func badgeOffset(frame:CGRect,viewport:CGSize) -> CGSize? {
     let visible = frame.intersection(CGRect(origin:.zero,size:viewport))
     guard visible.width >= 124, visible.height >= 24 else { return nil }

@@ -39,7 +39,7 @@ extension Workspace {
                 SettingsGlyph(tab:i)
                 Text(["Básico","Avanzado","Todos"][i]).font(.system(size:12,weight:tab == i ? .semibold : .medium)).lineLimit(1)
               }.frame(maxWidth:.infinity,minHeight:26)
-                .background(tab == i ? Color.black.opacity(0.02) : .clear,in:Capsule())
+                .background(tab == i ? Color.black.opacity(0.045) : .clear,in:Capsule())
             }.buttonStyle(.plain).accessibilityAddTraits(tab == i ? .isSelected : [])
           }
         }.padding(2).background(.black.opacity(0.026),in:Capsule())
@@ -129,7 +129,7 @@ extension Workspace {
         input(flow.mode == .voice || flow.mode == .joint ? "Voz o sonido" : "Pista opcional","waveform",[.audio],$session.flow.audio).well()
         Toggle(isOn:$session.flow.soundtrack) {
           HStack { Text("Usar esta pista en el MP4"); Spacer() }
-        }.toggleStyle(.switch).disabled(flow.audio == nil).well()
+        }.toggleStyle(InspectorSwitch()).disabled(flow.audio == nil).well()
         Text(flow.mode == .joint ? "Experimental. La sincronía de las tres referencias no está verificada." :
           flow.mode == .voice ? "La voz guía la generación." : "La pista opcional solo se usa para el montaje.").font(.caption).padding(6)
         if flow.audio != nil {
@@ -169,7 +169,7 @@ extension Workspace {
 
   var basic: some View {
     Group {
-      Card("Modelo","Elige el modelo para generar imágenes o video. Cada familia admite distintas referencias, resoluciones y estilos. Consulta el catálogo para ver sus variantes y los componentes instalados en este Mac.") {
+      Card("Modelo","Elige un modelo para generar imágenes o vídeo. Los modelos generales admiten distintos estilos. Los especializados suelen dar mejores resultados en tareas concretas, como la ilustración.") {
         Button { recommendAfterPick = false; session.search = ""; quickPicker = true } label: {
           HStack {
             Text(flow.checkpoint.name).lineLimit(1).truncationMode(.middle)
@@ -200,14 +200,14 @@ extension Workspace {
             recommendAfterPick = true
             session.search = ""
             quickPicker = true
-          }.buttonStyle(.plain).font(.caption).padding(.leading,9)
+          }.buttonStyle(.plain).font(.system(size:10,weight:.medium)).padding(.leading,9).offset(y:-5)
             .help("Elige un modelo para consultar sus recomendaciones")
         } else { ModelRecommendations(session:session,showing:$recommend) }
 
       }
       adapters(false)
       Card("Fuerza",flow.fixedStrength ? "En este flujo el motor parte de ruido. Las referencias guían la generación con la fuerza fijada al 100 %." :
-        "Al generar desde una imagen, aumenta la fuerza para dar más libertad al modelo o redúcela para conservar detalles de la referencia. Al 100 % se parte de ruido y se ignora la imagen inicial, igual que en Texto a Imagen.") {
+        "Al generar desde una imagen, un valor alto da más libertad al modelo. Un valor bajo conserva más detalles de la imagen original. Al 100 % se ignora la referencia, igual que en Texto a Imagen.") {
         if flow.mode == .still {
           HStack(spacing:0) {
             ForEach([false,true],id:\.self) { image in

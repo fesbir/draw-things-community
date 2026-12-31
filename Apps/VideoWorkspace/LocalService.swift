@@ -134,14 +134,14 @@ struct ServiceCard: View {
 
   var body: some View {
     let http = session.serviceProtocol == .http
-    Card("Servidor de API HTTP",http ?
+    Card(http ? "Servidor de API HTTP" : "Servidor de API gRPC",http ?
       "Conecta extensiones de texto a imagen e imagen a imagen desde este Mac. Usa la clave de sesión como token Bearer. Los ajustes se toman al iniciar el servicio." :
       "Acepta solicitudes gRPC con TLS desde este Mac. El cliente necesita la clave de sesión. Mientras esté activo, el motor se reserva para las solicitudes locales.") {
       Toggle(isOn:Binding(get:{ session.service != nil },set:{ enabled in
         if enabled { session.startService() } else { session.stopService() }
       })) {
         Text("Habilitar").frame(maxWidth:.infinity,alignment:.leading)
-      }.toggleStyle(.switch).well().accessibilityLabel("Habilitar servidor local")
+      }.toggleStyle(InspectorSwitch()).well().accessibilityLabel("Habilitar servidor local")
         .disabled(session.service?.stopping == true || (session.service == nil && (!validPort || session.analyzing)))
       Text("Protocolo").font(.caption).padding(.horizontal,9)
       HStack(spacing:0) {
