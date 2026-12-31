@@ -7,7 +7,31 @@ struct Revision: Identifiable, Codable {
   var output: URL?
   var parent: UUID?
   var action: String?
+  var initial: Bool?
   var title: String { action ?? (output == nil ? "Configuración" : "Generación") }
+}
+
+enum RevisionFilter: Int, CaseIterable {
+  case edits, recent, generated
+  var title: String {
+    switch self {
+    case .edits: return "Ediciones anteriores"
+    case .recent: return "Más reciente"
+    case .generated: return "Imagen generada"
+    }
+  }
+  var symbol: String {
+    switch self {
+    case .edits: return "clock.arrow.circlepath"
+    case .recent: return "line.diagonal"
+    case .generated: return "cup.and.saucer"
+    }
+  }
+  func heading(_ entries: [Revision]) -> String {
+    let count = entries.filter { $0.initial != true }.count
+    if self == .generated { return "\(count) " + (count == 1 ? "Generación" : "Generaciones") }
+    return "\(count) " + (count == 1 ? "Edición" : "Ediciones")
+  }
 }
 
 struct HistoryRow: Identifiable {
@@ -22,6 +46,36 @@ struct ProjectHistory {
   let entries: [Revision]
   init(_ versions: [Revision], project: UUID) {
     entries = versions.filter { $0.flow.id == project }
+  }
+
+  // Follow actual parents, even if neighboring records belong to another branch.
+  func ancestry(of id: UUID?) -> [Revision] {
+    let byID = Dictionary(entries.map { ($0.id,$0) },uniquingKeysWith:{ first,_ in first })
+    var seen = Set<UUID>()
+    var result: [Revision] = []
+    var node = id
+    while let current = node, seen.insert(current).inserted, let entry = byID[current] {
+      result.append(entry)
+      node = entry.parent
+    }
+    return result
+  }
+
+  func gallery(_ filter: RevisionFilter) -> [Revision] {
+    switch filter {
+    case .edits: return entries
+    case .recent: return ancestry(of:entries.first?.id)
+    case .generated: return entries.filter { $0.output != nil && $0.action != "Renombrado" }
+    }
+  }
+
+  func timeline(current: UUID?, head: UUID?) -> [Revision] {
+    if entries.allSatisfy({ $0.parent == nil }) { return entries.reversed() }
+    let path = ancestry(of:head ?? entries.first?.id)
+    if let current, !path.contains(where:{ $0.id == current }) {
+      return ancestry(of:current).reversed()
+    }
+    return path.reversed()
   }
 
   func rows(_ filter: Int) -> [HistoryRow] {

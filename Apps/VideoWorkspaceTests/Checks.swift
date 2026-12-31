@@ -419,13 +419,28 @@ import Metal
     precondition(archive.failed == 0 && archive.entries.count == 4)
     let tree = ProjectHistory(archive.entries,project:flow.id)
     precondition(tree.entries.count == 3 && tree.rows(2).map(\.id) == [right.id])
+    var initial = root
+    initial.initial = true
+    let gallery = ProjectHistory([right,left,initial],project:flow.id)
+    precondition(RevisionFilter.edits.heading([initial]) == "0 Ediciones")
+    precondition(RevisionFilter.edits.heading(gallery.gallery(.edits)) == "2 Ediciones")
+    precondition(gallery.gallery(.recent).map(\.id) == [right.id,root.id])
+    precondition(gallery.gallery(.generated).map(\.id) == [right.id])
+    precondition(gallery.timeline(current:root.id,head:left.id).map(\.id) == [root.id,left.id])
+    precondition(gallery.timeline(current:right.id,head:left.id).map(\.id) == [root.id,right.id])
+    initial.parent = left.id
+    let cycle = ProjectHistory([initial,left],project:flow.id)
+    precondition(cycle.ancestry(of:left.id).count == 2)
     let rows = tree.rows(1)
     precondition(rows.count == 3 && rows[0].id == root.id && rows[0].revision.flow == flow)
     precondition(rows.dropFirst().allSatisfy { $0.fork && $0.depth == 1 && $0.revision.parent == root.id })
     print("History archive, branching, duplicate suppression and project isolation OK")
     let portable = dir.appendingPathComponent("Portable.vwproject")
     try Data([1,2,3]).write(to:output)
-    let bundle = ProjectArchive(active:left.id,entries:[right,left,root])
+    var longClip = right
+    longClip.flow.frames = 362
+    precondition(longClip.flow.frameChoices.contains(362))
+    let bundle = ProjectArchive(active:left.id,entries:[longClip,left,root])
     try bundle.export(to:portable)
     let manifest = portable.appendingPathComponent("Project.json")
     let portableJSON = try String(contentsOf:manifest,encoding:.utf8)
@@ -438,6 +453,7 @@ import Metal
     precondition(persisted.failed == 0 && persisted.entries.count == 3)
     precondition(unpacked.active != left.id && unpacked.entries[1].id == unpacked.active)
     precondition(unpacked.entries[0].parent == unpacked.entries[2].id && unpacked.entries[1].parent == unpacked.entries[2].id)
+    precondition(unpacked.entries[0].flow.frames == 362)
     let restored = unpacked.entries[1].flow
     precondition(restored.id != flow.id && restored.models == dir && restored.image != flow.image)
     let hintData = try Data(contentsOf:restored.controlImage!)

@@ -11,9 +11,10 @@ extension Workspace {
           Button("Herramientas") { right = 0 }
           Button("Capas") { right = 1 }
           Button("Rendimiento") { right = 2 }
-          Button("Historial de Versiones") { right = 3 }
+          Button("Historial de Versiones") { historyGallery = true }
+          Button("Árbol de versiones") { right = 3 }
         } label: {
-          Text(["Herramientas","Capas","Rendimiento","Historial"][right])
+          Text(["Herramientas","Capas","Rendimiento","Árbol de versiones"][right])
             .font(.system(size:14,weight:.semibold))
         }.menuStyle(.borderlessButton).fixedSize().help("Cambiar panel")
         Spacer()
@@ -38,29 +39,29 @@ extension Workspace {
 
   var versions: some View {
     VStack(spacing:9) {
-      if right == 0 {
-        Button { right = 3 } label: {
-          HStack(spacing:4) {
-            Image(systemName:"text.magnifyingglass")
-            Text("Historial de Versiones").font(.system(size:13,weight:.semibold))
-            Image(systemName:"chevron.right").font(.caption)
-            Spacer(minLength:0)
-          }.padding(.horizontal,9).padding(.vertical,7).contentShape(Rectangle())
-        }.buttonStyle(.plain).help("Ampliar historial")
+      Button { historyGallery = true } label: {
+        HStack(spacing:4) {
+          Image(systemName:"text.magnifyingglass")
+          Text("Historial de Versiones").font(.system(size:13,weight:.semibold))
+          Image(systemName:"chevron.right").font(.caption)
+          Spacer(minLength:0)
+        }.padding(.horizontal,9).padding(.vertical,7).contentShape(Rectangle())
+      }.buttonStyle(.plain).help("Ampliar historial")
+      if right != 3 {
+        HStack(spacing:0) {
+          ForEach(RevisionFilter.allCases,id:\.self) { filter in
+            Button { historyFilter = filter } label: {
+              HistorySymbol(filter:filter)
+                .frame(maxWidth:.infinity,minHeight:21).contentShape(Capsule())
+                .background(historyFilter == filter ? Color.white : .clear,in:Capsule())
+            }.buttonStyle(.plain).help(filter.title).accessibilityLabel(filter.title)
+              .accessibilityAddTraits(historyFilter == filter ? .isSelected : [])
+          }
+        }.padding(2).background(.black.opacity(0.04),in:Capsule())
       }
-      HStack(spacing:0) {
-        ForEach(0..<3) { i in
-          let title = ["Todas","Árbol de versiones","Resultados"][i]
-          Button { historyFilter = i } label: {
-            Image(systemName:["clock.arrow.circlepath","point.3.connected.trianglepath.dotted","cup.and.saucer"][i])
-              .frame(maxWidth:.infinity,minHeight:21).contentShape(Capsule())
-              .background(historyFilter == i ? Color.white : .clear,in:Capsule())
-          }.buttonStyle(.plain).help(title).accessibilityLabel(title)
-            .accessibilityAddTraits(historyFilter == i ? .isSelected : [])
-        }
-      }.padding(2).background(.black.opacity(0.04),in:Capsule())
-      let rows = session.history.rows(historyFilter)
-      if rows.isEmpty { Label("Sin versiones",systemImage:"clock").well() }
+      let rows = right == 3 ? session.history.rows(1) : session.history.gallery(historyFilter).map {
+        HistoryRow(revision:$0,depth:0,fork:false)
+      }
       LazyVStack(spacing:4) {
         ForEach(rows) { row in revisionRow(row) }
       }

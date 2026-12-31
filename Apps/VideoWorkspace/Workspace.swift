@@ -62,7 +62,8 @@ struct Workspace: View {
   @ViewState var canvasPan = CGSize.zero
   @GestureState var drag = CGSize.zero
   @GestureState var magnify = 1.0
-  @ViewState var historyFilter = 0
+  @ViewState var historyFilter = RevisionFilter.edits
+  @ViewState var historyGallery = false
   @ViewState var configurationOpen = false
   @ViewState var recommend = false
   let coral = Color(red: 0.99, green: 0.37, blue: 0.30)
@@ -201,6 +202,9 @@ struct Workspace: View {
         Button("Cancelar",role:.cancel) {}
         Button("Mover a la papelera",role:.destructive) { session.removeProject(item) }
       } message: { item in Text("Podrás restaurar «" + item.name + "» y sus versiones en Proyectos. Los medios originales se conservarán.") }
+      .sheet(isPresented:$historyGallery) {
+        RevisionGallery(session:session,filter:$historyFilter)
+      }
       .sheet(isPresented: $session.browsing) { ModelLibrary(session:session, selectFolder:modelsFolder) }
   }
 }

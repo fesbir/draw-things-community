@@ -41,15 +41,16 @@ private actor ThumbnailRenderer {
 
 struct RevisionThumbnail: View {
   let entry: Revision
+  var large = false
   @ViewState private var thumbnail: NSImage?
   var body: some View {
     ZStack {
-      Color.black.opacity(0.05)
+      Color.black.opacity(large ? 0.04 : 0.05)
       if let thumbnail {
         Image(nsImage:thumbnail).resizable().scaledToFit()
       } else {
-        Image(systemName:entry.flow.hasReference || entry.output != nil ? "photo" : "square.dashed")
-          .foregroundStyle(.secondary)
+        Image(systemName:large || entry.flow.hasReference || entry.output != nil ? "photo" : "square.dashed")
+          .font(.system(size:large ? 30 : 15)).symbolVariant(.none).foregroundStyle(.gray)
       }
     }.clipShape(RoundedRectangle(cornerRadius:5))
       .task(id:entry.id) {
@@ -63,46 +64,48 @@ struct RevisionThumbnail: View {
 extension Workspace {
   func revisionRow(_ row: HistoryRow) -> some View {
     let entry = row.revision
-    let selected = session.currentRevision == entry.id
-    return Button {
-      session.open(entry)
-    } label: {
-      HStack(spacing:5) {
-        if row.fork { Image(systemName:"arrow.turn.down.right").font(.caption2) }
-        RevisionThumbnail(entry:entry).frame(width:34,height:36)
-        VStack(alignment:.leading,spacing:2) {
-          Text(entry.title).font(.system(size:11,weight:.medium)).lineLimit(1)
-          Text(entry.date.formatted(date:.omitted,time:.standard)).font(.caption2).foregroundStyle(.secondary)
-        }
-        Spacer(minLength:0)
-        if selected { Image(systemName:"checkmark").foregroundStyle(coral).font(.caption) }
-      }.padding(4).background(.white,in:RoundedRectangle(cornerRadius:6))
-        .overlay(RoundedRectangle(cornerRadius:6).stroke(selected ? coral : .clear))
-        .padding(.leading,CGFloat(min(row.depth,4))*6)
-    }.buttonStyle(.plain).help(entry.date.formatted() + " · " + entry.flow.checkpoint.name)
-      .contextMenu {
-        Button("Abrir versión") { session.open(entry) }
-        Button("Crear proyecto desde esta versión") {
-          var copy = entry.flow
-          copy.id = UUID()
-          copy.name += " · copia"
-          switchProject(copy)
-          if flow.id == copy.id { session.save() }
-        }
-        if let url = entry.output {
-          Button("Mostrar resultado en Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-        }
-      }
+    let selected = session.displayedRevision == entry.id
+    return HStack(spacing:0) {
+      Button { session.open(entry) } label: {
+        HStack(spacing:6) {
+          if row.fork { Image(systemName:"arrow.turn.down.right").font(.caption2) }
+          RevisionThumbnail(entry:entry).frame(width:36,height:36)
+          Text(entry.title).font(.system(size:12.5)).lineLimit(1)
+          Spacer(minLength:0)
+        }.contentShape(Rectangle())
+      }.buttonStyle(.plain).help(entry.date.formatted() + " · " + entry.flow.checkpoint.name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+      Menu { revisionActions(entry) } label: {
+        Image(systemName:"ellipsis").frame(width:22,height:25)
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Opciones de versión").padding(.trailing,4)
+    }.padding(.horizontal,4).frame(height:43).background(.white,in:RoundedRectangle(cornerRadius:6))
+      .overlay(RoundedRectangle(cornerRadius:6).stroke(.black.opacity(selected ? 0.36 : 0.06),lineWidth:0.7))
+      .padding(.leading,CGFloat(min(row.depth,4))*6)
+      .contextMenu { revisionActions(entry) }
+  }
+
+  @ViewBuilder func revisionActions(_ entry:Revision) -> some View {
+    Button("Abrir versión") { session.open(entry) }
+    Button("Crear proyecto desde esta versión") {
+      duplicateProject(entry.flow,name:entry.flow.name + " · copia",asFlow:false)
+    }
+    Button("Exportar esta versión…") {
+      exportProject(entry.flow,history:false,revision:entry)
+    }.disabled(session.transferring)
+    if let url = entry.output {
+      Button("Mostrar resultado en Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    }
   }
 }
 
 struct HistorySlider: View {
   @ObservedObject var session: Session
   var body: some View {
-    let items = Array(session.history.entries.reversed())
-    let index = items.firstIndex { $0.id == session.currentRevision } ?? max(0,items.count-1)
+    let items = session.branch
+    let index = items.firstIndex { $0.id == session.displayedRevision } ?? max(0,items.count-1)
     Timeline(index:index,count:items.count,title:"Recorrer historial",move:{ target in
-      if items.indices.contains(target) { session.open(items[target]) }
+      if items.indices.contains(target) { session.open(items[target],scrubbing:true) }
     },thumbnail:{ items.indices.contains($0) ? items[$0] : nil })
   }
 }

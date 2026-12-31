@@ -48,11 +48,15 @@ extension Workspace {
     session.record(action:"Referencia localizada")
   }
 
-  func exportProject(_ item:Workflow, history:Bool) {
+  func exportProject(_ item:Workflow, history:Bool, revision:Revision? = nil) {
     guard let folder = choose("Elegir destino del proyecto",[],directory:true) else { return }
     let name = item.name.replacingOccurrences(of:"/",with:"-").replacingOccurrences(of:":",with:"-")
     let directory = folder.appendingPathComponent(String(name.prefix(40)) + "-" + UUID().uuidString.prefix(6) + ".vwproject")
-    let archive = session.archive(item,history:history)
+    let archive: ProjectArchive
+    if var revision {
+      revision.parent = nil
+      archive = ProjectArchive(active:revision.id,entries:[revision])
+    } else { archive = session.archive(item,history:history) }
     session.transferring = true
     Task { @MainActor in
       defer { session.transferring = false }

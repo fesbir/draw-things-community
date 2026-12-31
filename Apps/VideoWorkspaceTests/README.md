@@ -45,6 +45,8 @@ Con un modelo de imagen y una referencia aparecen los pinceles de máscara. El �
 
 ## Historial y capas
 
+Con un proyecto vacío, abrir Historial de Versiones y verificar una miniatura y cero ediciones. Dibujar, abrir el origen y avanzar con Siguiente. Volver al origen y dibujar algo distinto. Ediciones anteriores debe contener los dos trazos independientes y el origen. Más reciente debe mostrar el segundo trazo y el origen. Imagen generada debe seguir vacío. Abrir Árbol de versiones desde Herramientas para comparar ambas ramas.
+
 Proyectos muestra la edición más reciente de cada proyecto y, por separado, los flujos guardados de forma explícita. El historial ofrece orden cronológico, árbol y resultados. Al abrir una versión y editarla se crea una rama que conserva los otros descendientes. En Lienzo se puede arrastrar el deslizador inferior para recuperar versiones. El menú contextual de cada fila permite crear otro proyecto desde esa versión.
 
 Cada versión nueva es un archivo JSON comprimido con LZFSE y escritura atómica dentro de Application Support, organizado por proyecto. Se siguen leyendo las versiones de preferencias de la versión 0.4, sin inventar vínculos anteriores. El historial contiene descripciones y rutas locales. No incluye copias de los originales. No se purga automáticamente. En proyectos grandes, la acumulación de trazos puede aumentar tanto el espacio en disco como el tiempo de inicio.

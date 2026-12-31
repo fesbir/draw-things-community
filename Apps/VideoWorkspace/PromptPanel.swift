@@ -152,7 +152,7 @@ extension Workspace {
           Divider()
           if brushOptions { brushStrip }
           if selectingColor { selectionStrip }
-          HistorySlider(session:session).disabled(session.running).opacity(session.history.entries.count < 2 ? 0.35 : 1)
+          HistorySlider(session:session).disabled(session.running).opacity(session.branch.count < 2 ? 0.35 : 1)
         } else {
           PromptEditor(session:session,negative:$negative,height:min(maximumEditorHeight,max(negative ? 96 : 52,editorHeight+resizing)),
             history:$textHistory).id(flow.id).disabled(session.running)

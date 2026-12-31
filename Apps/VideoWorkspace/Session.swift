@@ -101,19 +101,43 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   private var dependencies = [String:[String]]()
   @Published var comparisons: [RunMetrics] = []
   @Published var currentRevision: UUID?
-  var history: ProjectHistory { ProjectHistory(versions,project:flow.id) }
+  private var initialRevision: Revision?
+  @Published private(set) var timelineHead: UUID?
+  var displayedRevision: UUID? { currentRevision ?? initialRevision?.id }
+  var history: ProjectHistory {
+    let stored = ProjectHistory(versions,project:flow.id)
+    guard stored.entries.isEmpty, let initialRevision, initialRevision.flow.id == flow.id else { return stored }
+    return ProjectHistory([initialRevision],project:flow.id)
+  }
+  var branch: [Revision] { history.timeline(current:displayedRevision,head:timelineHead) }
+
+  private func prepareInitialRevision() {
+    initialRevision = nil
+    guard currentRevision == nil, !versions.contains(where:{ $0.flow.id == flow.id }) else { return }
+    let title = flow.hasReference ? "Inicio" : "Lienzo borrado"
+    initialRevision = Revision(flow:flow,action:title,initial:true)
+  }
   var recentProjects: [Revision] {
     var ids = Set<UUID>()
     return versions.filter { ids.insert($0.flow.id).inserted }
   }
 
   @discardableResult func record(_ result: URL? = nil, action: String = "Edición") -> Bool {
-    guard let entry = history.snapshot(flow,after:currentRevision,output:result,
-      action:result == nil ? action : "Generación") else { return true }
     do {
+      // Materialize the initial canvas only when the project gets its first saved change.
+      if let origin = initialRevision, origin.flow.id == flow.id {
+        try RevisionStore.local.write(origin)
+        versions.insert(origin,at:0)
+        initialRevision = nil
+        currentRevision = origin.id
+        timelineHead = origin.id
+      }
+      guard let entry = history.snapshot(flow,after:currentRevision,output:result,
+        action:result == nil ? action : "Generación") else { return true }
       try RevisionStore.local.write(entry)
       versions.insert(entry,at:0)
       currentRevision = entry.id
+      timelineHead = entry.id
       return true
     } catch {
       status = "No se guardó el historial. " + error.localizedDescription
@@ -121,20 +145,28 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     }
   }
 
-  func open(_ revision: Revision) {
+  func open(_ revision: Revision, scrubbing: Bool = false) {
     guard !running else { return }
-    if flow.hasReference || !flow.media.isEmpty || !flow.prompt.isEmpty || !flow.negative.isEmpty || currentRevision != nil {
+    if revision.id == displayedRevision && flow == revision.flow && revision.output == nil { return }
+    if flow.hasReference || !flow.media.isEmpty || !flow.prompt.isEmpty || !flow.negative.isEmpty || currentRevision != nil ||
+        (revision.flow.id == flow.id && flow != initialRevision?.flow) {
       guard record() else { return }
     }
+    let head = timelineHead
+    let keepBranch = revision.flow.id == flow.id &&
+      (scrubbing || branch.contains(where:{ $0.id == revision.id }))
     restore(revision.flow,result:revision.output,revision:revision.id)
+    if keepBranch { timelineHead = head }
   }
 
   func restore(_ next: Workflow, result: URL? = nil, revision: UUID? = nil) {
     guard !running else { return }
     currentRevision = revision ?? versions.first(where: { $0.flow == next })?.id
+    timelineHead = currentRevision
     redoStrokes = []
     flow = next
     if catalog.isEmpty || loadedDirectory != next.models { reload(next.models, restoring: true) }
+    prepareInitialRevision()
     let valid = result.map { FileManager.default.isReadableFile(atPath:$0.path) } ?? false
     output = valid ? result : nil
     folder = output?.deletingLastPathComponent()
@@ -200,6 +232,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       flow.models = URL(fileURLWithPath: NSString(string: path).expandingTildeInPath)
     }
     reload(flow.models)
+    prepareInitialRevision()
   }
 
   private var loadedDirectory: URL?

@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.21 | Diferencias pendientes |
+| Área | Video Workspace 0.22 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
@@ -18,7 +18,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, borrar, deshacer, rehacer, seleccionar regiones contiguas por color y enmascarar imágenes | Profundidad y validación de la edición regional con inferencia |
 | Archivos | Menús de Fotos, archivos y portapapeles para imagen, capa y máscara. Exportar la composición o recortar la región visible del lienzo en PNG | Sin validar la fototeca personal. Falta compartir con otras aplicaciones y contrastar el recorte en resultados de distinta proporción |
 | Zoom | Ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
-| Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, historial ampliable y deslizador de versiones. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
+| Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, galería de tres columnas y deslizador por rama. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
 | Análisis local | Intérprete Qwen 3.5 4B, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Faltan BLIP2 y las tres variantes de Moondream. Sin validar con pesos reales ni contrastar la escala numérica |
 | Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Faltan red local, cola persistente y recuperación de resultados movidos |
 | Rendimiento | Monitor en vivo, comparación local de registros, GPU global, Metal, memoria unificada total, no libre y comprimida, huella, RSS, swap, presión y tiempos por pasada | Falta medir el impacto de los mosaicos y contrastar las etapas con inferencia real |
@@ -91,3 +91,11 @@ La prueba aislada verificó la sincronización entre inspector y panel flotante,
 En la primera apertura se propone una ventana de 1024 × 768 puntos. macOS puede restaurar un tamaño anterior. Con herramientas visibles, ambos inspectores abiertos, área de 512 × 512 y zoom automático, se observaron en las dos aplicaciones el borde superior del cuadrado a unos 128 puntos y el comienzo del panel flotante a 615 puntos. La altura del panel es de unos 138 puntos. Persisten diferencias de iconografía, texto y controles de proyecto. La posición se expresa como fracción del lienzo para mantener el punto central al cambiar de zoom o tamaño de ventana.
 
 La varita del fork selecciona píxeles contiguos por color, con tolerancia ajustable y vista previa. Es una implementación propia. No se ha comprobado que el algoritmo de la aplicación comercial sea el mismo. Computer Use verificó la creación de una capa desde un trazo y el rechazo de una capa totalmente transparente. Las pruebas sintéticas cubren la separación diagonal, el canal alfa y la orientación de una máscara que llega al formato del motor. Queda por verificar la creación de máscara por interfaz con un modelo de imagen instalado y la respuesta con lienzos de gran tamaño.
+
+## Historial de versiones · 0.22
+
+En Draw Things se inspeccionaron la tarjeta lateral, la hoja de 447 × 493 puntos y los tres filtros con un lienzo vacío. El estado inicial aparece seleccionado y queda fuera del contador. Imagen generada muestra cero generaciones y ninguna miniatura.
+
+En el fork se comprobaron el primer trazo, la restauración del origen desde la hoja, el avance con Siguiente y la bifurcación al dibujar desde una versión anterior. Más reciente recorre los antecesores de la última edición. Es una interpretación pendiente de contraste con un historial ramificado de Draw Things. El árbol completo sigue disponible en el menú de herramientas. Abrir, duplicar y exportar son acciones propias del fork. No se verificó el contenido del menú original con resultados reales.
+
+Las pruebas de archivos incluyen una configuración de 362 cuadros en una rama de un proyecto portátil, sin inferencia.
