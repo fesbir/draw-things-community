@@ -40,7 +40,12 @@ extension Workspace {
           if section == 0 { localLibrary }
           if section == 5 { TrainingPanel(session:session) }
           if section == 4 { ScriptLibrary(session:session,draft:$scriptDraft) }
-          if section == 2 { references; projects }
+          if section == 2 {
+            if !session.queue.jobs.isEmpty { GenerationQueueCard(session:session) }
+            references
+            if session.queue.jobs.isEmpty { GenerationQueueCard(session:session) }
+            projects
+          }
           if section == 1 {
             if tab != 1 { basic }
             if tab != 0 { advanced }

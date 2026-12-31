@@ -65,6 +65,55 @@ import Metal
     precondition(blank.ready && blank.mode == .voice && blank.width == 768 && blank.height == 1408)
     precondition(blank.steps == 8 && blank.frames == 56 && blank.seed == 1503 && blank.guidance == 1)
     precondition(blank.adapterWeights(control:false)[Workflow.turboFile] == 0.0625)
+    do {
+      let queueFile = dir.appendingPathComponent("Queue.json")
+      var queue = try GenerationQueue.read(from:queueFile)
+      precondition(queue.jobs.isEmpty && QueuedGeneration(emptyRevision) == nil)
+      var profile = blank
+      profile.repetitions = 3
+      profile.seedSequence = .incremental
+      let entry = Revision(flow:profile)
+      let first = QueuedGeneration(entry)!
+      let second = QueuedGeneration(entry)!
+      queue.jobs = [first,second]
+      queue.move(second.id,by:-1)
+      precondition(queue.jobs[0].id == second.id && queue.remaining == 6)
+      queue.jobs[0].begin()
+      try queue.save(to:queueFile)
+      let encoded = try String(contentsOf:queueFile,encoding:.utf8)
+      precondition(!encoded.contains(dir.path) && !encoded.contains("prompt"))
+      var pending = try GenerationQueue.read(from:queueFile)
+      precondition(pending == queue && pending.jobs[0].inFlight)
+      var crashed = pending
+      let expectedID = crashed.jobs[0].pendingResult!
+      let committed = Revision(id:expectedID,flow:crashed.jobs[0].next(from:entry)!,
+        output:dir.appendingPathComponent("test.mp4"),parent:entry.id)
+      crashed.recover(from:[entry])
+      precondition(crashed == pending)
+      crashed.recover(from:[entry,committed])
+      precondition(crashed.remaining == 5 && !crashed.jobs[0].inFlight && crashed.jobs[0].parent == expectedID)
+      crashed.recover(from:[entry,committed])
+      precondition(crashed.remaining == 5)
+      pending.jobs[0].finish(nil)
+      precondition(pending.remaining == 6 && !pending.jobs[0].inFlight)
+      pending.jobs[0].begin()
+      let result = UUID()
+      pending.jobs[0].finish(result)
+      try pending.save(to:queueFile)
+      let resumed = try GenerationQueue.read(from:queueFile)
+      let request = resumed.jobs[0].next(from:entry)!
+      precondition(resumed.remaining == 5 && resumed.jobs[0].parent == result)
+      precondition(request.seed == 1504 && request.repetitions == nil && request.media == profile.media)
+      precondition(resumed.jobs[0].next(from:emptyRevision) == nil)
+      var invalid = queue
+      invalid.jobs = [first,first]
+      do { try invalid.save(to:queueFile); preconditionFailure() } catch {}
+      let previous = try GenerationQueue.read(from:queueFile)
+      precondition(previous == resumed)
+      try Data("bad".utf8).write(to:queueFile)
+      do { _ = try GenerationQueue.read(from:queueFile); preconditionFailure() } catch {}
+      print("Queue ordering, interrupted job, restart, seeds, invalid records and atomic writes OK")
+    }
     let mediaBefore = blank.media
     blank.changeModel(to:.disabled)
     precondition(!blank.ready && blank.media == mediaBefore && blank.width == 768 && blank.height == 1408)

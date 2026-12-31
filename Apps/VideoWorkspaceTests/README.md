@@ -24,7 +24,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,GenerationQueue,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -226,3 +226,9 @@ La prueba sintética no inicia entrenamiento ni requiere modelos.
 Las copias locales de un proyecto o versión comparten el archivo de resultado. Para trasladar una copia con sus medios, exporta el proyecto. Si mueves un resultado, abre el menú de la versión y elige «Localizar resultado…». También aparece en Proyectos cuando la versión está activa. Selecciona el PNG o MP4 correspondiente. Se actualiza solo la ruta de esa versión. Las otras versiones que apuntaban al mismo archivo conservan sus rutas.
 
 La variable opcional `WORKSPACE_TEST_EXISTING_MOVIE` permite comprobar la revinculación de un MP4 existente en memoria con el ejecutable de pruebas. La prueba solo lee el archivo.
+
+## Cola de generación local
+
+Con el flujo listo, usa «Añadir flujo actual» en Flujos o el menú contextual de generación. Cada lote apunta a una versión de proyecto y conserva las semillas planificadas. Los medios y modelos permanecen en sus rutas originales. El menú de cada lote permite cambiar el orden o quitarlo sin borrar las versiones. La confirmación incluye las cantidades de imágenes y videos.
+
+Durante una cola, la pausa actúa al completar la toma actual. Cancelar solicita la parada del motor. Al reabrir, el procesamiento queda detenido hasta volver a confirmarlo. Si la aplicación se cerró antes de registrar un resultado, revisa los archivos de salida antes de repetir esa toma. La aplicación reconoce resultados registrados incluso si la cola aún no había actualizado su contador.

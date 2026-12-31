@@ -146,8 +146,11 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         currentRevision = origin.id
         timelineHead = origin.id
       }
-      guard let entry = history.snapshot(flow,after:currentRevision,output:result,
+      guard var entry = history.snapshot(flow,after:currentRevision,output:result,
         action:result == nil ? action : "Generación") else { return true }
+      if result != nil, processingQueue, let expected = queue.jobs.first?.pendingResult {
+        entry.id = expected
+      }
       try RevisionStore.local.write(entry)
       versions.insert(entry,at:0)
       currentRevision = entry.id
@@ -252,6 +255,10 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var saved: [Workflow] = []
   let analysisDownloads = ModelOperations()
   @Published var analyzing = false
+  @Published private(set) var queue = GenerationQueue()
+  @Published private(set) var queueError = ""
+  @Published private(set) var processingQueue = false
+  @Published var pauseAfterTake = false
   @Published var batchIndex = 0
   @Published var batchTotal = 1
   @Published var running = false
@@ -267,6 +274,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   private var timer: Task<Void, Never>?
 
   init() {
+    do { queue = try GenerationQueue.read(from:GenerationQueue.local) }
+    catch { queueError = "No se pudo leer la cola. " + error.localizedDescription }
     do {
       let archive = try RevisionStore.local.read()
       versions = archive.entries
@@ -278,6 +287,14 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         versions.sort { $0.date > $1.date }
       }
     } catch { status = "No se pudo leer todo el historial. " + error.localizedDescription }
+    if queue.jobs.contains(where:{ $0.inFlight }) {
+      var recovered = queue
+      recovered.recover(from:versions)
+      if recovered != queue {
+        do { try recovered.save(to:GenerationQueue.local); queue = recovered }
+        catch { queueError = "No se pudo recuperar la cola. " + error.localizedDescription }
+      }
+    }
     if let data = UserDefaults.standard.data(forKey: defaultsKey),
       let flows = try? JSONDecoder().decode([Workflow].self, from: data) { saved = flows }
     if let path = UserDefaults.standard.string(forKey: "WorkspaceModels") {
@@ -359,19 +376,129 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       defer { running = false }
       while !stopped, let request = plan.next() {
         batchIndex = plan.dispatched
-        flow = request
-        showingResult = false
-        output = nil
-        folder = nil
-        step = 0
-        samples = []
-        intervals = []
-        status = "Preparando"
-        let success = await run(request)
+        let success = await performTake(request)
         if !success || stopped { plan.cancel(); break }
       }
       if stopped && status == "Cancelando…" { status = "Cancelado" }
       if batchTotal > 1 { status = "Lote \(batchIndex)/\(batchTotal) · " + status }
+    }
+  }
+
+  private func performTake(_ request:Workflow) async -> Bool {
+    flow = request
+    showingResult = false
+    output = nil
+    folder = nil
+    step = 0
+    samples = []
+    intervals = []
+    status = "Preparando"
+    return await run(request)
+  }
+
+  @discardableResult private func persistQueue(_ next:GenerationQueue) -> Bool {
+    guard queueError.isEmpty else { return false }
+    do {
+      try next.save(to:GenerationQueue.local)
+      queue = next
+      return true
+    } catch {
+      status = "No se pudo guardar la cola. " + error.localizedDescription
+      return false
+    }
+  }
+
+  func editQueue(_ change:(inout GenerationQueue) -> Void) {
+    guard !running, !processingQueue else { return }
+    var next = queue
+    change(&next)
+    persistQueue(next)
+  }
+
+  func enqueue() {
+    guard canStart, queueError.isEmpty, record(action:"En cola"),
+      let entry = versions.first(where:{ $0.id == currentRevision }),
+      let job = QueuedGeneration(entry) else { return }
+    var next = queue
+    next.jobs.append(job)
+    if persistQueue(next) { status = "En cola · \(queue.remaining) " + (queue.remaining == 1 ? "toma" : "tomas") }
+  }
+
+  func queueSource(_ job:QueuedGeneration) -> Revision? {
+    versions.first(where:{ $0.id == job.source })
+  }
+
+  func queueIssue(_ job:QueuedGeneration) -> String? {
+    guard let source = queueSource(job), let request = job.next(from:source),
+      versions.contains(where:{ $0.id == job.parent && $0.flow.id == request.id })
+    else { return "Falta una versión del proyecto" }
+    if trash.contains(request.id.uuidString) { return "Proyecto en la papelera" }
+    if !request.ready { return "Revisa los ajustes del flujo" }
+    var inputs = [URL]()
+    if request.usesCanvas {
+      inputs += [request.image,request.maskImage].compactMap { $0 }
+      inputs += (request.layers ?? []).filter(\.visible).map(\.url)
+    }
+    if request.hasActiveControls, let control = request.controlImage { inputs.append(control) }
+    if request.mode == .joint || request.mode == .motion, let video = request.video { inputs.append(video) }
+    if request.mode != .still, request.mode == .voice || request.mode == .joint || request.soundtrack,
+      let audio = request.audio { inputs.append(audio) }
+    if let missing = inputs.first(where:{ !FileManager.default.isReadableFile(atPath:$0.path) }) {
+      return "Falta " + missing.lastPathComponent
+    }
+    return nil
+  }
+
+  var queueAvailable:Bool {
+    !running && !processingQueue && !analyzing && !transferring && service == nil &&
+      !queue.jobs.isEmpty && queueError.isEmpty
+  }
+
+  func startQueue(confirmed:GenerationQueue) {
+    guard queueAvailable, confirmed == queue, preserveChanges() else { return }
+    processingQueue = true
+    running = true
+    stopped = false
+    pauseAfterTake = false
+    Task { @MainActor in
+      defer { running = false; processingQueue = false; pauseAfterTake = false }
+      var activeJob:UUID?
+      while !stopped, !pauseAfterTake, let job = queue.jobs.first {
+        guard let source = queueSource(job), let request = job.next(from:source),
+          queueIssue(job) == nil else { status = queueIssue(job) ?? "Revisa la cola"; return }
+        if activeJob != job.id {
+          // Restore once per batch, without suspending while the editor is unlocked.
+          running = false
+          let sameDirectory = loadedDirectory == request.models && !catalog.isEmpty
+          restore(request,revision:job.parent)
+          if sameDirectory { reload(request.models) }
+          guard canStart, flow.checkpoint == request.checkpoint else {
+            status = "Cola detenida · Revisa el modelo y sus componentes"
+            return
+          }
+          activeJob = job.id
+        }
+        var next = queue
+        next.jobs[0].begin()
+        guard persistQueue(next) else { return }
+        running = true
+        batchIndex = job.results.count + 1
+        batchTotal = job.seeds.count
+        let success = await performTake(request)
+        // A secondary export can fail after the engine result has been committed.
+        let saved = versions.first { $0.id == next.jobs[0].pendingResult && $0.parent == job.parent && $0.output != nil }
+        next.jobs[0].finish(saved?.id)
+        if next.jobs[0].remaining == 0 { next.jobs.removeFirst() }
+        guard persistQueue(next) else {
+          queueError = status + " Vuelve a abrir la aplicación para recuperar el progreso."
+          return
+        }
+        if !success || stopped || saved == nil {
+          if status == "Cancelando…" { status = "Cancelado" }
+          return
+        }
+      }
+      status = queue.jobs.isEmpty ? "Cola terminada" : "Cola en pausa"
     }
   }
 

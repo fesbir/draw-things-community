@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.34 | Diferencias pendientes |
+| Área | Video Workspace 0.35 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
@@ -20,7 +20,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Zoom | Ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
 | Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, galería de tres columnas y deslizador por rama. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
 | Análisis local | Intérpretes Qwen 3.5 4B, BLIP2, Moondream 1 y dos variantes de Moondream 2, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Falta validar los resultados con pesos reales y contrastar la escala numérica |
-| Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Faltan red local y cola persistente. Se puede localizar un resultado movido por versión |
+| Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Cola local persistente por versión y semilla. Falta la red local. Se puede localizar un resultado movido por versión |
 | API local | gRPC con TLS, HTTP con opciones, txt2img e img2img, clave por sesión y cierre desde la barra | Inferencia con cliente externo sin verificar. HTTP admite una sola imagen, sin lotes, máscaras ni adaptadores |
 | Rendimiento | Monitor en vivo, comparación local de registros, GPU global, Metal, memoria unificada total, no libre y comprimida, huella, RSS, swap, presión, intervalos por paso y exportación CSV | Falta medir el impacto de los mosaicos y contrastar las etapas con inferencia real |
 | Multimedia | Imagen y voz, movimiento, pista de salida y modo conjunto experimental | Pendientes sincronía, calidad y rendimiento de inferencia |
@@ -190,3 +190,13 @@ Al salir de un proyecto se conservan también los cambios de configuración sin 
 Duplicar una versión crea un proyecto independiente que comparte la ruta al resultado. Renombrar y duplicar no añaden generaciones al contador. Si falta el resultado se ofrece localizarlo desde su versión o desde Proyectos. Se actualiza solo esa versión y se conserva su identificador, fecha y rama. La comprobación del formato no garantiza que el archivo elegido sea idéntico al original.
 
 Una sesión aislada verificó el estado inicial, la reapertura tras cambios de semilla, pasos y ancho, la duplicación con resultado, el rechazo de datos dañados y la recuperación de un PNG reubicado. Se usó una imagen del panel como archivo de prueba. AVFoundation validó en memoria la revinculación de un MP4 reproducible existente y rechazó un PNG con extensión MP4. Falta comprobar la reproducción tras el cambio desde la interfaz y contrastar el comportamiento con la aplicación original.
+
+## Cola de generación · 0.35
+
+Flujos permite encolar versiones, consultar las semillas pendientes, ordenar los lotes, pausar al acabar una toma y cancelar. No se inicia automáticamente al abrir la aplicación. Se guarda un identificador de resultado antes de ejecutar cada toma para reconocer versiones ya escritas al recuperar una interrupción. Falta validar un lote completo con el motor y el montaje de audio reales.
+
+Computer Use confirmó la cola vacía y la imposibilidad de añadir un flujo sin modelo. Una compilación de pruebas aislada con una función de prueba en lugar del motor verificó dos lotes, rechazo de una confirmación obsoleta, pausa, reapertura, error, reintento y finalización. Los tests de archivos comprueban recuperación del resultado confirmado, integridad y orden sin inferencia.
+
+## Comparación PEFT pendiente de implementar
+
+Computer Use mostró en el original una hoja de 820 × 615 puntos. La columna de hiperparámetros mide 287 puntos. A la derecha aparecen el conjunto de datos, autocompletado fijo o automático, texto inicial «a photograph» y selección de imágenes. Hay tres pestañas inferiores para modelos LoRA, importación y entrenamiento. Valores observados con modelo desactivado: dimensión 32, escala 1, tasa 0–0,0004, reinicios cada 200 pasos, 512 × 512, 2000 pasos, guardado cada 250, calentamiento 20, acumulación 4, ruido 0,05, desplazamiento 1 y longitud máxima 512. Hay opciones de capas, EMA, entrenamiento ortonormal, memoria equilibrada, pesos en caché y TensorBoard. Se cerró la hoja sin cambiar ajustes ni entrenar.

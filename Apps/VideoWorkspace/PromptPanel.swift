@@ -125,6 +125,10 @@ extension Workspace {
         .disabled(flow.modelDisabled).accessibilityLabel("Cantidad de tomas").help("Tomas en serie · \(flow.sequence.label)")
     }.foregroundStyle(session.canStart ? Color.white : .secondary)
       .background(session.canStart ? coral : Color.black.opacity(0.075),in:Capsule())
+      .contextMenu {
+        Button("Añadir a la cola") { session.enqueue() }.disabled(!session.canStart || !session.queueError.isEmpty)
+        Button("Ver cola de generación") { section = 2; panels.open(.inspector) }
+      }
       .alert("Confirmar lote",isPresented:$batchConfirmation) {
         Button("Cancelar",role:.cancel) {}
         Button("Generar \(count) tomas") { session.start() }
@@ -144,6 +148,10 @@ extension Workspace {
       }
       Spacer(minLength:0)
       if session.running {
+        if session.processingQueue {
+          let label = session.pauseAfterTake ? "Continuar después de esta toma" : "Pausar después de esta toma"
+          icon(session.pauseAfterTake ? "play.fill" : "pause.fill",label) { session.pauseAfterTake.toggle() }
+        }
         Button("Cancelar",role:.destructive) { session.stop() }.disabled(session.status == "Montando audio")
       } else {
         if session.output != nil {
