@@ -199,3 +199,12 @@ La prueba ModelTransferChecks usa URLProtocol con respuestas en memoria y datos 
 
     swiftc Apps/VideoWorkspace/{ModelFiles,ModelTransfer}.swift Apps/VideoWorkspaceTests/ModelTransferChecks.swift -o /tmp/ModelTransferChecks
     /tmp/ModelTransferChecks "$(swift build --show-bin-path)/VideoWorkspace"
+
+## Recursos del intérprete de imagen
+
+Para habilitar BLIP2 y Moondream, prepara los tres archivos de tokenización en el paquete antes de firmar. La aplicación los lee sin conexión. El script solo solicita vocabularios y reglas de combinación con revisiones y huellas fijas de [OPT](https://huggingface.co/facebook/opt-2.7b/tree/905a4b602cda5c501f1b3a2650a4152680238254) y [Moondream](https://huggingface.co/vikhyatk/moondream2/tree/af5f98991c2661d0c4448ff6c2fb3c19e74f1c02). No incluye pesos ni sustituye recursos existentes con otra huella. Comprueba las condiciones de cada recurso antes de redistribuir el paquete.
+
+    python3 Apps/VideoWorkspaceTests/CaptionResources.py "Video Workspace.app/Contents/Resources/CaptionTokens"
+    python3 Apps/VideoWorkspaceTests/AnalysisChecks.py "Video Workspace.app/Contents/MacOS/VideoWorkspace"
+
+El codificador BLIP2 del fork requiere dimensiones de 364 × 364. Se usan las medias y desviaciones de [BLIP2](https://huggingface.co/Salesforce/blip2-opt-2.7b/raw/main/preprocessor_config.json). Moondream utiliza su propio preprocesador, con parches para la versión 20240520. Las pruebas contra el paquete ejercitan estos preprocesadores y la carga del vocabulario. La ruta de comprobación se detiene antes de la inferencia.

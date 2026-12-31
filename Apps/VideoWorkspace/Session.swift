@@ -254,7 +254,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     models = DrawThingsCLI.workspaceModels(in:directory,ref2vaTurbo:Workflow.turboFile)
     effects = DrawThingsCLI.workspaceEffects()
     dependencies = Dictionary(grouping:models,by:\.file).mapValues { $0.flatMap(\.components) }
-    components = ComponentIndex(directory:directory,files:Set((models + effects).flatMap(\.components) + availableFiles + [Workflow.turboFile]))
+    components = ComponentIndex(directory:directory,files:Set((models + effects + DrawThingsCLI.analysisModels).flatMap(\.components) + availableFiles + [Workflow.turboFile]))
     catalog = models.filter { !$0.isAdapter }.map(\.checkpoint)
       .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     installed = catalog.filter { components.bytes[$0.file] != nil }

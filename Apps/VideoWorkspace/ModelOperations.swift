@@ -10,6 +10,7 @@ import DrawThingsCLILib
     if args == ["--workspace-script"] { ScriptRunner.child() }
     if args.first == "--workspace-http" { HTTPService.start(args) }
     if args == ["--workspace-embedding"] { exit(EmbeddingImport.run()) }
+    if args == ["--workspace-analysis-preflight"] { exit(AnalysisRequest.run(prepareOnly:true)) }
     if args == ["--workspace-analysis"] { exit(AnalysisRequest.run()) }
     if args.first == "--workspace-import" {
       let options = Array(args.dropFirst())

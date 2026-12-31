@@ -242,7 +242,8 @@ struct Card<Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 11) {
       HStack(spacing:4) {
-        if let symbol { Image(systemName:symbol).font(.system(size:12)) }
+        if symbol == "balance" { BalanceGlyph() }
+        else if let symbol { Image(systemName:symbol).font(.system(size:12)) }
         Text(title).font(.system(size: 12.5, weight: .semibold))
         Spacer()
         Button { expanded.toggle() } label: { Image(systemName: expanded ? "info.circle.fill" : "info.circle") }

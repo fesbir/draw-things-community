@@ -6442,16 +6442,111 @@ import CryptoKit
 import LLM
 
 extension DrawThingsCLI {
-  public static let analysisModels = [
+  public static let captionModels = [
     WorkspaceModel(file:"qwen_3.5_4b_i8x.ckpt",name:"Qwen 3.5 4B",kind:"analysis",family:"Qwen",
       version:"4B",components:["qwen_3.5_4b_i8x.ckpt"],builtin:true,prefix:""),
-    WorkspaceModel(file:"clip_vit_l14_vision_model_f16.ckpt",name:"CLIP ViT-L/14",kind:"analysis",
-      family:"CLIP",version:"L/14",components:["clip_vit_l14_f16.ckpt","clip_vit_l14_vision_model_f16.ckpt"],
-      builtin:true,prefix:"")
+    WorkspaceModel(file:"opt_2.7b_q6p.ckpt",name:"BLIP2",kind:"analysis",family:"BLIP2",version:"OPT 2.7B",
+      components:["blip2_eva_vit_q8p.ckpt","blip2_qformer_f16.ckpt","opt_2.7b_q6p.ckpt"],builtin:true,prefix:""),
+    WorkspaceModel(file:"moondream1_q6p.ckpt",name:"Moondream 1",kind:"analysis",family:"Moondream",version:"1",
+      components:["siglip_384_q8p.ckpt","moondream1_q6p.ckpt"],builtin:true,prefix:""),
+    WorkspaceModel(file:"moondream2_q6p.ckpt",name:"Moondream 2 · 20240306",kind:"analysis",family:"Moondream",
+      version:"240306",components:["siglip_384_q8p.ckpt","moondream2_q6p.ckpt"],builtin:true,prefix:""),
+    WorkspaceModel(file:"moondream2_240520_q6p.ckpt",name:"Moondream 2 · 20240520",kind:"analysis",family:"Moondream",
+      version:"240520",components:["siglip_384_240520_q8p.ckpt","moondream2_240520_q6p.ckpt"],builtin:true,prefix:"")
   ]
+  public static let clipScorer = WorkspaceModel(file:"clip_vit_l14_vision_model_f16.ckpt",name:"CLIP ViT-L/14",
+    kind:"analysis",family:"CLIP",version:"L/14",
+    components:["clip_vit_l14_f16.ckpt","clip_vit_l14_vision_model_f16.ckpt"],builtin:true,prefix:"")
+  public static let analysisModels = captionModels + [clipScorer]
 
-  public static func analyzeImage(directory: URL, image: URL, prompt: String?) throws -> String {
-    let model = analysisModels[prompt == nil ? 0 : 1]
+  private static func captionResource(_ file:String, digest:String) throws -> (URL,Data) {
+    guard let url = Bundle.main.resourceURL?.appendingPathComponent("CaptionTokens").appendingPathComponent(file),
+      let data = try? Data(contentsOf:url),
+      SHA256.hash(data:data).map({String(format:"%02x",$0)}).joined() == digest else {
+      throw ValidationError("Falta el recurso de texto verificado " + file + ". Revisa la instalación.")
+    }
+    return (url,data)
+  }
+
+  private static func blipPixels(_ image:Tensor<FloatType>) throws -> Tensor<FloatType> {
+    let height = image.shape[1], width = image.shape[2]
+    let original = Tensor<Float>(from:image).reshaped(.HWC(height,width,3))
+    var resized: UnsafeMutablePointer<ccv_dense_matrix_t>? = ccv_dense_matrix_new(
+      364,364,Int32(CCV_32F | CCV_C3),nil,0)
+    ccv_resample(UnsafeMutableRawPointer(original.cTensor).assumingMemoryBound(to:ccv_dense_matrix_t.self),
+      &resized,0,364 / Double(height),364 / Double(width),Int32(CCV_INTER_AREA | CCV_INTER_CUBIC))
+    guard let resized else { throw ValidationError("No se pudo adaptar la imagen para BLIP2.") }
+    defer { ccv_matrix_free(resized) }
+    let mean:[Float] = [0.48145466,0.4578275,0.40821073]
+    let std:[Float] = [0.26862954,0.26130258,0.27577711]
+    var output = Tensor<FloatType>(.CPU,.NHWC(1,364,364,3))
+    for y in 0..<364 {
+      let row = resized.pointee.data.f32.advanced(by:y * Int(resized.pointee.step) / MemoryLayout<Float>.size)
+      for x in 0..<364 {
+        for c in 0..<3 {
+          let value = min(1,max(0,(row[x*3+c]+1)*0.5))
+          output[0,y,x,c] = FloatType((value-mean[c])/std[c])
+        }
+      }
+    }
+    return output
+  }
+
+  private static func caption(_ input:Tensor<FloatType>, model:WorkspaceModel, paths:[String],
+    prepareOnly:Bool) throws -> String {
+    let flash = DeviceCapability.isMFAEnabled.load(ordering:.acquiring) != 0
+    let text: String
+    if model.family == "BLIP2" {
+      let (url,_) = try captionResource("opt.json",digest:"06b4d46c8e752d410213d9548eb27a54db70fda0319b6271fb8d59dead5e1cab")
+      let pixels = try blipPixels(input)
+      let decoder = BLIP2TextGeneration<FloatType>(filePath:paths[2],vocabulary:url.path,usesFlashAttention:flash)
+      if prepareOnly { return "BLIP2 \(pixels.shape[1])x\(pixels.shape[2])" }
+      let graph = DynamicGraph()
+      let encoder = BLIP2Encode<FloatType>(filePaths:Array(paths.prefix(2)),usesFlashAttention:flash)
+      let embedding = encoder.encode(graph.variable(pixels.toGPU(0))).0
+      text = decoder.generate(embedding,partialHandler:{ _ in true }).0
+    } else {
+      let (_,vocab) = try captionResource("phi.json",digest:"3ba3c3109ff33976c4bd966589c11ee14fcaa1f4c9e5e154c2ed7f99d80709e7")
+      let (_,merges) = try captionResource("phi.txt",digest:"1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5")
+      let version: MoondreamEncode<FloatType>.Version
+      switch model.version {
+      case "1": version = .moondream1
+      case "240306": version = .moondream2_240306
+      case "240520": version = .moondream2_240520
+      default: throw ValidationError("Versión desconocida de Moondream.")
+      }
+      let encoder = MoondreamEncode<FloatType>(filePaths:paths,usesFlashAttention:flash,version:version)
+      let pixels = encoder.preprocess(input)
+      let decoder = MoondreamTextGeneration<FloatType>(filePath:paths[1],vocabulary:vocab,merges:merges,
+        usesFlashAttention:flash,question:"Describe this image in detail.",version:version)
+      if prepareOnly {
+        let patch = pixels.1.map { " + \($0.shape[1])x\($0.shape[2])" } ?? ""
+        return "\(model.version) \(pixels.0.shape[1])x\(pixels.0.shape[2])" + patch
+      }
+      let graph = DynamicGraph()
+      let embedding = encoder.encode((graph.variable(pixels.0.toGPU(0)),pixels.1.map { graph.variable($0.toGPU(0)) })).0
+      text = decoder.generate(embedding,partialHandler:{ _ in true }).0
+    }
+    let result = text.trimmingCharacters(in:.whitespacesAndNewlines)
+    guard !result.isEmpty else { throw ValidationError("El intérprete no devolvió texto.") }
+    return result
+  }
+
+  public static func analyzeImage(directory: URL, image: URL, prompt: String?, interpreter:String? = nil,
+    prepareOnly:Bool = false) throws -> String {
+    let model: WorkspaceModel
+    if prompt != nil && interpreter == nil { model = clipScorer }
+    else if prompt == nil, let choice = captionModels.first(where:{ $0.file == (interpreter ?? captionModels[0].file) }) {
+      model = choice
+    } else { throw ValidationError("Intérprete de imagen desconocido o incompatible.") }
+    if prepareOnly {
+      guard ["BLIP2","Moondream"].contains(model.family),
+        model.components.allSatisfy({ TextGenerationZoo.fileSHA256ForModelDownloaded($0) != nil })
+      else { throw ValidationError("No hay preprocesador de prueba.") }
+      let size = try inputImageSize(path:image.path)
+      let input = try loadInputImageTensor(path:image.path,imageWidth:size.width,imageHeight:size.height)
+      return try caption(input,model:model,paths:model.components,prepareOnly:true)
+    }
     let paths = try model.components.map { name -> String in
       let url = directory.appendingPathComponent(name)
       let handle = try FileHandle(forReadingFrom:url)
@@ -6467,6 +6562,9 @@ extension DrawThingsCLI {
     }
     let size = try inputImageSize(path:image.path)
     let input = try loadInputImageTensor(path:image.path,imageWidth:size.width,imageHeight:size.height)
+    if model.family == "Moondream" || model.family == "BLIP2" {
+      return try caption(input,model:model,paths:paths,prepareOnly:false)
+    }
     let graph = DynamicGraph()
     if let prompt {
       let tokenizer = TextualInversionAttentionCLIPTokenizer(vocabulary:BinaryResources.vocab_json,

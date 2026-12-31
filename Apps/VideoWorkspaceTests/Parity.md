@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.30 | Diferencias pendientes |
+| Área | Video Workspace 0.31 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Scripts, Flujos y Modelos | Faltan PEFT, cuenta y parte de los servicios de red |
@@ -19,7 +19,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Archivos | Selector nativo de compartir y menús de Fotos, archivos y portapapeles para imagen, capa y máscara. Exportar la composición o recortar la región visible del lienzo en PNG | Sin validar la fototeca personal. Falta compartir con otras aplicaciones y contrastar el recorte en resultados de distinta proporción |
 | Zoom | Ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
 | Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, galería de tres columnas y deslizador por rama. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
-| Análisis local | Intérprete Qwen 3.5 4B, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Faltan BLIP2 y las tres variantes de Moondream. Sin validar con pesos reales ni contrastar la escala numérica |
+| Análisis local | Intérpretes Qwen 3.5 4B, BLIP2, Moondream 1 y dos variantes de Moondream 2, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Falta validar los resultados con pesos reales y contrastar la escala numérica |
 | Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Faltan red local, cola persistente y recuperación de resultados movidos |
 | API local | gRPC con TLS, HTTP con opciones, txt2img e img2img, clave por sesión y cierre desde la barra | Inferencia con cliente externo sin verificar. HTTP admite una sola imagen, sin lotes, máscaras ni adaptadores |
 | Rendimiento | Monitor en vivo, comparación local de registros, GPU global, Metal, memoria unificada total, no libre y comprimida, huella, RSS, swap, presión, intervalos por paso y exportación CSV | Falta medir el impacto de los mosaicos y contrastar las etapas con inferencia real |
@@ -164,3 +164,9 @@ Se probaron secuencias interrumpidas, dos pasadas e intervalos con presiones dif
 La sección Importar modelo admite un enlace HTTPS directo y una huella SHA-256 opcional. La descarga bajo demanda se escribe por bloques en el directorio elegido y se validan tipo, dimensiones, rangos y longitud del archivo antes de publicarlo en el destino. Sin huella independiente no se verifica la procedencia. La selección, el análisis sin escritura y la conversión siguen siendo acciones separadas. Si cambian la identidad, fecha o tamaño de un componente tras analizarlo, el importador exige repetir el análisis.
 
 Se ensayaron respuestas HTTP sintéticas, cancelaciones, errores de longitud, colisiones y una firma mínima de LongCat reconocida por el importador real sin crear modelos. No se descargaron pesos ni se convirtió un modelo completo. Se inspeccionaron representaciones SwiftUI fuera de pantalla del importador, del botón de actualización de Scripts y del desglose de intervalos con datos sintéticos. La comparación interactiva con Computer Use queda pendiente al desbloquear el Mac.
+
+## 0.31 · Intérpretes de imagen
+
+El menú de Interrogar selecciona uno de cinco intérpretes y conserva la elección en las preferencias del panel. Se distinguen componentes locales y pendientes de descarga. CLIP tiene su propio identificador y no acepta un intérprete de subtítulos. El proceso de análisis valida los pesos y usa los codificadores y decodificadores de SwiftLLM.
+
+Se comprobaron los archivos de vocabulario, los tamaños de los tensores y el recorte vertical adicional de Moondream 2 de mayo sobre un PNG sintético. Las seis rutas rechazaron componentes inválidos. Se revisaron dos representaciones SwiftUI del inspector con y sin una selección alternativa. Falta comparar el menú desplegado con Computer Use. Las pruebas no midieron calidad de descripción ni rendimiento con pesos reales.
