@@ -10,7 +10,7 @@ from pathlib import Path
 import flatbuffers
 
 
-def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_line=0, moods=0):
+def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_line=0, moods=0, control=None):
     b = flatbuffers.Builder(1024)
     model = b.CreateString("sample.ckpt")
     prompt = b.CreateString("direct")
@@ -22,7 +22,32 @@ def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_lin
     b.StartVector(4, 1, 4)
     b.PrependUOffsetTRelative(adapter)
     adapters = b.EndVector()
+    if control is not None:
+        control_file = b.CreateString("test_control.ckpt")
+        blocks = [b.CreateString(x) for x in ("up_blocks.1", "mid_block")]
+        b.StartVector(4, len(blocks), 4)
+        for block in reversed(blocks):
+            b.PrependUOffsetTRelative(block)
+        targets = b.EndVector()
+        b.StartObject(10)
+        b.PrependUOffsetTRelativeSlot(0, control_file, 0)
+        b.PrependFloat32Slot(1, 0.625, 1)
+        b.PrependFloat32Slot(2, 0.125, 0)
+        b.PrependFloat32Slot(3, 0.875, 1)
+        b.PrependBoolSlot(4, True, False)
+        b.PrependBoolSlot(5, False, True)
+        b.PrependFloat32Slot(6, 2, 1)
+        b.PrependInt8Slot(7, 2, 0)
+        b.PrependUOffsetTRelativeSlot(8, targets, 0)
+        b.PrependInt8Slot(9, control, 0)
+        network = b.EndObject()
+        b.StartVector(4, 1, 4)
+        b.PrependUOffsetTRelative(network)
+        controls = b.EndVector()
     b.StartObject(123)
+    if control is not None:
+        b.PrependUOffsetTRelativeSlot(27, controls, 0)
+        b.PrependInt64Slot(33, 12345, 0)
     b.PrependInt64Slot(0, line, 0)
     b.PrependInt64Slot(1, time, 0)
     b.PrependUint16Slot(2, 8, 0)
@@ -110,9 +135,12 @@ def fixture(source):
     b.PrependInt64Slot(8, 12345, 0)
     b.PrependInt64Slot(9, 98765, 0)
     b.PrependInt64Slot(10, 2468, 0)
+    b.PrependInt64Slot(14, 12345, 0)
     b.Finish(b.EndObject())
     db.execute("CREATE TABLE tensordata(__pk0 INTEGER, __pk1 INTEGER, __pk2 INTEGER, p BLOB)")
     db.execute("INSERT INTO tensordata VALUES(1,1,0,?)", (b.Output(),))
+    db.execute("INSERT INTO tensors VALUES('custom_12345',1,1,131072,?,?)",
+               (dim, struct.pack("<eee", -1, 0, 1) * (128 * 128)))
     depthdim = struct.pack("<12i", 1, 128, 128, 1, *([0] * 8))
     db.execute("INSERT INTO tensors VALUES('depth_map_2468',1,1,131072,?,?)",
                (depthdim, struct.pack("<ee", -1, 1) * (128 * 64)))
@@ -137,6 +165,7 @@ def place_layers(source):
             b.PrependInt32Slot(slot, value, 0)
         b.PrependInt64Slot(8, 12345 + index, 0)
         b.PrependInt64Slot(9, 98765, 0)
+        b.PrependInt64Slot(14, 12345, 0)
         b.Finish(b.EndObject())
         db.execute("INSERT INTO tensordata VALUES(1,1,?,?)", (index, b.Output()))
     pixels = struct.pack("<eee", -1, 0, 1) * (128 * 128)
@@ -210,6 +239,9 @@ if __name__ == "__main__":
         assert (root / "Test.vwproject" / flow["maskImage"]).is_file()
         png = (root / "Test.vwproject" / flow["image"]).read_bytes()
         assert png[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", png[16:24]) == (128, 128)
+        custom = (root / "Test.vwproject" / flow["controlImage"]).read_bytes()
+        assert custom != png and struct.unpack(">II", custom[16:24]) == (128, 128)
+        assert "controlImage" not in entries[1]["flow"]
         place_layers(source)
         positioned = run("Layers.vwproject", True)
         assert positioned["format"] == 3
@@ -219,7 +251,7 @@ if __name__ == "__main__":
         assert [item["name"] for item in layers] == ["Capa 1", "Capa 2"]
         assert layers[0]["x"] == -0.40625 and layers[1]["x"] == 0.25
         assert entry["output"] not in [layer["url"] for layer in layers]
-        for filename in [entry["output"], entry["flow"]["maskImage"]]:
+        for filename in [entry["output"], entry["flow"]["maskImage"], entry["flow"]["controlImage"]]:
             data = (root / "Layers.vwproject" / filename).read_bytes()
             assert struct.unpack(">II", data[16:24]) == (512, 768)
         add_clip(source)
@@ -288,6 +320,31 @@ if __name__ == "__main__":
         assert len(names) == 1 and (root / "Board.vwproject" / names.pop()).is_file()
         assert all(not e["flow"].get("moodboard") for e in board["entries"] if e["flow"]["seed"] != 1)
         print("Native moodboard order, weights, shared tensor and lineage OK")
+        for code in (10, 99):
+            db = sqlite3.connect(source)
+            db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=0 AND __pk1=0",
+                       (node(0,0,1,0,control=code),))
+            db.commit()
+            db.close()
+            name = f"Control{code}.vwproject"
+            imported = run(name, code == 10)
+            if code != 10:
+                continue
+            base = next(e["flow"] for e in imported["entries"] if e["flow"]["seed"] == 1)
+            assert base["controls"] == {"test_control.ckpt": 0.625}
+            options = base["controlSettings"]["test_control.ckpt"]
+            assert options["input"] == "segmentation" and options["priority"] == "control"
+            assert options["noPrompt"] and not options["pooling"] and options["downsampling"] == 2
+            assert options["start"] == 0.125 and options["end"] == 0.875
+            assert options["originalTargets"] == ["up_blocks.1", "mid_block"]
+            assert options["blocks"] == "up_blocks.1, mid_block"
+            assert (root / name / base["controlImage"]).read_bytes() == custom
+            assert not base.get("image") and not base.get("layers")
+        print("Native custom control, placement, input override, ordered targets and invalid code OK")
+        db = sqlite3.connect(source)
+        db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=0 AND __pk1=0", (node(0,0,1,0),))
+        db.commit()
+        db.close()
         wal = root / "Studio.sqlite3-wal"
         wal.touch()
         run("Active", False)

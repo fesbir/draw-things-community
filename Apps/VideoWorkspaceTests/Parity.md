@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.55 | Diferencias pendientes |
+| Área | Video Workspace 0.56 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -364,3 +364,13 @@ Computer Use confirmó en Draw Things la selección Normal, ambos ejes a 512 pí
 El carrusel de AppKit centra la proporción activa al calcular el ancho del panel. Se ajustaron las pestañas, iconos, sombras de grupo, color del panel derecho y posición del contador de tomas. Se comparó la captura de referencia de 1024 × 768 con la vista SwiftUI y se revisó la ventana de 760 × 620. La captura en vivo del original solo mostró parte de la barra izquierda, por lo que se utilizó la referencia guardada para la comparación visual. Se mantienen Flujos y Modelos en la barra lateral, los avisos de archivos y las ayudas específicas del fork.
 
 Las pruebas de tamaño cubren el incremento, la orientación, los límites y la escala compartida. Falta comprobar el desplazamiento con trackpad en el nuevo carrusel, calibrar otras familias de modelos y comparar el comportamiento del editor durante un cambio de tamaño en vivo.
+
+## Imágenes y ajustes de Control · 0.56
+
+Capas permite importar, desactivar y retirar la imagen personalizada de Control de forma independiente de la profundidad, la máscara y el lienzo. Se conserva al quitar una red o cambiar de modelo. El formato portátil 7 identifica proyectos con la imagen de Control desactivada para impedir que una versión antigua la aplique inadvertidamente. Se ajustaron los reguladores de peso, inicio y fin al estilo de Fuerza.
+
+La importación de una copia SQLite recupera los tensores custom de cada versión y sus regiones. También recupera la entrada seleccionada, la lista ordenada de bloques y el indicador noPrompt. Se transmite ese indicador con los parámetros de la red, aunque su efecto depende del motor. Los proyectos con varias instancias del mismo archivo reciben un aviso y se conserva la última configuración de ese archivo.
+
+La prueba del ejecutable utilizó el mismo identificador para el lienzo y la guía, con colores distintos. Se verificaron el aislamiento de ramas, las dimensiones de varias regiones compuestas, la importación de segmentación, el rechazo de un código desconocido y la integridad del SQLite de origen. Se comprobaron por separado el JSON para el motor y la reapertura de un proyecto portátil con la guía desactivada.
+
+Se inspeccionaron las vistas SwiftUI de Capas y Control fuera de pantalla con imágenes sintéticas y un IP Adapter del catálogo. Falta contrastar el panel con un proyecto poblado de Draw Things. Las regiones se componen en un PNG de 8 bits. Siguen pendientes las pistas de pose, boceto y paleta del historial nativo, y la prueba con pesos reales.

@@ -47,12 +47,12 @@ struct ControlInput {
       return type == "inject_kv" ? "Añade una imagen al tablero." : "Añade una referencia al tablero o una imagen de control."
     }
     switch mode {
-    case "pose","custom","seg","lineart","normalbae":
+    case "pose","custom","seg","segmentation","lineart","normalbae","normal bae":
       return custom ? nil : "Añade una imagen de control para esta entrada."
     case "depth":
       if depth || (canvas && type != "t2iadapter") { return nil }
       return "Añade un mapa de profundidad en Capas."
-    case "inpaint","ip2p","scribble":
+    case "inpaint","ip2p","instruct pix2pix","scribble":
       return canvas ? nil : "Esta entrada necesita una imagen en el lienzo."
     case "canny","tile","gray","blur","mlsd","lowquality","low quality","softedge":
       return canvas || custom ? nil : "Añade una imagen al lienzo o a Control."

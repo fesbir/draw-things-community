@@ -2095,7 +2095,7 @@ private func imageTensorShape(_ tensor: Tensor<FloatType>) throws -> ImageTensor
 }
 
 private func pixelByte(_ value: FloatType) -> UInt8 {
-  UInt8(min(max(Int((value + 1) * 127.5), 0), 255))
+  UInt8(min(255, max(0, (value + 1) * 127.5)))
 }
 
 private func writePNG(tensor: Tensor<FloatType>, to outputPath: String) throws {
@@ -2113,7 +2113,7 @@ private func writePNG(tensor: Tensor<FloatType>, to outputPath: String) throws {
       rgba[i].r = pixelByte(fp16[rgb])
       rgba[i].g = pixelByte(fp16[rgb + 1])
       rgba[i].b = pixelByte(fp16[rgb + 2])
-      rgba[i].a = shape.channels == 4 ? UInt8(min(max(Int(fp16[base] * 255), 0), 255)) : 255
+      rgba[i].a = shape.channels == 4 ? UInt8(min(255, max(0, fp16[base] * 255))) : 255
     }
   }
   let image = PNG.Data.Rectangular(
@@ -6432,6 +6432,11 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
       return (spec?.modifier?.rawValue, spec?.type.rawValue)
     }
 
+    public static func historyControlInput(_ code:Int) -> String? {
+      guard let raw = Int8(exactly:code) else { return nil }
+      return ControlInputType(rawValue:raw)?.description.lowercased()
+    }
+
     public static var controlInputs: [String] {
       ControlInputType.allCases.map { $0.description.lowercased() }
     }
@@ -6782,15 +6787,26 @@ extension DrawThingsCLI {
   }
 
   // Read only the staged project, never the user's live database.
-  public static func historyImages(database:URL,folder:URL,ids:Set<Int64>,moodboard:Bool = false) throws -> [Int64:URL] {
+  public enum HistoryImageKind:String {
+    case canvas = "tensor_history_", moodboard = "shuffle_", control = "custom_"
+  }
+
+  public static func historyImages(database:URL,folder:URL,ids:Set<Int64>,kind:HistoryImageKind = .canvas) throws -> [Int64:URL] {
     var images = [Int64:URL]()
     try DynamicGraph().openStore(database.path,flags:.readOnly) { store in
       for id in ids where id > 0 {
-        guard let raw = store.read((moodboard ? "shuffle_" : "tensor_history_") + String(id),codec:[.fpzip,.zip]) else { continue }
+        guard let raw = store.read(kind.rawValue + String(id),codec:[.fpzip,.zip]) else { continue }
         let tensor = Tensor<FloatType>(from:raw)
-        let shape = try imageTensorShape(tensor)
+        guard let shape = try? imageTensorShape(tensor),
+          tensor.shape.count != 4 || tensor.shape[0] == 1 else { continue }
         guard (1...16384).contains(shape.width), (1...16384).contains(shape.height),
           shape.width * shape.height <= 64_000_000, (3...4).contains(shape.channels) else { continue }
+        let valid = tensor.withUnsafeBytes { bytes -> Bool in
+          let values = bytes.bindMemory(to:FloatType.self)
+          return values.count == shape.width * shape.height * shape.channels &&
+            values.allSatisfy { $0.isFinite }
+        }
+        guard valid else { continue }
         let url = folder.appendingPathComponent(UUID().uuidString + ".png")
         try writePNG(tensor:tensor,to:url.path)
         images[id] = url

@@ -293,7 +293,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     guard !running else { return }
     if flow.hasReference && !record() { return }
     canvasEpoch = UUID()
-    if url == nil { flow.depthImage = nil; flow.depthDisabled = nil }
+    if url == nil { flow.depthImage = nil; flow.depthDisabled = nil; flow.setControlImage(nil) }
     flow.maskImage = nil
     flow.strokes = nil
     redoStrokes = []
@@ -527,7 +527,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       inputs += (request.layers ?? []).filter(\.visible).map(\.url)
     }
     if request.hasActiveControls, let depth = request.activeDepth { inputs.append(depth) }
-    if request.hasActiveControls, let control = request.controlImage { inputs.append(control) }
+    if request.hasActiveControls, let control = request.activeControlImage { inputs.append(control) }
     if request.mode == .joint || request.mode == .motion, let video = request.video { inputs.append(video) }
     if request.mode != .still, request.mode == .voice || request.mode == .joint || request.soundtrack,
       let audio = request.audio { inputs.append(audio) }
@@ -644,7 +644,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         environment: ProcessInfo.processInfo.environment, isStandardOutputTTY: false,
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
         canvasMask: mask, workspaceControls: request.hasActiveControls,
-        controlImage: request.hasActiveControls ? request.controlImage : nil,
+        controlImage: request.hasActiveControls ? request.activeControlImage : nil,
         depthImage: request.hasActiveControls ? request.activeDepth : nil,
         workspaceMoodboard:request.boardInputs,
         imageGenerationEvent: { [weak self] event in

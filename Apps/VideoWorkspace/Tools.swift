@@ -91,36 +91,15 @@ extension Workspace {
       Menu {
         sourceOptions(.layer)
         Divider()
+        Menu("Imagen de control…") { sourceOptions(.control) }
         Menu("Mapa de profundidad…") { sourceOptions(.depth) }
         Menu("Añadir máscara") { sourceOptions(.mask) }.disabled(flow.mode != .still || !flow.hasReference)
       } label: {
         Image(systemName:"plus").frame(width:31,height:31).background(.white,in:RoundedRectangle(cornerRadius:6))
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(5).background(.white,in:RoundedRectangle(cornerRadius:6)).help("Añadir capa").accessibilityLabel("Añadir capa")
     )) {
-      if let url = flow.depthImage {
-        VStack(alignment:.leading,spacing:5) {
-          HStack(spacing:5) {
-            LayerPreview(layer:Workflow.Layer(url:url)).frame(width:32,height:32).clipped()
-              .saturation(0).opacity(flow.activeDepth == nil ? 0.4 : 1)
-            Text("Profundidad").lineLimit(1).help(url.lastPathComponent)
-            Spacer(minLength:0)
-            let off = flow.activeDepth == nil
-            icon(off ? "eye.slash" : "eye",off ? "Activar profundidad" : "Desactivar profundidad") {
-              guard session.preserveChanges() else { return }
-              session.flow.depthDisabled = off ? nil : true
-              session.record(action:off ? "Activar profundidad" : "Desactivar profundidad")
-            }
-            icon("trash","Quitar mapa de profundidad") {
-              guard session.preserveChanges() else { return }
-              session.flow.depthImage = nil
-              session.flow.depthDisabled = nil
-              session.record(action:"Quitar mapa de profundidad")
-            }
-          }
-          Text(flow.activeDepth == nil ? "Mapa desactivado" : "Para Control de profundidad. Se recorta al centro y se excluye del PNG.")
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-        }.padding(.vertical,4).well()
-      }
+      if let url = flow.controlImage { guideRow(url,depth:false) }
+      if let url = flow.depthImage { guideRow(url,depth:true) }
       if flow.contains(.mask) && flow.mode == .still { planeRow(.mask,"square.dashed.inset.filled") }
       if flow.contains(.paint) { planeRow(.paint,"paintbrush") }
       ForEach((flow.layers ?? []).reversed().map { $0 }) { layer in
@@ -189,6 +168,39 @@ extension Workspace {
         Button("Añadir imagen…") { importPhoto() }.well()
       }
     }
+  }
+
+  private func guideRow(_ url:URL,depth:Bool) -> some View {
+    let title = depth ? "Profundidad" : "Imagen de control"
+    let disabled = depth ? flow.activeDepth == nil : flow.activeControlImage == nil
+    let toggle = (disabled ? "Activar " : "Desactivar ") + title.lowercased()
+    let remove = "Quitar " + title.lowercased()
+    return VStack(alignment:.leading,spacing:5) {
+      HStack(spacing:5) {
+        LayerPreview(layer:Workflow.Layer(url:url)).frame(width:32,height:32).clipped()
+          .saturation(depth ? 0 : 1).opacity(disabled ? 0.4 : 1)
+        Text(title).font(.system(size:12)).lineLimit(2).fixedSize(horizontal:false,vertical:true)
+          .help(url.lastPathComponent)
+        Spacer(minLength:0)
+        icon(disabled ? "eye.slash" : "eye",toggle) {
+          guard session.preserveChanges() else { return }
+          if depth { session.flow.depthDisabled = disabled ? nil : true }
+          else { session.flow.controlImageDisabled = disabled ? nil : true }
+          session.record(action:toggle)
+        }
+        icon("trash",remove) {
+          guard session.preserveChanges() else { return }
+          if depth { session.flow.depthImage = nil; session.flow.depthDisabled = nil }
+          else { session.flow.setControlImage(nil) }
+          session.record(action:remove)
+        }
+      }
+      Group {
+        if disabled { Text("Entrada desactivada") }
+        else if !flow.hasActiveControls { Text("Activa una red de Control compatible para usar esta entrada.") }
+        else { Text(depth ? "Guía de profundidad. Se excluye del PNG." : "Entrada personalizada compartida. Se excluye del PNG.") }
+      }.font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+    }.padding(.vertical,4).well()
   }
 
   func planeRow(_ plane:Workflow.Plane,_ symbol:String) -> some View {

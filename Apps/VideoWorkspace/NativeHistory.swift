@@ -53,6 +53,21 @@ private struct HistoryBuffer {
     guard n <= 256_000, let result = String(data:data[start..<start+n],encoding:.utf8) else { throw Self.invalid }
     return result
   }
+  func strings(_ i:Int) throws -> [String] {
+    guard let (start,count) = try vector(i) else { return [] }
+    guard count <= 512, start + 4*count <= data.count else { throw Self.invalid }
+    var total = 0
+    return try (0..<count).map { index in
+      let field = start + 4*index
+      let pos = field + Int(try Self.read(data,field,UInt32.self))
+      let size = Int(try Self.read(data,pos,UInt32.self))
+      total += size
+      guard pos >= start + 4*count, total <= 256_000, pos + 4 + size < data.count,
+        data[pos+4+size] == 0, let text = String(data:data[pos+4..<pos+4+size],encoding:.utf8)
+      else { throw Self.invalid }
+      return text
+    }
+  }
   func rows(_ i:Int) throws -> [Self] {
     guard let (start,n) = try vector(i) else { return [] }
     guard n <= 512, start + 4*n <= data.count else { throw Self.invalid }
@@ -241,7 +256,7 @@ struct NativeHistory:Codable,LocalImportRequest {
     } catch { print(error.localizedDescription); return 1 }
   }
 
-  private func configuration(_ row:HistoryBuffer) throws -> Workflow {
+  private func configuration(_ row:HistoryBuffer,warnings:inout Set<String>) throws -> Workflow {
     var w = Workflow.emptyCanvas()
     if let file = try row.string(8), !file.isEmpty {
       guard Preset.validFile(file) else { throw HistoryBuffer.invalid }
@@ -300,11 +315,17 @@ struct NativeHistory:Codable,LocalImportRequest {
     w.controls = [:]; w.controlSettings = [:]
     for item in try row.rows(27) {
       guard let file = try item.string(0) else { throw HistoryBuffer.invalid }
+      if w.controls?[file] != nil { warnings.insert("redes de Control repetidas") }
       w.controls?[file] = try item.real(1,1)
       let mode = try item.byte(7)
-      guard mode < 3 else { throw HistoryBuffer.invalid }
+      guard mode < 3, let input = DrawThingsCLI.historyControlInput(try item.byte(9)) else {
+        throw HistoryBuffer.invalid
+      }
+      let targets = try item.strings(8)
       w.controlSettings?[file] = try ControlSettings(start:item.real(2),end:item.real(3,1),
-        priority:ControlSettings.Priority.allCases[mode],pooling:item.byte(5,1) != 0,downsampling:item.real(6,1))
+        priority:ControlSettings.Priority.allCases[mode],input:input,pooling:item.byte(5,1) != 0,
+        downsampling:item.real(6,1),blocks:targets.joined(separator:", "),noPrompt:item.byte(4) != 0 ? true : nil,
+        originalTargets:targets.isEmpty ? nil : targets)
     }
     guard w.validParameters else { throw TrainingError("Hay parámetros fuera del intervalo admitido en Video Workspace.") }
     return w
@@ -349,6 +370,7 @@ struct NativeHistory:Codable,LocalImportRequest {
       let id:Int64
       let mask:Int64
       let depth:Int64
+      let custom:Int64
       let placement:TensorPlacement?
     }
     var boards = [Key:[(id:Int64,weight:Double)]]()
@@ -361,27 +383,32 @@ struct NativeHistory:Codable,LocalImportRequest {
       moodIDs.insert(id)
     }
     let moods = !moodIDs.isEmpty && db.contains("tensors")
-      ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:moodIDs,moodboard:true) : [:]
+      ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:moodIDs,kind:.moodboard) : [:]
     var layers = [Key:[Plane]]()
-    var ids = Set<Int64>(), maskSet = Set<Int64>(), depthSet = Set<Int64>()
+    var ids = Set<Int64>(), maskSet = Set<Int64>(), depthSet = Set<Int64>(), customSet = Set<Int64>()
     for item in try db.rows("tensordata","ORDER BY __pk0, __pk1, __pk2") {
       let key = try Key(lineage:item.long(0),time:item.long(1))
       let placement = try TensorPlacement(
         origin:CGPoint(x:Int(item.value(3,Int32(0))),y:Int(item.value(4,Int32(0)))),
         pixels:CGSize(width:Int(item.value(5,Int32(0))),height:Int(item.value(6,Int32(0)))),
         scale:item.value(7,Int32(120)))
-      let plane = try Plane(id:item.long(8),mask:item.long(9),depth:item.long(10),placement:placement)
+      let plane = try Plane(id:item.long(8),mask:item.long(9),depth:item.long(10),custom:item.long(14),placement:placement)
       layers[key,default:[]].append(plane)
       if plane.id > 0 { ids.insert(plane.id) }
       if plane.mask > 0 { maskSet.insert(plane.mask) }
       if plane.depth > 0 { depthSet.insert(plane.depth) }
-      for slot in 11...14 where try item.long(slot) > 0 { warnings.insert("mapas auxiliares") }
+      if plane.custom > 0 { customSet.insert(plane.custom) }
+      for slot in 11...13 where try item.long(slot) > 0 { warnings.insert("mapas auxiliares") }
     }
     for row in rows {
       ids.insert(try row.long(9))
       maskSet.insert(try row.long(10))
       depthSet.insert(try row.long(22))
+      customSet.insert(try row.long(33))
     }
+    customSet.remove(0)
+    let customs = !customSet.isEmpty && db.contains("tensors")
+      ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:customSet,kind:.control) : [:]
     depthSet.remove(0)
     let depths = !depthSet.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyDepths(database:copy,folder:folder,ids:depthSet) : [:]
@@ -410,7 +437,7 @@ struct NativeHistory:Codable,LocalImportRequest {
     for row in rows {
       let line = try row.long(0), time = try row.long(1)
       guard line >= 0, time >= 0 else { throw HistoryBuffer.invalid }
-      var w = try configuration(row)
+      var w = try configuration(row,warnings:&warnings)
       w.name = title; w.id = project
       let edit = try row.long(12,-1), rawLine = try row.long(13,-1)
       let textLine = try rawLine >= 0 ? texts.resolve(rawLine) : (texts.newest ?? -1)
@@ -428,7 +455,9 @@ struct NativeHistory:Codable,LocalImportRequest {
       let main = try row.long(9)
       let mask = try row.long(10)
       let depth = try row.long(22)
-      let sources = layers[key] ?? [Plane(id:main,mask:mask,depth:depth,placement:nil)]
+      let custom = try row.long(33)
+      let sources = layers[key] ?? [Plane(id:main,mask:mask,depth:depth,custom:custom,placement:nil)]
+      var customPlanes = [(URL,CGRect)]()
       var depthPlanes = [(URL,CGRect)]()
       let offset = try CGPoint(x:Int(row.value(42,Int32(0))),y:Int(row.value(43,Int32(0))))
       let zoom = try row.value(44,Int32(120))
@@ -447,10 +476,27 @@ struct NativeHistory:Codable,LocalImportRequest {
           incomplete = true
           warnings.insert("imágenes ausentes")
         }
+        if let url = customs[source.custom] { customPlanes.append((url,rect ?? unit)) }
+        else if source.custom > 0 { warnings.insert("imágenes de control") }
         if let url = depths[source.depth] { depthPlanes.append((url,rect ?? unit)) }
         else if source.depth > 0 { warnings.insert("profundidad") }
         if let url = masks[source.mask] { selections.append((url,rect ?? unit)) }
         else if source.mask > 0 { warnings.insert("máscaras") }
+      }
+      if customPlanes.isEmpty && custom > 0 {
+        w.controlImage = customs[custom]
+        if w.controlImage == nil { warnings.insert("imágenes de control") }
+      } else if customPlanes.count == 1, customPlanes[0].1 == unit {
+        w.controlImage = customPlanes[0].0
+      } else if !customPlanes.isEmpty {
+        var control = Workflow.emptyCanvas()
+        control.imageSize = w.imageSize
+        control.layers = customPlanes.map { url,rect in
+          Workflow.Layer(url:url,x:rect.midX-0.5,y:rect.midY-0.5,nativeExtent:rect.size)
+        }
+        let url = folder.appendingPathComponent(UUID().uuidString + ".png")
+        try TensorPlacement.render(control).write(to:url)
+        w.controlImage = url
       }
       if depthPlanes.isEmpty && depth > 0 {
         w.depthImage = depths[depth]

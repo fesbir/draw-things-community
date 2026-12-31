@@ -116,6 +116,12 @@ struct Workflow: Codable, Identifiable, Equatable {
   var controls: [String: Double]?
   var controlSettings: [String:ControlSettings]?
   var controlImage: URL?
+  var controlImageDisabled:Bool?
+  var activeControlImage:URL? { controlImageDisabled == true ? nil : controlImage }
+  mutating func setControlImage(_ url:URL?) {
+    controlImage = url
+    controlImageDisabled = nil
+  }
   var depthImage: URL?
   var depthDisabled: Bool?
   var activeDepth: URL? { depthDisabled == true ? nil : depthImage }
@@ -225,7 +231,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var hasActiveControls: Bool { controls?.values.contains(where:{ $0 > 0 }) == true }
   var usesCanvas: Bool {
     if mode == .textVideo { return false }
-    return mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && controlImage == nil && (hasReference || (activeMoods.isEmpty && activeDepth == nil)))
+    return mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && activeControlImage == nil && (hasReference || (activeMoods.isEmpty && activeDepth == nil)))
   }
   struct Stroke: Codable, Equatable {
     var points: [CGPoint]
@@ -326,9 +332,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     let previousFrames = frames
     let previousSoundtrack = soundtrack
     let previousStrength = strength
-    let hint = controlImage
     select(next)
-    controlImage = hint
     if previousMode != .still && next.modes.contains(previousMode) {
       mode = previousMode
       if frameChoices.contains(previousFrames) { frames = previousFrames }
@@ -356,7 +360,7 @@ struct Workflow: Codable, Identifiable, Equatable {
       !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     if mode == .still { return !usesCanvas || hasReference }
     guard frameChoices.contains(frames) else { return false }
-    if mode == .textVideo { return !hasActiveControls || controlImage != nil || activeDepth != nil || !activeMoods.isEmpty }
+    if mode == .textVideo { return !hasActiveControls || activeControlImage != nil || activeDepth != nil || !activeMoods.isEmpty }
     guard hasReference else { return false }
     if mode == .joint { return video != nil && audio != nil && frames >= 22 }
     if mode == .motion { return video != nil && frames >= 22 }
@@ -386,7 +390,6 @@ struct Workflow: Codable, Identifiable, Equatable {
     adapters = nil
     controls = nil
     controlSettings = nil
-    controlImage = nil
     checkpoint = next
     mode = next.modes.first ?? .still
     turbo = next.kind == "ref2va"
@@ -401,7 +404,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     var files = [models.appendingPathComponent(model)]
     files += activeMoods.map(\.url)
     if hasActiveControls, let activeDepth { files.append(activeDepth) }
-    if hasActiveControls, let controlImage { files.append(controlImage) }
+    if hasActiveControls, let activeControlImage { files.append(activeControlImage) }
     var args = ["generate", "--local", "--offline", "--no-download-missing", "--models-dir", models.path,
       "--model", model, "--width", String(width), "--height", String(height),
       "--steps", String(steps), "--seed", String(seed), "--prompt", prompt, "--output", output.path]
@@ -503,7 +506,6 @@ extension Workflow {
     if control {
       if let old, file != old { controlSettings?[old] = nil }
       controls = entries
-      if entries.isEmpty { controlImage = nil }
       return
     }
     if let old, old != file { adapterModes?[old] = nil }
@@ -524,6 +526,9 @@ struct ControlSettings: Codable, Equatable {
   var pooling = false
   var downsampling = 1.0
   var blocks = ""
+  var noPrompt:Bool?
+  // A native target may itself contain a comma. Keep exact names until edited.
+  var originalTargets:[String]?
 
   var valid: Bool {
     (0...1).contains(start) && (start...1).contains(end) && (1...8).contains(downsampling)
@@ -533,9 +538,10 @@ struct ControlSettings: Codable, Equatable {
     let targets = blocks.split(separator:",").map {
       $0.trimmingCharacters(in:.whitespacesAndNewlines)
     }.filter { !$0.isEmpty }
-    return ["guidanceStart":start,"guidanceEnd":end,"noPrompt":false,
+    let preserved = originalTargets.flatMap { $0.joined(separator:", ") == blocks ? $0 : nil }
+    return ["guidanceStart":start,"guidanceEnd":end,"noPrompt":noPrompt ?? false,
       "globalAveragePooling":pooling,"downSamplingRate":downsampling,
-      "controlImportance":priority.rawValue,"inputOverride":input,"targetBlocks":targets]
+      "controlImportance":priority.rawValue,"inputOverride":input,"targetBlocks":preserved ?? targets]
   }
 }
 

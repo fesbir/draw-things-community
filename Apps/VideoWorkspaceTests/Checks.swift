@@ -491,7 +491,7 @@ import Metal
     controlled.strength = 1
     let network = "local_control.ckpt"
     controlled.controlSettings = [network:ControlSettings(start:0.2,end:0.85,priority:.prompt,
-      input:"tile",pooling:false,downsampling:2,blocks:"up_blocks.1, mid_block")]
+      input:"tile",pooling:false,downsampling:2,blocks:"up_blocks.1, mid_block",noPrompt:true)]
     let encodedFlow = try JSONEncoder().encode(controlled)
     let restoredControl = try JSONDecoder().decode(Workflow.self,from:encodedFlow)
     precondition(restoredControl.controlSettings == controlled.controlSettings)
@@ -504,6 +504,15 @@ import Metal
     precondition(settingsJSON["controlImportance"] as? String == "prompt" && settingsJSON["inputOverride"] as? String == "tile")
     precondition(settingsJSON["targetBlocks"] as? [String] == ["up_blocks.1","mid_block"])
     precondition(settingsJSON["downSamplingRate"] as? Double == 2)
+    precondition(settingsJSON["noPrompt"] as? Bool == true)
+    var nativeOptions = ControlSettings(input:"segmentation",blocks:"a, b, c",originalTargets:["a, b","c"])
+    precondition(nativeOptions.parameters["targetBlocks"] as? [String] == ["a, b","c"])
+    nativeOptions.blocks = "x,y"
+    precondition(nativeOptions.parameters["targetBlocks"] as? [String] == ["x","y"])
+    for mode in ["normal bae","segmentation","instruct pix2pix"] {
+      let input = ControlInput(type:"controlnetunion",mode:mode)
+      precondition(input.issue(canvas:false,custom:false,board:false,version:"v1") != nil)
+    }
     controlled.controlImage = controlled.image
     controlled.image = nil
     precondition(!controlled.usesCanvas && controlled.ready && controlled.media.contains(flow.image!))
@@ -516,7 +525,7 @@ import Metal
     controlled.controlSettings?[network]?.start = 0.9
     precondition(!controlled.ready)
     controlled.updateAdapter(control:true,replacing:network,with:nil)
-    precondition(controlled.controlSettings?[network] == nil && controlled.controlImage == nil && !controlled.usesCanvas)
+    precondition(controlled.controlSettings?[network] == nil && controlled.controlImage == flow.image && !controlled.usesCanvas)
     controlled.updateAdapter(control:true,replacing:nil,with:network,weight:-0.5)
     precondition(controlled.controls?[network] == 0)
     controlled.select(.initial)
@@ -914,6 +923,27 @@ import Metal
     print("Imported masks, mask erasing, viewport crop and canvas location OK")
     let hintURL = dir.appendingPathComponent("Control.png")
     try png.write(to:hintURL)
+    do {
+      var draft = Workflow.emptyCanvas()
+      draft.controls = ["test.ckpt":1]
+      draft.setControlImage(hintURL)
+      precondition(!draft.usesCanvas && !draft.hasReference)
+      draft.controlImageDisabled = true
+      precondition(draft.activeControlImage == nil && draft.usesCanvas && draft.media == [hintURL])
+      let entry = Revision(flow:draft)
+      let location = dir.appendingPathComponent("Custom.vwproject")
+      let store = RevisionStore(folder:dir.appendingPathComponent("CustomHistory"))
+      try ProjectArchive(active:entry.id,entries:[entry]).export(to:location)
+      let imported = try ProjectArchive.load(from:location,models:dir,store:store)
+      var restored = imported.entries[0].flow
+      precondition(imported.format == 7 && restored.activeControlImage == nil && restored.controlImage != nil)
+      restored.controlImageDisabled = nil
+      let bytes = try Data(contentsOf:restored.activeControlImage!)
+      precondition(bytes == png && !restored.usesCanvas)
+      restored.setControlImage(nil)
+      precondition(restored.media.isEmpty && restored.usesCanvas)
+      print("Custom plane and format 7 OK")
+    }
     do {
       var map = Workflow.emptyCanvas()
       map.depthImage = hintURL

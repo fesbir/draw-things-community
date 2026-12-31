@@ -26,17 +26,30 @@ struct AdapterCard: View {
               let panel = NSOpenPanel()
               panel.allowedContentTypes = [.image]
               guard panel.runModal() == .OK,let url = panel.url,NSImage(contentsOf:url) != nil else { return }
-              session.flow.controlImage = url
+              guard session.preserveChanges() else { return }
+              session.flow.setControlImage(url)
+              session.record(action:"Imagen de control")
             } label: {
               Label(session.flow.controlImage?.lastPathComponent ?? "Elegir imagen…",systemImage:"photo")
                 .lineLimit(1).truncationMode(.middle)
             }.buttonStyle(.plain)
             Spacer()
             if session.flow.controlImage != nil {
-              Button { session.flow.controlImage = nil } label: { Image(systemName:"xmark.circle") }
+              Button {
+                guard session.preserveChanges() else { return }
+                session.flow.setControlImage(nil)
+                session.record(action:"Quitar imagen de control")
+              } label: { Image(systemName:"xmark.circle") }
                 .buttonStyle(.plain).accessibilityLabel("Quitar imagen de control")
             }
           }.well()
+          if session.flow.controlImage != nil && session.flow.activeControlImage == nil {
+            Button("Activar imagen de control") {
+              guard session.preserveChanges() else { return }
+              session.flow.controlImageDisabled = nil
+              session.record(action:"Activar imagen de control")
+            }
+          }
         }.padding(.horizontal,5)
       }
       ForEach(entries.keys.sorted(),id:\.self) { file in
@@ -47,8 +60,14 @@ struct AdapterCard: View {
           })
           HStack {
             Text("Peso").font(.caption)
-            Slider(value:weight,in:(control ? 0 : -2)...2,step:file == Workflow.turboFile ? 0.0125 : 0.05)
-              .tint(Color(red:0.99,green:0.37,blue:0.3)).accessibilityLabel("Peso de " + file)
+            let step = file == Workflow.turboFile ? 0.0125 : 0.05
+            CoralSlider(value:Binding(get:{ weight.wrappedValue },set:{ weight.wrappedValue = ($0/step).rounded()*step }),
+              range:(control ? 0 : -2)...2)
+              .accessibilityLabel("Peso de " + file)
+              .accessibilityValue(weight.wrappedValue.formatted())
+              .accessibilityAdjustableAction { direction in
+                weight.wrappedValue += direction == .increment ? step : -step
+              }
             ParameterField(title:"Peso",value:weight,range:(control ? 0 : -2)...2).id(session.flow.id)
               .multilineTextAlignment(.trailing).frame(width:61)
             Button {
@@ -299,6 +318,7 @@ private struct ControlEditor: View {
     Binding(get:{ options[keyPath:key] },set:{ value in
       var item = options
       item[keyPath:key] = value
+      if key == \ControlSettings.blocks { item.originalTargets = nil }
       if key == \ControlSettings.start { item.end = max(item.end,item.start) }
       if key == \ControlSettings.end { item.start = min(item.end,item.start) }
       if key == \ControlSettings.input {
@@ -314,9 +334,14 @@ private struct ControlEditor: View {
   private func boundary(_ title: String,_ key: WritableKeyPath<ControlSettings,Double>) -> some View {
     HStack {
       Text(title).frame(width:36,alignment:.leading)
-      Slider(value:binding(key),in:0...1,step:0.01).accessibilityLabel(title)
-      Text(options[keyPath:key].formatted(.percent.precision(.fractionLength(0))))
-        .monospacedDigit().frame(width:38,alignment:.trailing)
+      let value = binding(key)
+      CoralSlider(value:Binding(get:{ value.wrappedValue },set:{ value.wrappedValue = ($0*100).rounded()/100 }),range:0...1)
+        .accessibilityLabel(title).accessibilityValue(value.wrappedValue.formatted(.percent))
+        .accessibilityAdjustableAction { direction in
+          value.wrappedValue = max(0,min(1,value.wrappedValue + (direction == .increment ? 0.01 : -0.01)))
+        }
+      Text(options[keyPath:key].formatted(.percent.precision(.fractionLength(0...1))))
+        .monospacedDigit().frame(width:46,alignment:.trailing)
     }.font(.caption)
   }
 
@@ -356,10 +381,10 @@ private struct ControlEditor: View {
         if mode == "shuffle" {
           Toggle("Promedio global",isOn:binding(\.pooling))
         }
-        if session.flow.controlImage == nil && ["tile","blur","gray","lowquality","low quality"].contains(mode) {
+        if session.flow.activeControlImage == nil && ["tile","blur","gray","lowquality","low quality"].contains(mode) {
           Stepper("Reducción · \(options.downsampling.formatted())×",value:binding(\.downsampling),in:1...8,step:0.5)
         }
-        if caps.type?.hasPrefix("ipadapter") == true {
+        if caps.type?.hasPrefix("ipadapter") == true || !options.blocks.isEmpty {
           TextField("Bloques de destino",text:binding(\.blocks))
             .help("Nombres parciales de Diffusers separados por comas. Vacío incluye todos los bloques.")
         }
