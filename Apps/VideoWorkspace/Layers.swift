@@ -107,6 +107,15 @@ struct CanvasLocation: Codable, Equatable {
   var valid: Bool {
     (0...2).contains(fit) && (0.1...6).contains(zoom) && abs(x) <= 100 && abs(y) <= 100
   }
+  func frame(_ flow: Workflow, viewport: CGSize) -> CGRect {
+    let centered = Self.frame(flow,viewport:viewport,fit:fit,zoom:zoom,offset:.zero)
+    return centered.offsetBy(dx:centered.width*x,dy:centered.height*y)
+  }
+  func panned(_ translation: CGSize, in frame: CGRect) -> CGSize {
+    guard frame.width > 0, frame.height > 0 else { return .zero }
+    return CGSize(width:min(100,max(-100,x+translation.width/frame.width)),
+                  height:min(100,max(-100,y+translation.height/frame.height)))
+  }
   static func frame(_ flow:Workflow, viewport:CGSize, fit:Int, zoom:Double, offset:CGSize) -> CGRect {
     let rx = max(1,viewport.width-30)/CGFloat(flow.width)
     let ry = max(1,viewport.height-26)/CGFloat(flow.height)
@@ -147,4 +156,91 @@ func rasterMask(_ url: URL) throws -> CGImage {
   for i in 0..<(source.width*source.height) { pixels[i] = pixels[i] >= 128 ? 255 : 0 }
   guard let result = gray.makeImage() else { throw CocoaError(.fileReadUnknown) }
   return result
+}
+
+
+// A four-connected region measured against the seed pixel, not each successive neighbor.
+struct ColorSelection {
+  let rgba: Data
+  let hasVisiblePixels: Bool
+  let mask: Data
+  let width: Int
+  let height: Int
+  let count: Int
+
+  init(png: Data, point: CGPoint, tolerance: Int) throws {
+    guard let image = NSBitmapImageRep(data:png)?.cgImage, (1...4096).contains(image.width),
+      (1...4096).contains(image.height), (0...1).contains(point.x), (0...1).contains(point.y),
+      (0...255).contains(tolerance) else { throw CocoaError(.fileReadCorruptFile) }
+    let w = image.width, h = image.height
+    guard let context = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,
+      bytesPerRow:w*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue |
+        CGBitmapInfo.byteOrder32Big.rawValue), let storage = context.data else { throw CocoaError(.fileReadUnknown) }
+    context.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
+    context.flush()
+    let pixels = storage.assumingMemoryBound(to:UInt8.self)
+    let start = min(h-1,Int(point.y*CGFloat(h)))*w + min(w-1,Int(point.x*CGFloat(w)))
+    let reference = (0..<4).map { Int(pixels[4*start+$0]) }
+    var marks = [UInt8](repeating:0,count:w*h)
+    var stack: [Int32] = [Int32(start)]
+    marks[start] = 255
+    var visible = false
+    var selected = 0
+    func visit(_ index: Int) {
+      guard marks[index] == 0 else { return }
+      // Never cross a fully transparent boundary, even at high color tolerance.
+      if (pixels[index*4+3] == 0) != (reference[3] == 0) {
+        marks[index] = 1
+        return
+      }
+      for channel in 0..<4 where abs(Int(pixels[index*4+channel])-reference[channel]) > tolerance {
+        marks[index] = 1
+        return
+      }
+      marks[index] = 255
+      stack.append(Int32(index))
+    }
+    while let element = stack.popLast() {
+      if selected % 8192 == 0 { try Task.checkCancellation() }
+      selected += 1
+      let i = Int(element)
+      if pixels[4*i+3] > 0 { visible = true }
+      if i >= w { visit(i-w) }
+      if i+w < w*h { visit(i+w) }
+      if i % w > 0 { visit(i-1) }
+      if i % w < w-1 { visit(i+1) }
+    }
+    for i in marks.indices where marks[i] != 255 {
+      marks[i] = 0
+      pixels[i*4] = 0
+      pixels[i*4+1] = 0
+      pixels[i*4+2] = 0
+      pixels[i*4+3] = 0
+    }
+    hasVisiblePixels = visible
+    count = selected
+    width = w
+    height = h
+    mask = Data(marks)
+    rgba = Data(bytes:pixels,count:w*h*4)
+  }
+
+  func image(asMask: Bool) throws -> CGImage {
+    let channels = asMask ? 1 : 4
+    let color = asMask ? CGColorSpaceCreateDeviceGray() : CGColorSpaceCreateDeviceRGB()
+    let flags = asMask ? CGImageAlphaInfo.none.rawValue :
+      CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+    guard let source = CGDataProvider(data:(asMask ? mask : rgba) as CFData),
+      let image = CGImage(width:width,height:height,bitsPerComponent:8,bitsPerPixel:channels*8,
+        bytesPerRow:width*channels,space:color,bitmapInfo:CGBitmapInfo(rawValue:flags),
+        provider:source,decode:nil,shouldInterpolate:false,intent:.defaultIntent)
+    else { throw CocoaError(.fileWriteUnknown) }
+    return image
+  }
+
+  func png(asMask: Bool) throws -> Data {
+    guard let result = NSBitmapImageRep(cgImage:try image(asMask:asMask)).representation(using:.png,properties:[:])
+    else { throw CocoaError(.fileWriteUnknown) }
+    return result
+  }
 }

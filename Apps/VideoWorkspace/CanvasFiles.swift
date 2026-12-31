@@ -47,17 +47,23 @@ extension Workspace {
     }
   }
 
+  func saveReference(_ bytes: Data, extension suffix: String) throws -> URL {
+    let dir = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,
+      appropriateFor:nil,create:true).appendingPathComponent(Bundle.main.bundleIdentifier ?? "VideoWorkspace")
+      .appendingPathComponent("Referencias")
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+    let url = dir.appendingPathComponent(UUID().uuidString).appendingPathExtension(suffix)
+    try bytes.write(to:url,options:.atomic)
+    return url
+  }
+
   func importData(_ bytes:Data?, as destination:ImageDestination) {
     guard let bytes, let image = NSImage(data:bytes), let tiff = image.tiffRepresentation else {
       session.status = "No se encontró una imagen válida"
       return
     }
     do {
-      let dir = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,
-        appropriateFor:nil,create:true).appendingPathComponent("VideoWorkspace/Referencias")
-      try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
-      let url = dir.appendingPathComponent(UUID().uuidString + ".tiff")
-      try tiff.write(to:url,options:.atomic)
+      let url = try saveReference(tiff,extension:"tiff")
       receiveImage(url,as:destination)
     } catch { session.status = error.localizedDescription }
   }
@@ -87,8 +93,12 @@ extension Workspace {
       .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Opciones de importación")
   }
 
+  var canvasLocation: CanvasLocation {
+    CanvasLocation(fit:fit,zoom:session.zoom,x:canvasPan.width,y:canvasPan.height)
+  }
+
   func boardFrame(_ size:CGSize) -> CGRect {
-    CanvasLocation.frame(flow,viewport:size,fit:fit,zoom:session.zoom,offset:offset)
+    canvasLocation.frame(flow,viewport:size)
   }
 
   var canExport: Bool { session.showingResult ? session.resultImage != nil : flow.hasReference }
@@ -154,8 +164,7 @@ extension Workspace {
   }
 
   func copyLocation() {
-    let frame = boardFrame(viewport)
-    let location = CanvasLocation(fit:fit,zoom:session.zoom,x:offset.width/frame.width,y:offset.height/frame.height)
+    let location = canvasLocation
     guard location.valid, let bytes = try? JSONEncoder().encode(location) else { return }
     NSPasteboard.general.clearContents()
     if NSPasteboard.general.setData(bytes,forType:.init("com.fesbir.workspace.location")) {
@@ -167,10 +176,9 @@ extension Workspace {
     guard let bytes = NSPasteboard.general.data(forType:.init("com.fesbir.workspace.location")),
       bytes.count < 1024, let location = try? JSONDecoder().decode(CanvasLocation.self,from:bytes),
       location.valid else { session.status = "No hay una ubicación de Video Workspace"; return }
-    let frame = CanvasLocation.frame(flow,viewport:viewport,fit:location.fit,zoom:location.zoom,offset:.zero)
     fit = location.fit
     session.zoom = location.zoom
-    offset = CGSize(width:location.x*frame.width,height:location.y*frame.height)
+    canvasPan = CGSize(width:location.x,height:location.y)
     session.status = "Ubicación aplicada"
   }
 }

@@ -74,8 +74,7 @@ extension Workspace {
       guard session.record() else { return }
     }
     session.restore(item)
-    offset = .zero
-    session.zoom = 1
+    resetZoom(0)
   }
 
   func newProject() {

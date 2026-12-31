@@ -16,7 +16,7 @@ struct VideoWorkspace: App {
           NSApp.setActivationPolicy(.regular)
           NSApp.activate(ignoringOtherApps: true)
         }
-    }.windowStyle(.hiddenTitleBar).defaultSize(width: 1250, height: 820)
+    }.windowStyle(.hiddenTitleBar).defaultSize(width: 1024, height: 768)
   }
 }
 
@@ -34,12 +34,21 @@ struct Workspace: View {
   @ViewState var showLeft = true
   @ViewState var negative = false
   @ViewState var editorHeight: CGFloat = 106
+  @ViewState var maximumEditorHeight: CGFloat = 280
   @GestureState var resizing: CGFloat = 0
   @ViewState var styles = false
   @ViewState var batchConfirmation = false
   @ViewState var brushOptions = false
+  @ViewState var selectingColor = false
+  @ViewState var tolerance = 24.0
+  @ViewState var colorSelection: ColorSelection?
+  @ViewState var colorPreview: CGImage?
+  @ViewState var colorJob: Task<Void,Never>?
+  @ViewState var colorPoint: CGPoint?
+  @ViewState var selectedFlow: Workflow?
+  @ViewState var selectionMessage = ""
   @ViewState var textHistory = PromptHistory(PromptPair(positive:"",negative:""))
-  @ViewState var tools = false
+  @ViewState var tools = true
   @ViewState var draft: Workflow.Stroke?
   @ViewState var brush = BrushMode.move
   @ViewState var ink = Color.indigo
@@ -50,7 +59,7 @@ struct Workspace: View {
   @ViewState var photoDestination = ImageDestination.base
   @ViewState var pickingPhoto = false
   @ViewState var fit = 0
-  @ViewState var offset = CGSize.zero
+  @ViewState var canvasPan = CGSize.zero
   @GestureState var drag = CGSize.zero
   @GestureState var magnify = 1.0
   @ViewState var historyFilter = 0
@@ -157,7 +166,11 @@ struct Workspace: View {
                 .shadow(color:.black.opacity(0.22),radius:14,y:5).offset(x:342,y:12)
             }
         }
-      }.adapterOverlay(session:session).onAppear {
+      }.adapterOverlay(session:session)
+      .onChange(of:area.size.height) { height in maximumEditorHeight = max(96,min(280,height-420)) }
+      .onAppear {
+        maximumEditorHeight = max(96,min(280,area.size.height-420))
+        if !flow.texts.empty { tools = false; negative = !flow.negative.isEmpty }
         if area.size.width < 987 { session.monitoring = false }
       }.onChange(of: area.size.width) { width in
         if width < 987 && showLeft { session.monitoring = false }

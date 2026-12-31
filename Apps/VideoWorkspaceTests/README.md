@@ -118,3 +118,9 @@ Para comprobar la importación de todas las fichas y los argumentos de Ref2VA si
 curl -fsS https://models.drawthings.ai/configs.json -o /tmp/VideoWorkspaceConfigs.json
 CONFIG_INDEX=/tmp/VideoWorkspaceConfigs.json /tmp/VideoWorkspaceChecks
 ```
+
+## Encuadre y selección por color
+
+En un lienzo vacío se muestran las herramientas. El botón de texto permite pasar al editor de descripciones. Los accesos junto a Auto ajustan al ancho o rellenan la vista. El menú de porcentaje también permite cambiar el zoom y transferir la posición entre ventanas compatibles.
+
+Con una referencia o un trazo visible, pulsa la varita y elige un punto del lienzo. El control de tolerancia compara cada canal con el píxel inicial y solo conecta vecinos horizontales y verticales. Los píxeles completamente transparentes quedan separados de los visibles. La selección se recalcula en segundo plano. Crear capa guarda el recorte a tamaño de lienzo con el resto transparente. Para imágenes fijas también se puede crear o reemplazar una máscara, conservando la versión anterior en el historial. Cancelar descarta la selección. El menú contextual de la goma permite limpiar las referencias del lienzo.

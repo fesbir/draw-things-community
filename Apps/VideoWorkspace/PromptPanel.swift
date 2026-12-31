@@ -7,21 +7,35 @@ extension Workspace {
     return Button { tools = canvas; compact = false } label: {
       HStack(spacing:3) {
         Image(systemName:canvas ? "paintpalette" : "textformat")
-        if tools == canvas { Text(title).lineLimit(1).minimumScaleFactor(0.78) }
-      }.font(.system(size:10,weight:.semibold)).padding(.horizontal,6).frame(height:20)
+        if tools == canvas && viewport.width >= 362 { Text(title).lineLimit(1).minimumScaleFactor(0.78) }
+      }.font(.system(size:10,weight:.semibold)).padding(.horizontal,6).frame(height:21)
         .background(tools == canvas ? Color.white : .clear,in:Capsule())
-    }.buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(tools == canvas ? .isSelected : [])
+    }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityAddTraits(tools == canvas ? .isSelected : [])
   }
 
   private var editorHeader: some View {
     HStack(spacing:4) {
       if tools {
-        icon("eraser","Limpiar referencias del lienzo") { session.setImage(nil) }.disabled(!flow.hasReference)
-        icon("paintbrush","Herramientas de dibujo") {
-          brushOptions.toggle()
-          if brushOptions && brush == .move { brush = .paint; session.showingResult = false }
-        }.foregroundStyle(brushOptions ? coral : .primary)
-        icon("square.stack.3d.up","Mostrar capas") { right = 1; session.monitoring = true }
+        icon("eraser","Goma de borrar") { toggleBrush(.erase) }
+          .foregroundStyle(brushOptions && brush == .erase ? coral : .primary)
+          .contextMenu {
+            Button("Limpiar referencias del lienzo") { session.setImage(nil) }.disabled(!flow.hasReference)
+          }
+        icon("paintbrush","Herramientas de dibujo") { toggleBrush(.paint) }
+          .foregroundStyle(brushOptions && brush != .erase ? coral : .primary)
+        icon("wand.and.stars","Seleccionar por color") {
+          if selectingColor { endSelection() }
+          else {
+            brushOptions = false
+            session.showingResult = false
+            compact = false
+            selectingColor = true
+            selectedFlow = flow
+          }
+        }.disabled(!flow.hasReference).foregroundStyle(selectingColor ? coral : .primary)
+          .contextMenu {
+            Button("Mostrar capas") { right = 1; session.monitoring = true }
+          }
       } else {
         Button { negative.toggle() } label: {
           HStack(spacing:5) {
@@ -37,7 +51,7 @@ extension Workspace {
         .padding(2).background(.black.opacity(0.045),in:Capsule()).layoutPriority(1)
       icon(compact ? "eye.slash" : "eye","Contraer o ampliar") { compact.toggle() }
         .overlay(Circle().stroke(.black.opacity(0.13)).allowsHitTesting(false))
-    }.padding(.horizontal,12).padding(.top,6).frame(height:43)
+    }.padding(.horizontal,12).padding(.top,tools ? 2 : 6).frame(height:tools ? 46 : 43)
       .overlay(alignment:.top) {
         if !compact && !tools {
           Capsule().fill(.black.opacity(0.14)).frame(width:28,height:4)
@@ -113,7 +127,7 @@ extension Workspace {
         if session.batchTotal > 1 { Text("\(session.batchIndex)/\(session.batchTotal)").monospacedDigit() }
       } else if !tools && !compact { textActions }
       if session.running || tools || compact {
-        Text(session.status).font(.caption).lineLimit(2).help(session.status).minimumScaleFactor(0.8)
+        Text(session.status == "Listo" && tools ? "" : session.status).font(.caption).lineLimit(2).help(session.status).minimumScaleFactor(0.8)
       }
       Spacer(minLength:0)
       if session.running {
@@ -137,14 +151,15 @@ extension Workspace {
         if tools {
           Divider()
           if brushOptions { brushStrip }
-          HistorySlider(session:session).disabled(session.running)
+          if selectingColor { selectionStrip }
+          HistorySlider(session:session).disabled(session.running).opacity(session.history.entries.count < 2 ? 0.35 : 1)
         } else {
-          PromptEditor(session:session,negative:$negative,height:min(280,max(negative ? 96 : 52,editorHeight+resizing)),
+          PromptEditor(session:session,negative:$negative,height:min(maximumEditorHeight,max(negative ? 96 : 52,editorHeight+resizing)),
             history:$textHistory).id(flow.id).disabled(session.running)
         }
       }
       if !session.running && !tools && !compact && session.status != "Listo" {
-        Text(session.status).font(.caption).lineLimit(2).help(session.status).padding(.horizontal,12)
+        Text(session.status == "Listo" && tools ? "" : session.status).font(.caption).lineLimit(2).help(session.status).padding(.horizontal,12)
       }
       actionRow
     }.background(.white,in:RoundedRectangle(cornerRadius:24))

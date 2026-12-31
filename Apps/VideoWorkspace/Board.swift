@@ -64,7 +64,8 @@ extension Workspace {
   }
 
   func region(_ size: CGSize) -> some View {
-    let frame = CanvasLocation.frame(flow,viewport:size,fit:fit,zoom:session.zoom*magnify,offset:offset)
+    let frame = CanvasLocation(fit:fit,zoom:min(6,max(0.1,session.zoom*magnify)),
+      x:canvasPan.width,y:canvasPan.height).frame(flow,viewport:size)
     let width = frame.width, height = frame.height
     return ZStack {
       BoardGrid()
@@ -85,36 +86,54 @@ extension Workspace {
       }
       if !session.showingResult {
         strokeOverlay(CGSize(width:width,height:height))
+        if selectingColor && tools && !compact {
+          selectionOverlay(CGSize(width:width,height:height))
+        }
       }
     }.frame(width:width,height:height)
       .overlay(alignment:.topLeading) {
-        Label("Área de generación",systemImage:"viewfinder").font(.system(size:10,weight:.medium)).lineLimit(1)
-          .padding(3).foregroundStyle(.white).background(Color(white:0.16),in:RoundedRectangle(cornerRadius:3)).padding(4).allowsHitTesting(false)
+        HStack(spacing:2) {
+          Image(systemName:"square.dashed.inset.filled")
+          Text("Área de generación")
+        }.font(.system(size:10,weight:.medium)).lineLimit(1)
+          .padding(.horizontal,3).frame(height:14).foregroundStyle(.white)
+          .background(Color(white:0.16),in:RoundedRectangle(cornerRadius:3)).padding(4).allowsHitTesting(false)
       }.clipShape(RoundedRectangle(cornerRadius:7))
       .overlay(RoundedRectangle(cornerRadius:7).stroke(.black.opacity(0.34),lineWidth:0.7))
-      .offset(x:offset.width + drag.width,y:offset.height + drag.height)
-      .position(x:size.width/2,y:size.height/2)
+      .position(x:frame.midX+drag.width,y:frame.midY+drag.height)
   }
 
   func resetZoom(_ mode: Int, _ zoom: Double = 1) {
     fit = mode
-    offset = .zero
+    canvasPan = .zero
     session.zoom = zoom
   }
+  private func fitButton(_ index: Int,_ symbol: String,_ title: String) -> some View {
+    let selected = fit == index && abs(session.zoom-1) < 0.0001 && canvasPan == .zero
+    return Button { resetZoom(index) } label: {
+      HStack(spacing:4) {
+        Image(systemName:symbol).font(.system(size:11,weight:.medium))
+        if index == 0 { Text("Auto").font(.system(size:11,weight:.medium)) }
+      }.frame(width:index == 0 ? 50 : 25,height:21)
+        .background(selected ? Color.white : .clear,in:Capsule()).contentShape(Rectangle())
+    }.help(title).accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
   var zoomBar: some View {
     HStack {
-      HStack(spacing:3) {
-        Button { resetZoom(0) } label: {
-          Label("Auto",systemImage:"sparkle").font(.caption.bold()).padding(5).background(.white,in:Capsule())
-        }
-        icon("minus.magnifyingglass","Reducir") { session.zoom = max(0.1,session.zoom/1.25) }
-        icon("plus.magnifyingglass","Ampliar") { session.zoom = min(6,session.zoom*1.25) }
-      }.buttonStyle(.plain).padding(.horizontal,4).background(.regularMaterial,in:Capsule())
+      HStack(spacing:1) {
+        fitButton(0,"sparkle","Auto")
+        fitButton(1,"arrow.left.and.right.square","Ajustar al ancho")
+        fitButton(2,"rectangle.dashed","Rellenar")
+      }.buttonStyle(.plain).padding(2).background(.regularMaterial,in:Capsule())
+        .overlay(Capsule().stroke(.black.opacity(0.13),lineWidth:0.6))
       Spacer()
       Menu {
         Button("Ajustar al ancho") { resetZoom(1) }
         Button("Rellenar") { resetZoom(2) }
         Button("Ajustar al área") { resetZoom(0) }
+        Button("Reducir") { session.zoom = max(0.1,session.zoom/1.25) }.keyboardShortcut("-")
+        Button("Ampliar") { session.zoom = min(6,session.zoom*1.25) }.keyboardShortcut("+")
         Divider()
         ForEach([-10,-5,-3,-1,1,3,5,10],id:\.self) { tick in
           let delta = Double(tick)/60
@@ -147,8 +166,8 @@ extension Workspace {
           .onAppear { viewport = area.size }
           .onChange(of:area.size) { viewport = $0 }
       }.contentShape(Rectangle())
-        .simultaneousGesture(DragGesture().updating($drag) { value,state,_ in if !drawing { state = value.translation } }
-          .onEnded { value in guard !drawing else { return }; offset.width += value.translation.width; offset.height += value.translation.height })
+        .simultaneousGesture(DragGesture().updating($drag) { value,state,_ in if !drawing && !selectingColor { state = value.translation } }
+          .onEnded { value in guard !drawing && !selectingColor else { return }; canvasPan = canvasLocation.panned(value.translation,in:boardFrame(viewport)) })
         .simultaneousGesture(MagnificationGesture().updating($magnify) { value,state,_ in state = value }
           .onEnded { session.zoom = min(6,max(0.1,session.zoom*$0)) })
         .dropDestination(for:URL.self) { urls,_ in
@@ -156,10 +175,10 @@ extension Workspace {
           session.setImage(url)
           return true
         }.clipped()
-      VStack(spacing:14) {
+      VStack(spacing:15) {
         zoomBar
         promptPanel
-      }.frame(maxWidth:640).padding(.horizontal,34).padding(.bottom,15)
+      }.frame(maxWidth:640).padding(.horizontal,min(37,max(12,(viewport.width-314)/2))).padding(.bottom,15)
     }
     .modifier(PhotoSelection(presented:$pickingPhoto) { importData($0,as:photoDestination) })
     .task(id:flow.maskImage) {
@@ -174,10 +193,18 @@ extension Workspace {
       brush = .move
       textHistory = PromptHistory(flow.texts)
       negative = !flow.negative.isEmpty
+      if !flow.texts.empty { tools = false }
     }
-    .onChange(of: flow.negative) { text in if !text.isEmpty { negative = true } }
-    .onChange(of: tools) { _ in draft = nil; brushOptions = false; textHistory.append(flow.texts) }
-    .onChange(of: compact) { _ in draft = nil; textHistory.append(flow.texts) }
+    .onChange(of: flow.negative) { text in
+      if !text.isEmpty { negative = true; tools = false; compact = false }
+    }
+    .onChange(of: tools) { _ in endSelection(); draft = nil; brushOptions = false; textHistory.append(flow.texts) }
+    .onChange(of: flow) { value in
+      if selectingColor, let selectedFlow, value != selectedFlow { endSelection() }
+    }
+    .onChange(of: session.showingResult) { shown in if shown { endSelection() } }
+    .onChange(of: session.running) { running in if running { endSelection() } }
+    .onChange(of: compact) { _ in endSelection(); draft = nil; textHistory.append(flow.texts) }
     .onChange(of: session.flow.mode) { _ in draft = nil; brush = .move }
     .onChange(of: session.flow.image) { url in
       session.image = url.flatMap { NSImage(contentsOf: $0) }

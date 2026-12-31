@@ -349,6 +349,29 @@ import Metal
       for x in 0..<2 { matte.setColor(color,atX:x,y:y) }
     }
     let png = matte.representation(using:.png,properties:[:])!
+    let top = try ColorSelection(png:png,point:CGPoint(x:0.1,y:0.1),tolerance:0)
+    precondition(top.count == 2 && Array(top.mask) == [255,255,0,0])
+    let topLayer = NSBitmapImageRep(data:try top.png(asMask:false))!
+    precondition(topLayer.colorAt(x:0,y:0)!.alphaComponent == 1 && topLayer.colorAt(x:0,y:1)!.alphaComponent == 0)
+    let emptyRegion = try ColorSelection(png:top.png(asMask:false),point:CGPoint(x:0.5,y:1),tolerance:0)
+    precondition(top.hasVisiblePixels && !emptyRegion.hasVisiblePixels)
+    let backgroundRegion = try ColorSelection(png:top.png(asMask:false),point:CGPoint(x:0.5,y:1),tolerance:255)
+    precondition(!backgroundRegion.hasVisiblePixels && backgroundRegion.count == 2)
+    let selectionFile = dir.appendingPathComponent("selected.png")
+    try top.png(asMask:true).write(to:selectionFile)
+    var regionFlow = flow
+    regionFlow.strokes = nil
+    regionFlow.maskImage = selectionFile
+    let region = try canvasMask(regionFlow)!
+    precondition(region.bytes[176*768+192] == 2 && region.bytes[1232*768+192] == 3)
+    matte.setColor(NSColor(deviceRed:0,green:0,blue:0,alpha:1),atX:1,y:0)
+    matte.setColor(NSColor(deviceRed:1,green:1,blue:1,alpha:1),atX:1,y:1)
+    let diagonal = matte.representation(using:.png,properties:[:])!
+    let corner = try ColorSelection(png:diagonal,point:CGPoint(x:1,y:1),tolerance:16)
+    precondition(corner.count == 1 && Array(corner.mask) == [0,0,0,255])
+    let whole = try ColorSelection(png:diagonal,point:.zero,tolerance:255)
+    precondition(whole.count == 4)
+    print("Contiguous color selection, alpha cutout, tolerance and mask orientation OK")
     let file = dir.appendingPathComponent("mask.png")
     try png.write(to:file)
     flow.maskImage = file
@@ -365,6 +388,17 @@ import Metal
     let frame = CanvasLocation.frame(flow,viewport:viewport,fit:0,zoom:1,offset:.zero)
     precondition(frame.width == 768 && frame.height == 1408 && frame.midX == 399 && frame.midY == 717)
     let location = CanvasLocation(fit:1,zoom:2,x:0.125,y:-0.25)
+    for size in [viewport,CGSize(width:403,height:519),CGSize(width:620,height:294)] {
+      let fitted = location.frame(flow,viewport:size)
+      precondition(abs((fitted.midX-size.width/2)/fitted.width - 0.125) < 0.0001)
+      precondition(abs((fitted.midY-size.height/2)/fitted.height + 0.25) < 0.0001)
+      let shift = location.panned(CGSize(width:-fitted.width/8,height:fitted.height/4),in:fitted)
+      precondition(shift == .zero)
+    }
+    var square = flow
+    square.imageSize = ImageSize(512,512)
+    let ref = CanvasLocation.frame(square,viewport:CGSize(width:403,height:519),fit:0,zoom:1,offset:.zero)
+    precondition(ref.width == 373 && ref.minY+55 == 128)
     let copy = try JSONDecoder().decode(CanvasLocation.self,from:JSONEncoder().encode(location))
     precondition(location == copy && copy.valid && !CanvasLocation(fit:3,zoom:1,x:0,y:0).valid)
     print("Imported masks, mask erasing, viewport crop and canvas location OK")
