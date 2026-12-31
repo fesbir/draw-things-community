@@ -148,7 +148,7 @@ extension Workspace {
     return HStack(spacing:0) {
       Button(action:requestGeneration) {
         Image(systemName:"sparkles").frame(width:35,height:30).contentShape(Rectangle())
-      }.buttonStyle(.plain).disabled(!session.canStart).accessibilityLabel(label).help(label)
+      }.buttonStyle(.plain).disabled(!session.canStart).accessibilityLabel(label).help(session.referenceReport(flow).issue ?? label)
       Divider().frame(height:30)
       Stepper(value:Binding(get:{ count },set:{ session.flow.repetitions = $0 == 1 ? nil : $0 }),in:1...32) {
         Text("\(count)").monospacedDigit().frame(width:18)

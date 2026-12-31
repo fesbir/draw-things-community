@@ -1,0 +1,85 @@
+import Foundation
+
+// Keep these rules aligned with LocalImageGenerator and ImageGeneratorUtils.
+// Selection is independent of whether the weights have been downloaded.
+enum BoardSupport: Equatable {
+  case none, first, multiple
+
+  init(modifier:String?,version:String) {
+    switch modifier {
+    case "fl2va": self = .first
+    case "ref2va": self = .multiple
+    case "kontext", "kontext_kv", "qwenimage_edit_plus", "qwenimage_edit_2511":
+      self = ["flux1","flux2","flux2_9b","flux2_4b","flux3_5b","qwenImage","qwenImage2_1",
+        "minimaxH3Image","ideogram4_6"].contains(version) ? .multiple : .none
+    default: self = .none
+    }
+  }
+
+  var label:String? {
+    switch self {
+    case .none: return nil
+    case .first: return "Tablero · Una referencia"
+    case .multiple: return "Tablero · Varias referencias"
+    }
+  }
+}
+
+struct ControlInput {
+  let type:String
+  let mode:String
+
+  var readsBoard:Bool {
+    switch type {
+    case "controlnet","controlnetunion","controlnetlora": return mode == "shuffle"
+    case "inject_kv","ipadapterplus","ipadapterfull","ipadapterfaceidplus","pulid","redux","llava": return true
+    default: return false
+    }
+  }
+
+  func issue(canvas:Bool,custom:Bool,board:Bool,version:String) -> String? {
+    if mode.isEmpty { return "Elige la entrada en Ajustes de Control." }
+    if readsBoard {
+      if board || custom && type != "inject_kv" { return nil }
+      if canvas && (type == "llava" || (mode == "shuffle" && ["wan21_1_3b","wan21_14b"].contains(version))) {
+        return nil
+      }
+      return type == "inject_kv" ? "Añade una imagen al tablero." : "Añade una referencia al tablero o una imagen de control."
+    }
+    switch mode {
+    case "pose","custom","seg","lineart","normalbae":
+      return custom ? nil : "Añade una imagen de control para esta entrada."
+    case "depth","inpaint","ip2p","scribble":
+      return canvas ? nil : "Esta entrada necesita una imagen en el lienzo."
+    case "canny","tile","gray","blur","mlsd","lowquality","low quality","softedge":
+      return canvas || custom ? nil : "Añade una imagen al lienzo o a Control."
+    default: return nil
+    }
+  }
+}
+
+struct ReferenceReport {
+  var support:BoardSupport = .none
+  var controlNames:[String] = []
+  var issue:String?
+  var count = 0
+  var modelDisabled = false
+  var uncertain = false
+
+  var warning:Bool {
+    issue != nil || count > 0 && (modelDisabled || support == .first && count > 1 ||
+      support == .none && controlNames.isEmpty)
+  }
+  var message:String? {
+    if let issue { return issue }
+    if count == 0 { return nil }
+    if modelDisabled { return "Elige un modelo para usar las referencias." }
+    if support == .first && count > 1 {
+      return "FL2VA solo utiliza la primera referencia activa. Cambia el orden para elegirla."
+    }
+    if !controlNames.isEmpty { return "Control · " + controlNames.joined(separator:", ") }
+    if support != .none { return "El modelo usa las imágenes activas. La intensidad del peso puede no tener efecto." }
+    return uncertain ? "No se pudo confirmar la compatibilidad del tablero con este modelo." :
+      "El modelo no usa el tablero directamente. Elige otro modelo o añade una red de Control compatible."
+  }
+}

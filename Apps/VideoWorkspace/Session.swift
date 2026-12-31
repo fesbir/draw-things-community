@@ -58,6 +58,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var catalog: [Checkpoint] = []
   @Published var search = ""
   @Published var libraryFilter = 0
+  @Published var inputFilter:InputFilter = .all
   @Published var browsing = false
   @Published var adapterTab = 2
   @Published var peftOpen = false
@@ -445,7 +446,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   }
 
   var canStart: Bool {
-    service == nil && !running && !analyzing && installed.contains(flow.checkpoint) && flow.ready && missingComponents.isEmpty
+    service == nil && !running && !analyzing && installed.contains(flow.checkpoint) && flow.ready && missingComponents.isEmpty && referenceReport(flow).issue == nil
   }
 
   func start() {
@@ -516,6 +517,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       versions.contains(where:{ $0.id == job.parent && $0.flow.id == request.id })
     else { return "Falta una versión del proyecto" }
     if trash.contains(request.id.uuidString) { return "Proyecto en la papelera" }
+    if let issue = referenceReport(request).issue { return issue }
     if !request.ready { return "Revisa los ajustes del flujo" }
     var inputs = request.activeMoods.map(\.url)
     if request.usesCanvas {
@@ -557,7 +559,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
           restore(request,revision:job.parent)
           if sameDirectory { reload(request.models) }
           guard canStart, flow.checkpoint == request.checkpoint else {
-            status = "Cola detenida · Revisa el modelo y sus componentes"
+            status = referenceReport(request).issue ?? "Cola detenida · Revisa el modelo y sus componentes"
             return
           }
           activeJob = job.id

@@ -32,7 +32,9 @@ extension Workspace {
             if let board = flow.moodboard, !board.isEmpty {
               Button { right = 4 } label: {
                 HStack {
-                  Image(systemName:"photo.stack")
+                  let warning = session.referenceReport(flow).warning
+                  Image(systemName:warning ? "exclamationmark.triangle" : "photo.stack")
+                    .foregroundStyle(warning ? Color.orange : Color.secondary)
                   Text("Referencias").fontWeight(.semibold)
                   Spacer()
                   Text("\(flow.activeMoods.count)/\(board.count)").monospacedDigit()

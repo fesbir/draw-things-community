@@ -3,8 +3,9 @@ import SwiftUI
 extension Workspace {
   var moodboard: some View {
     let items = flow.moodboard ?? []
+    let report = session.referenceReport(flow)
     return Card("Tablero de referencias",
-      "Estas imágenes guían al modelo sin aparecer en el lienzo. Usa un modelo compatible o una red de Control como IP-Adapter. Algunos modelos solo distinguen si el peso es mayor que cero.",
+      "Las referencias guían la generación sin aparecer en el lienzo. Desactiva una imagen o pon su peso a cero para excluirla.",
       accessory:AnyView(Menu {
         sourceOptions(.mood)
       } label: {
@@ -12,6 +13,17 @@ extension Workspace {
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .frame(width:31,height:31).background(.white,in:RoundedRectangle(cornerRadius:6))
         .accessibilityLabel("Añadir referencia").help("Añadir referencia"))) {
+      if let message = report.message {
+        Label(message,systemImage:report.warning ? "exclamationmark.triangle" : "info.circle")
+          .foregroundStyle(report.warning ? Color.orange : Color.secondary)
+          .font(.caption).fixedSize(horizontal:false,vertical:true).padding(.horizontal,6)
+      }
+      HStack {
+        Button("Ver modelos") { session.browseInputs(.board) }
+        Spacer(minLength:0)
+        Button("Ver Control") { session.browseInputs(.control) }
+          .disabled(session.baseVersion == nil)
+      }.controlSize(.small).padding(.horizontal,4)
       if items.isEmpty {
         Button {
           if let url = choose("Añadir referencia",[.image]) { receiveImage(url,as:.mood) }

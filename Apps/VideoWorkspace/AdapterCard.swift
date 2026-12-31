@@ -359,8 +359,8 @@ private struct ControlEditor: View {
           TextField("Bloques de destino",text:binding(\.blocks))
             .help("Nombres parciales de Diffusers separados por comas. Vacío incluye todos los bloques.")
         }
-        if session.flow.controlImage == nil && !session.flow.hasReference && session.flow.activeMoods.isEmpty {
-          Text("Añade una imagen al lienzo para usar Control.").foregroundStyle(.secondary)
+        if let issue = session.referenceReport(session.flow).issue {
+          Text(issue).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
         }
         if caps.type == nil {
           Text("Sin ficha de red. Registra la red en el catálogo para usarla.").foregroundStyle(.orange)

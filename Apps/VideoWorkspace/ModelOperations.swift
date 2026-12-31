@@ -29,6 +29,10 @@ import DrawThingsCLILib
 }
 
 extension DrawThingsCLI.WorkspaceModel {
+  var boardSupport:BoardSupport { BoardSupport(modifier:modifier,version:version) }
+  var boardControl:Bool {
+    kind == "control" && ControlInput(type:controlType ?? "",mode:modifier ?? "").readsBoard
+  }
   var isAdapter: Bool { kind == "lora" || kind == "control" }
   var checkpoint: Checkpoint { Checkpoint(file:file,name:name,kind:kind,miniMaxVideo:kind == "video" && version == "minimaxH3" ? true : nil,
     videoFamily:kind == "video" ? version : nil,fps:videoFPS,textVideo:textVideo ? true : nil) }
@@ -41,11 +45,89 @@ extension DrawThingsCLI.WorkspaceModel {
     }
   }
   var modesLabel: String {
-    if isAdapter { return kind == "lora" ? "LoRA" : "Control" }
-    return checkpoint.modes.map(\.rawValue).joined(separator:" · ")
+    if isAdapter { return kind == "lora" ? "LoRA" : boardControl ? "Control · Tablero" : "Control" }
+    return (checkpoint.modes.map(\.rawValue) + [boardSupport.label].compactMap { $0 }).joined(separator:" · ")
   }
   func matches(_ query: String) -> Bool {
     query.isEmpty || [name,file,family,modesLabel].joined(separator:" ").localizedCaseInsensitiveContains(query)
+  }
+}
+
+enum InputFilter:String, CaseIterable {
+  case all = "Todas las entradas"
+  case still = "Imagen fija"
+  case text = "Texto a video"
+  case animate = "Imagen a video"
+  case voice = "Imagen + audio"
+  case motion = "Imagen + movimiento"
+  case joint = "Imagen + movimiento + voz"
+  case board = "Tablero integrado"
+  case control = "Control para el tablero"
+
+  func accepts(_ model:CatalogModel,base:String?) -> Bool {
+    if self == .all { return true }
+    if self == .control {
+      return model.boardControl && (base == nil || model.version == base)
+    }
+    guard !model.isAdapter else { return false }
+    let modes = model.checkpoint.modes
+    switch self {
+    case .all: return true
+    case .control: return false
+    case .board: return model.boardSupport != .none
+    case .still: return modes.contains(.still)
+    case .text: return modes.contains(.textVideo)
+    case .animate: return modes.contains(.animate)
+    case .voice: return modes.contains(.voice)
+    case .motion: return modes.contains(.motion)
+    case .joint: return modes.contains(.joint)
+    }
+  }
+}
+
+extension Session {
+  var baseVersion:String? { models.first { $0.file == flow.model && !$0.isAdapter }?.version }
+
+  func browseInputs(_ filter:InputFilter) {
+    search = ""
+    libraryFilter = filter == .control ? 5 : 0
+    inputFilter = filter
+    browsing = true
+  }
+
+  func referenceReport(_ request:Workflow) -> ReferenceReport {
+    let count = request.activeMoods.count
+    var report = ReferenceReport(count:count,modelDisabled:request.modelDisabled)
+    guard count > 0 || request.hasActiveControls else { return report }
+    guard request.models == flow.models, let base = models.first(where:{ !$0.isAdapter && $0.file == request.model })
+    else { report.uncertain = true; return report }
+    var modifier = base.modifier
+    if modifier == nil || modifier == "none" {
+      for file in request.adapterWeights(control:false).keys.sorted() {
+        guard let lora = models.first(where:{ $0.kind == "lora" && $0.file == file }) else {
+          report.uncertain = true
+          continue
+        }
+        if let value = lora.modifier, value != "none" { modifier = value; break }
+      }
+    }
+    report.support = BoardSupport(modifier:modifier,version:base.version)
+    let canvas = request.usesCanvas && request.hasReference
+    for (file,weight) in (request.controls ?? [:]).sorted(by:{ $0.key < $1.key }) where weight > 0 {
+      guard let control = models.first(where:{ $0.kind == "control" && $0.file == file }),
+        let type = control.controlType else { report.uncertain = true; continue }
+      if base.version != control.version {
+        report.issue = control.name + " requiere " + control.family + "."
+        break
+      }
+      let input = ControlInput(type:type,mode:control.modifier ?? request.controlSettings?[file]?.input ?? "")
+      if let issue = input.issue(canvas:canvas,custom:request.controlImage != nil,board:count > 0,version:base.version) {
+        report.issue = control.name + " · " + issue
+        break
+      }
+      if input.readsBoard { report.controlNames.append(control.name) }
+    }
+    return report
   }
 }
 

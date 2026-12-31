@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.52 | Diferencias pendientes |
+| Área | Video Workspace 0.53 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -15,7 +15,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
-| Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, descarga HTTPS de SafeTensors, análisis e importación local | Mezcla de modelos, verificación de archivos sin huella publicada y pruebas de descarga y conversión con modelos completos |
+| Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia y entradas, descarga con confirmación, descarga HTTPS de SafeTensors, análisis e importación local | Mezcla de modelos, verificación de archivos sin huella publicada y pruebas de descarga y conversión con modelos completos |
 | LoRA | Catálogo local y oficial, conversión, copia entre catálogos y papelera recuperable | Faltan los decodificadores auxiliares y la verificación con pesos reales de cada familia |
 | Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
 | Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor valida la combinación de entradas antes de la inferencia local de Control |
@@ -342,3 +342,9 @@ DrawThingsCLILib carga los archivos locales con su proporción original, sin usa
 Se inspeccionaron las vistas de SwiftUI de Herramientas y Referencias con tres imágenes sintéticas. Se cargaron dos tensores activos con pesos 0,625 y 1,25. El tercero estaba desactivado. Se probaron la reordenación, el cambio de ruta, el guardado y la reapertura. Falta verificar una inferencia completa con pesos compatibles, así como el arrastre interactivo y la fototeca.
 
 La prueba del ejecutable firmado recuperó dos referencias con identificador de tensor compartido, pesos distintos e índices insertados en orden inverso. Se comprobó que la imagen del tablero no apareciera en el lienzo ni en otras versiones de la base de prueba.
+
+## Compatibilidad de referencias · 0.53
+
+El selector rápido y la biblioteca filtran por tipo de entrada. Es una ampliación propia. El tablero avisa si el modelo solo usa la primera referencia activa o si hace falta una red de Control. Para buscar esa red se filtra por la arquitectura del modelo seleccionado. Una incompatibilidad conocida de Control o una entrada obligatoria ausente impiden iniciar el flujo. Los avisos sobre el uso del tablero por el modelo son orientativos.
+
+Se revisaron capturas de las tres vistas de SwiftUI con un directorio de modelos vacío e imágenes sintéticas. El catálogo de prueba contiene 414 modelos base y 50 entradas auxiliares. Según sus metadatos, 85 modelos admiten el tablero directamente y 10 redes de Control pueden leerlo. Al seleccionar SDXL Base se mostraron dos de esas redes. Los filtros de video se solapan. Los resultados describen lo que admite la integración actual y no garantizan una inferencia correcta con cada archivo. Queda por contrastar el comportamiento con modelos personalizados y pesos reales.

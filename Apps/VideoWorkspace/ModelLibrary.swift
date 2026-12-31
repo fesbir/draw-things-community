@@ -37,6 +37,7 @@ struct QuickModels: View {
   @ObservedObject var session: Session
   @Binding var shown: Bool
   let didSelect: () -> Void
+  @ViewState var input:InputFilter = .all
   private let accent = Color(red:0.99,green:0.37,blue:0.3)
   private var query: String { session.search.trimmingCharacters(in:.whitespacesAndNewlines) }
 
@@ -76,7 +77,7 @@ struct QuickModels: View {
   }
 
   var body: some View {
-    let models = session.models.filter { !$0.isAdapter && $0.matches(query) }
+    let models = session.models.filter { !$0.isAdapter && $0.matches(query) && input.accepts($0,base:nil) }
     let installed = models.filter { session.components.bytes[$0.file] != nil }
     let other = models.filter { session.components.bytes[$0.file] == nil }
     VStack(spacing:0) {
@@ -88,12 +89,16 @@ struct QuickModels: View {
             .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Borrar texto")
         }
       }.padding(.horizontal,9).frame(height:27).background(.black.opacity(0.055),in:RoundedRectangle(cornerRadius:7)).padding(9)
+      Picker("Entrada",selection:$input) {
+        ForEach(InputFilter.allCases.filter { $0 != .control },id:\.self) { Text($0.rawValue).tag($0) }
+      }.padding(.horizontal,10).padding(.bottom,8)
       Divider()
       ScrollView {
         LazyVStack(alignment:.leading,spacing:0) {
           Button {
             shown = false
             session.libraryFilter = 0
+            session.inputFilter = input
             session.browsing = true
           } label: {
             HStack { Text("Administrar"); Spacer(); Image(systemName:"chevron.right").font(.caption) }
@@ -109,11 +114,11 @@ struct QuickModels: View {
           }
           group("Modelos oficiales",other.filter(\.builtin))
           group("Otros modelos",other.filter { !$0.builtin })
-          if models.isEmpty && !query.isEmpty && !"Desactivado".localizedCaseInsensitiveContains(query) {
+          if models.isEmpty && (input != .all || !query.isEmpty && !"Desactivado".localizedCaseInsensitiveContains(query)) {
             Text("No hay coincidencias").foregroundStyle(.secondary).padding()
           }
         }
-      }.id(query)
+      }.id(query + input.rawValue)
     }.frame(width:344,height:520).background(Color(red:0.955,green:0.96,blue:0.97))
   }
 }
@@ -199,7 +204,7 @@ struct ModelLibrary: View {
         operations.unresolved = nil
         operations.message = ""
       }
-      .onDisappear { session.libraryFilter = 0 }
+      .onDisappear { session.libraryFilter = 0; session.inputFilter = .all }
       .alert("Descargar componentes",isPresented:Binding(get:{ pending != nil },set:{ if !$0 { pending = nil } }),
         presenting:pending) { model in
           Button("Cancelar",role:.cancel) {}
@@ -226,6 +231,15 @@ struct ModelLibrary: View {
         Text("LoRA").tag(4)
         Text("Control").tag(5)
       }.labelsHidden().pickerStyle(.segmented)
+      Picker("Entrada",selection:$session.inputFilter) {
+        ForEach(InputFilter.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+      }.onChange(of:session.inputFilter) { filter in
+        if filter == .control { session.libraryFilter = 5 }
+        else if filter != .all { session.libraryFilter = 0 }
+      }.onChange(of:session.libraryFilter) { category in
+        if category == 4 || category == 5 && session.inputFilter != .control ||
+          session.inputFilter == .control && category != 5 && category != 1 { session.inputFilter = .all }
+      }
       if !session.missingComponents.isEmpty {
         DisclosureGroup("Archivos ausentes del flujo (\(session.missingComponents.count))") {
           ScrollView {
@@ -235,8 +249,9 @@ struct ModelLibrary: View {
         }.foregroundStyle(.secondary)
       }
       ScrollView {
+        let base = session.baseVersion
         let matches = session.models.filter { model in
-          guard model.matches(session.search) else { return false }
+          guard model.matches(session.search),session.inputFilter.accepts(model,base:base) else { return false }
           switch filter {
           case 1: return session.components.bytes[model.file] != nil
           case 2: return model.kind == "image"
@@ -260,7 +275,7 @@ struct ModelLibrary: View {
             }
           }
         }
-      }.id("\(filter)-\(session.search)-\(newestFirst)")
+      }.id("\(filter)-\(session.inputFilter.rawValue)-\(session.search)-\(newestFirst)")
     }.padding(.horizontal,16).padding(.top,12)
   }
 

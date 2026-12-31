@@ -42,6 +42,32 @@ import Metal
       precondition(AnalysisDraft.change(from:base,to:edited,showingResult:true) == .image)
       print("Analysis draft checks OK")
     }
+    do {
+      precondition(BoardSupport(modifier:"ref2va",version:"minimaxH3") == .multiple)
+      precondition(BoardSupport(modifier:"fl2va",version:"minimaxH3") == .first)
+      precondition(BoardSupport(modifier:"kontext",version:"flux2_4b") == .multiple)
+      precondition(BoardSupport(modifier:"kontext",version:"ltx2") == .none)
+      precondition(BoardSupport(modifier:"qwenimage_layered",version:"qwenImage") == .none)
+      let ip = ControlInput(type:"ipadapterplus",mode:"shuffle")
+      precondition(ip.readsBoard && ip.issue(canvas:true,custom:false,board:false,version:"v1") != nil)
+      precondition(ip.issue(canvas:false,custom:false,board:true,version:"v1") == nil)
+      let edges = ControlInput(type:"controlnet",mode:"canny")
+      precondition(!edges.readsBoard && edges.issue(canvas:false,custom:false,board:true,version:"v1") != nil)
+      precondition(edges.issue(canvas:true,custom:false,board:false,version:"v1") == nil)
+      let kv = ControlInput(type:"inject_kv",mode:"shuffle")
+      precondition(kv.issue(canvas:false,custom:true,board:false,version:"v1") != nil)
+      let vace = ControlInput(type:"controlnet",mode:"shuffle")
+      precondition(vace.issue(canvas:true,custom:false,board:false,version:"wan21_14b") == nil)
+      var draft = Workflow()
+      draft.mode = .joint
+      draft.frames = 90
+      draft.soundtrack = false
+      draft.changeModel(to:Checkpoint(file:"other.ckpt",name:"Other",kind:"ref2va"))
+      precondition(draft.mode == .joint && draft.frames == 90 && !draft.soundtrack)
+      draft.changeModel(to:Checkpoint(file:"avatar.ckpt",name:"Avatar",kind:"avatar"))
+      precondition(draft.mode == .voice && draft.frames == 93)
+      print("Reference compatibility checks OK")
+    }
     var layout = PanelLayout()
     for width in [1024,987,986,760,987,1440] {
       layout.width = CGFloat(width)

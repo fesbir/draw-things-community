@@ -6350,6 +6350,8 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
     }
 
     public struct WorkspaceModel {
+      public var modifier: String? = nil
+      public var controlType: String? = nil
       public var defaultSide: Int = 512
       public var videoFPS: Double? = nil
       public var textVideo = false
@@ -6433,19 +6435,20 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
         default: textVideo = false
         }
         let fps = kind == "image" ? nil : spec.framesPerSecond ?? ModelZoo.framesPerSecondForModel(spec.file)
-        return WorkspaceModel(defaultSide:Int(spec.defaultScale) * 64,videoFPS:fps,textVideo:textVideo,
+        return WorkspaceModel(modifier:spec.modifier?.rawValue,defaultSide:Int(spec.defaultScale) * 64,videoFPS:fps,textVideo:textVideo,
           file:spec.file,name:spec.name,kind:kind,
           family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
           components:ModelDownloader.orderedSet(files),builtin:ModelZoo.isBuiltinModel(spec.file),prefix:spec.prefix)
       }
       for spec in LoRAZoo.availableSpecifications {
-        entries.append(WorkspaceModel(file:spec.file,name:spec.name,kind:"lora",
+        entries.append(WorkspaceModel(modifier:spec.modifier?.rawValue,file:spec.file,name:spec.name,kind:"lora",
           family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
           components:ModelDownloader.orderedSet(LoRAZoo.filesToDownload(spec).map(\.file)),
           builtin:LoRAZoo.isBuiltinLoRA(spec.file),prefix:spec.prefix))
       }
       for spec in ControlNetZoo.availableSpecifications {
-        entries.append(WorkspaceModel(file:spec.file,name:spec.name,kind:"control",
+        entries.append(WorkspaceModel(modifier:spec.modifier?.rawValue,controlType:spec.type.rawValue,
+          file:spec.file,name:spec.name,kind:"control",
           family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
           components:ModelDownloader.orderedSet(ControlNetZoo.filesToDownload(spec).map(\.file)),
           builtin:ControlNetZoo.isBuiltinControl(spec.file),prefix:""))

@@ -319,10 +319,18 @@ struct Workflow: Codable, Identifiable, Equatable {
   }
   mutating func changeModel(to next: Checkpoint) {
     guard checkpoint != next else { return }
+    let previousMode = mode
+    let previousFrames = frames
+    let previousSoundtrack = soundtrack
     let previousStrength = strength
     let hint = controlImage
     select(next)
     controlImage = hint
+    if previousMode != .still && next.modes.contains(previousMode) {
+      mode = previousMode
+      if frameChoices.contains(previousFrames) { frames = previousFrames }
+      soundtrack = previousSoundtrack
+    }
     if mode == .still { strength = previousStrength }
   }
   var validParameters: Bool {
