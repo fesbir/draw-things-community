@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.42 | Diferencias pendientes |
+| Área | Video Workspace 0.43 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
@@ -251,3 +251,9 @@ Comparación en macOS con la ventana de 447 × 493 pt del original. Se ajustaron
 En PEFT → Modelos LoRA → Importar, la copia local lee la ficha de custom_lora.json junto al archivo elegido y verifica sus claves en una copia temporal. El original queda en su carpeta. La papelera guarda los pesos y su archivo auxiliar dentro de .VideoWorkspace-LoRA-Trash. Otras aplicaciones que compartan esa carpeta perderán acceso al adaptador hasta restaurarlo desde el menú superior. No se libera espacio y la ficha permanece registrada.
 
 La prueba sintética comprueba la integridad de la copia, cambios en la ficha, pares incompletos, duplicados, recuperación y colisiones con enlaces. Quedan pendientes los LoHa reales, dependencias externas y pruebas de inferencia. La revisión visual no movió archivos de usuario.
+
+## 0.43 · Galería de versiones
+
+Se compararon las tres pestañas de la hoja del original y de Video Workspace en un lienzo vacío. Ambas muestran 0 Ediciones con la miniatura inicial y 0 Generaciones sin miniatura. Se ajustaron el borde, el pictograma, la tipografía y los símbolos del selector. La caché usa miniaturas de hasta 288 px y un límite orientativo de 32 MiB.
+
+En la galería, el clic secundario comparte las opciones de la lista lateral. Las flechas desplazan la selección y Intro abre la revisión. Se probó en macOS una copia de desarrollo con 17 revisiones sintéticas en memoria. Se alcanzó la última fila incompleta y se verificó la restauración de la semilla 1, la selección de la revisión 1 y las opciones del menú. El recorrido por teclado es una extensión local. Falta comparar ramas con generaciones reales del original.

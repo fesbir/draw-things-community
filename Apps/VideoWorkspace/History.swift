@@ -69,6 +69,24 @@ enum RevisionFilter: Int, CaseIterable {
   }
 }
 
+enum GalleryStep {
+  case left, right, up, down
+  static let columns = 3
+
+  func destination(from index:Int,count:Int) -> Int? {
+    guard (0..<count).contains(index) else { return nil }
+    let col = index % Self.columns
+    switch self {
+    case .left: return col > 0 ? index - 1 : index
+    case .right: return col + 1 < Self.columns && index + 1 < count ? index + 1 : index
+    case .up: return index >= Self.columns ? index - Self.columns : index
+    case .down:
+      guard index - col + Self.columns < count else { return index }
+      return min(index + Self.columns,count - 1)
+    }
+  }
+}
+
 struct HistoryRow: Identifiable {
   let revision: Revision
   let depth: Int

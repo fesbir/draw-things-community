@@ -772,6 +772,13 @@ import Metal
     precondition(tree.entries.count == 3 && tree.rows(2).map(\.id) == [right.id])
     var initial = root
     initial.initial = true
+    precondition(GalleryStep.left.destination(from:0,count:0) == nil)
+    precondition(GalleryStep.left.destination(from:3,count:5) == 3)
+    precondition(GalleryStep.right.destination(from:2,count:5) == 2)
+    precondition(GalleryStep.down.destination(from:2,count:5) == 4)
+    precondition(GalleryStep.up.destination(from:4,count:5) == 1)
+    precondition(GalleryStep.down.destination(from:4,count:5) == 4)
+    precondition(GalleryStep.right.destination(from:0,count:5) == 1)
     let gallery = ProjectHistory([right,left,initial],project:flow.id)
     precondition(RevisionFilter.edits.heading([initial]) == "0 Ediciones")
     precondition(RevisionFilter.edits.heading(gallery.gallery(.edits)) == "2 Ediciones")

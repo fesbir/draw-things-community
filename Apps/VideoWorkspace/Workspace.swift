@@ -273,7 +273,7 @@ struct Workspace: View {
         }
       }) { AdapterWorkspace(session:session,tab:$session.adapterTab) }
       .sheet(isPresented:$historyGallery) {
-        RevisionGallery(session:session,filter:$historyFilter)
+        RevisionGallery(session:session,filter:$historyFilter) { revisionActions($0) }
       }
       .sheet(isPresented: $session.browsing) { ModelLibrary(session:session, selectFolder:modelsFolder) }
   }

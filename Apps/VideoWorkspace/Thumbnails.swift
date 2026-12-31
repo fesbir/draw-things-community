@@ -17,25 +17,26 @@ private actor ThumbnailRenderer {
       if output.pathExtension.lowercased() == "mp4" {
         let generator = AVAssetImageGenerator(asset:AVURLAsset(url:output))
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width:180,height:180)
+        generator.maximumSize = CGSize(width:288,height:288)
         frame = try? await generator.image(at:.zero).image
       } else if let source = CGImageSourceCreateWithURL(output as CFURL,nil) {
         frame = CGImageSourceCreateThumbnailAtIndex(source,0,[
           kCGImageSourceCreateThumbnailFromImageAlways:true,
           kCGImageSourceCreateThumbnailWithTransform:true,
-          kCGImageSourceThumbnailMaxPixelSize:180] as CFDictionary)
+          kCGImageSourceThumbnailMaxPixelSize:288] as CFDictionary)
       } else { frame = nil }
       image = frame.map { NSImage(cgImage:$0,size:.zero) }
     } else if version.flow.hasReference {
       var preview = version.flow
-      let ratio = 180.0 / Double(max(preview.width,preview.height))
+      let ratio = 288.0 / Double(max(preview.width,preview.height))
       preview.width = max(1,Int(Double(preview.width)*ratio))
       preview.height = max(1,Int(Double(preview.height)*ratio))
       image = autoreleasepool { (try? composite(preview)).flatMap(NSImage.init(data:)) }
     } else { image = nil }
     if let image {
       cache.countLimit = 128
-      cache.setObject(image,forKey:key)
+      cache.totalCostLimit = 32 << 20
+      cache.setObject(image,forKey:key,cost:288 * 288 * 4)
     }
     return image
   }
@@ -50,8 +51,20 @@ struct RevisionThumbnail: View {
       Color.black.opacity(large ? 0.04 : 0.05)
       if let thumbnail {
         Image(nsImage:thumbnail).resizable().scaledToFit()
+      } else if large {
+        Path { path in
+          path.addRoundedRect(in:CGRect(x:1,y:1,width:30,height:30),cornerSize:CGSize(width:2,height:2))
+          path.move(to:CGPoint(x:1,y:24))
+          path.addLine(to:CGPoint(x:8,y:17))
+          path.addLine(to:CGPoint(x:13,y:22))
+          path.addLine(to:CGPoint(x:22,y:14))
+          path.addLine(to:CGPoint(x:31,y:23))
+        }.stroke(style:StrokeStyle(lineWidth:2.6,lineJoin:.round))
+          .overlay(alignment:.topLeading) { Circle().frame(width:4,height:4).offset(x:9,y:8) }
+          .frame(width:32,height:32).foregroundStyle(Color(red:0.56,green:0.59,blue:0.65))
+          .accessibilityHidden(true)
       } else {
-        Image(systemName:large || entry.flow.hasReference || entry.output != nil ? "photo" : "square.grid.2x2")
+        Image(systemName:entry.flow.hasReference || entry.output != nil ? "photo" : "square.grid.2x2")
           .font(.system(size:large ? 30 : 15)).symbolVariant(.none).foregroundStyle(.gray)
       }
     }.clipShape(RoundedRectangle(cornerRadius:5))
@@ -95,9 +108,12 @@ extension Workspace {
   }
 
   @ViewBuilder func revisionActions(_ entry:Revision) -> some View {
-    Button("Abrir versión") { session.open(entry) }
+    Button("Abrir versión") {
+      session.open(entry)
+      if session.displayedRevision == entry.id { historyGallery = false }
+    }
     Button("Crear proyecto desde esta versión") {
-      if session.duplicate(entry,named:entry.flow.name + " · copia") { resetZoom(0) }
+      if session.duplicate(entry,named:entry.flow.name + " · copia") { historyGallery = false; resetZoom(0) }
     }
     Button("Exportar esta versión…") {
       exportProject(entry.flow,history:false,revision:entry)
