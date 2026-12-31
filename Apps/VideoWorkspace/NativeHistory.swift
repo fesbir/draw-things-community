@@ -481,9 +481,21 @@ struct NativeHistory:Codable,LocalImportRequest {
       let audio = try clip.long(5)
       if audio > 0 { audioIDs[id] = audio }
     }
+    // Draw Things resolves the main slider to the highest lineage at each
+    // logical time. Process timestamps in order so moved ancestors already exist.
     var parents = [Key:UUID](), latest = [Int64:UUID]()
     var active:UUID?, highest:Int64 = -1, finalTime:Int64 = 0
     var lineHeads = [Int64:UUID]()
+    if let first = rows.first, try first.long(1) == 1 {
+      var blank = Workflow.emptyCanvas()
+      blank.id = project
+      blank.name = title
+      var root = Revision(flow:blank,action:"Lienzo borrado",initial:true)
+      root.date = Date(timeIntervalSince1970:0)
+      entries.append(root)
+      latest[0] = root.id
+      parents[Key(lineage:0,time:0)] = root.id
+    }
     var bytes = 0
     var priorText = [UUID:(line:Int64,edit:Int64)]()
     for row in rows {
@@ -636,7 +648,9 @@ struct NativeHistory:Codable,LocalImportRequest {
           result = url
         }
       }
+      guard parents[key] == nil else { throw HistoryBuffer.invalid }
       let parent = parents[Key(lineage:line,time:time-1)] ?? latest[time-1]
+      if time > 0 && parent == nil { warnings.insert("saltos en el historial") }
       var entry = Revision(flow:w,output:result,parent:parent,action:action)
       if textLine >= 0, !trail.isEmpty {
         let previous = parent.flatMap { priorText[$0] }
@@ -690,7 +704,9 @@ struct NativeHistory:Codable,LocalImportRequest {
       let target = line.map { parents[Key(lineage:$0,time:seek)] } ?? latest[min(max(0,seek),finalTime)]
       if let target {
         selected = target
-        let candidate = line.flatMap { lineHeads[$0] } ?? active
+        // A stored lineage can point to a shared ancestor of the main branch.
+        let onMain = seek <= finalTime && latest[seek] == selected
+        let candidate = onMain ? active : (line.flatMap { lineHeads[$0] } ?? active)
         if candidate != selected, ProjectHistory(entries,project:project).ancestry(of:candidate).contains(where:{ $0.id == selected }) {
           head = candidate
         }

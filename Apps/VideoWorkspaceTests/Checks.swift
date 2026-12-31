@@ -522,6 +522,22 @@ import Metal
       precondition(position.active == positioned.active && position.head == positioned.entries[1].id)
       precondition(position.editor?.index == 1 && position.editor?.items == editor.items)
       precondition(ImportedPosition.read(ProjectHistory(Array(local.entries.dropLast()),project:branchID),store:store) == nil)
+      let heads = local.branchTips
+      precondition(Set(heads.map(\.id)) == Set(positioned.entries.prefix(2).map(\.id)))
+      let right = positioned.entries[0].id
+      precondition(local.continuation(from:positioned.active,preferred:right) == right)
+      precondition(local.continuation(from:right,preferred:positioned.entries[1].id) == right)
+      let moved = ImportedPosition(active:positioned.active,head:right,editor:nil,count:local.entries.count)
+      try moved.write(local,store:store)
+      let afterMove = ImportedPosition.read(local,store:store)!
+      precondition(afterMove.active == moved.active && afterMove.head == right && afterMove.editor == nil)
+      let unrelated = ImportedPosition(active:right,head:positioned.entries[1].id,editor:nil,count:local.entries.count)
+      do {
+        try unrelated.write(local,store:store)
+        preconditionFailure("Accepted a cursor on an unrelated branch")
+      } catch CocoaError.fileWriteUnknown {}
+      precondition(ImportedPosition.read(local,store:store)?.head == right)
+      print("Local branch head and cursor persistence OK")
       let invalid = dir.appendingPathComponent("InvalidPosition.vwproject")
       try ProjectArchive(active:sibling.id,entries:[sibling,second,first],head:second.id).export(to:invalid)
       do {

@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.69 | Diferencias pendientes |
+| Área | Video Workspace 0.70 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -492,3 +492,13 @@ En Capas se indica cuándo la máscara contiene códigos nativos. La intensidad 
 Pruebas con tensores SQLite sintéticos, recorte con origen negativo, escala, alfa, edición, guardado y reapertura. Se comprobó el mapa de entrada del motor sin ejecutar inferencia. Se revisó el lienzo a 1024 × 768 con dos intensidades y el panel de capas abierto.
 
 Cuando se superponen planos se conserva la última región distinta de 3 y se protege el exterior. Es una decisión de composición del fork que requiere contraste con proyectos reales. Los códigos reservados 5 a 7 no se interpretan. La vista previa no simula el comportamiento de un decodificador transparente.
+
+## Posición de imagen, texto y ramas · 0.70
+
+La lectura nativa incorpora el lienzo vacío implícito cuando el primer instante almacenado es 1. Si el cursor explícito indica un antecesor compartido de la rama principal se conserva el recorrido hasta su final. Las discontinuidades del historial se indican al importar.
+
+El deslizador muestra un menú de ramas cuando hay más de un final. Al elegir una versión intermedia se conserva la rama actual cuando es compatible. En otra rama se usa el final descendiente más reciente. La selección y el final se guardan en Position.json, separado de las versiones. El editor guarda también la posición de deshacer y rehacer al recorrer los textos de una versión guardada sin otros cambios pendientes.
+
+Las pruebas de SQLite cubren el lienzo inicial implícito y el antecesor compartido. Con un almacén temporal y sesiones SwiftUI independientes se comprobó la reapertura de una rama de cuatro versiones, la recuperación del texto, rehacer, exportar y registrar un ajuste posterior. Se revisó la vista del árbol a 1024 × 768 y el deslizador a 760 × 580.
+
+Pendiente contrastar con ramas reales reasignadas por la aplicación original. Cuando falta una relación inequívoca se sigue infiriendo el padre por linaje y tiempo lógico.

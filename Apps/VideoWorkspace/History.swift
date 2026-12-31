@@ -185,6 +185,25 @@ struct ProjectHistory {
     }
   }
 
+  // Each leaf is a possible slider destination. Revisions are stored newest first.
+  var branchTips:[Revision] {
+    let parents = Set(entries.compactMap(\.parent))
+    guard !parents.isEmpty else { return [] }
+    return entries.filter { !parents.contains($0.id) }
+  }
+
+  func continuation(from active:UUID,preferred:UUID?) -> UUID {
+    if let preferred, ancestry(of:preferred).contains(where:{ $0.id == active }) { return preferred }
+    let children = Dictionary(grouping:entries,by:{ $0.parent })
+    var descendants = Set<UUID>()
+    var pending = [active]
+    while let node = pending.popLast() {
+      guard descendants.insert(node).inserted else { continue }
+      for child in children[node] ?? [] { pending.append(child.id) }
+    }
+    return branchTips.first(where:{ descendants.contains($0.id) })?.id ?? active
+  }
+
   func timeline(current: UUID?, head: UUID?) -> [Revision] {
     if entries.allSatisfy({ $0.parent == nil }) { return entries.reversed() }
     let path = ancestry(of:head ?? entries.first?.id)

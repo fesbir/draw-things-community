@@ -414,6 +414,22 @@ if __name__ == "__main__":
         older = run("Older.vwproject", True)
         assert next(e for e in older["entries"] if e["id"] == older["active"])["flow"]["seed"] == 2
         assert older["editor"]["index"] == 2
+        position(db, "image_seek_to", 0)
+        db.commit()
+        shared = run("SharedRoot.vwproject", True)
+        shared_rows = {e["flow"]["seed"]: e for e in shared["entries"]}
+        assert shared["active"] == shared_rows[1]["id"] and shared["head"] == shared_rows[1503]["id"]
+        db.execute("DELETE FROM tensorhistorynode WHERE __pk0=0 AND __pk1=0")
+        db.commit()
+        without_root = run("ImplicitRoot.vwproject", True)
+        root_row = next(e for e in without_root["entries"] if e.get("initial"))
+        assert root_row["id"] == without_root["active"]
+        assert root_row["flow"]["checkpoint"]["kind"] == "disabled"
+        assert not root_row.get("output") and not root_row.get("parent")
+        assert all(e["parent"] == root_row["id"] for e in without_root["entries"] if not e.get("initial"))
+        assert next(e for e in without_root["entries"] if e["id"] == without_root["head"])["flow"]["seed"] == 1503
+        db.execute("INSERT INTO tensorhistorynode VALUES(NULL,0,0,?)", (node(0,0,1,0,edit=2),))
+        print("Explicit shared ancestor and implicit empty canvas cursor OK")
         db.execute("DELETE FROM dictitem_v_dflat_internal__")
         db.execute("DELETE FROM texthistorynode WHERE __pk1=1")
         db.commit()

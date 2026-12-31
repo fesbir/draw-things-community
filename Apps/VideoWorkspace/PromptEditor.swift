@@ -188,11 +188,8 @@ struct PromptEditor: View {
       Divider()
       Timeline(index:timeline.index,count:timeline.items.count,title:"Historial de texto",move:{ target in
         pending?.cancel()
-        var current = history.including(session.flow.texts)
-        let restored = current.move(target)
-        history = current
-        session.flow.texts = restored
-        if !restored.negative.isEmpty { negative = true }
+        session.moveText(to:target)
+        if !session.flow.negative.isEmpty { negative = true }
       },textPreview:{ timeline.items.indices.contains($0) ? timeline.items[$0] : nil })
     }.task(id:negative) {
       // Wait for the new TextEditor to enter the focus chain.

@@ -220,15 +220,46 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     } catch { status = "No se pudo localizar el resultado. " + error.localizedDescription }
   }
 
-  func open(_ revision: Revision, scrubbing: Bool = false) {
+  func open(_ revision: Revision) {
     guard !running else { return }
     if revision.id == displayedRevision && flow == revision.flow && revision.output == nil { return }
+    let preferred = revision.flow.id == flow.id ? timelineHead : nil
     guard preserveChanges() else { return }
-    let head = timelineHead
-    let keepBranch = revision.flow.id == flow.id &&
-      (scrubbing || branch.contains(where:{ $0.id == revision.id }))
     restore(revision.flow,result:revision.output,revision:revision.id)
-    if keepBranch { timelineHead = head }
+    timelineHead = history.continuation(from:revision.id,preferred:preferred)
+    rememberPosition()
+  }
+
+  func moveText(to index:Int) {
+    guard !running else { return }
+    var editor = textHistory.including(flow.texts)
+    guard editor.items.indices.contains(index) else { return }
+    flow.texts = editor.move(index)
+    textHistory = editor
+    // A text cursor is independent of a generated image. Do not suppress a
+    // pending brush, model or parameter edit when preserving that cursor.
+    guard let currentRevision, let revision = history.entries.first(where:{ $0.id == currentRevision })
+    else { return }
+    var base = importedBaseline ?? revision.flow
+    base.texts = flow.texts
+    guard base == flow else { return }
+    let project = history
+    let cursor = ImportedPosition(active:currentRevision,head:timelineHead == currentRevision ? nil : timelineHead,
+      editor:editor,count:project.entries.count)
+    do {
+      try cursor.write(project,store:.local)
+      importedEditor = editor
+      importedBaseline = flow
+    } catch { status = "No se pudo guardar la posición del texto. " + error.localizedDescription }
+  }
+
+  private func rememberPosition() {
+    guard let active = currentRevision else { return }
+    let project = history
+    let cursor = ImportedPosition(active:active,head:timelineHead == active ? nil : timelineHead,
+      editor:importedEditor,count:project.entries.count)
+    do { try cursor.write(project,store:.local) }
+    catch { status = "No se pudo guardar la posición del historial. " + error.localizedDescription }
   }
 
   private var importedBaseline: Workflow?

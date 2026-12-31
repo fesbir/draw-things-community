@@ -151,8 +151,27 @@ struct HistorySlider: View {
   var body: some View {
     let items = session.branch
     let index = items.firstIndex { $0.id == session.displayedRevision } ?? max(0,items.count-1)
-    Timeline(index:index,count:items.count,title:"Recorrer historial",move:{ target in
-      if items.indices.contains(target) { session.open(items[target],scrubbing:true) }
-    },thumbnail:{ items.indices.contains($0) ? items[$0] : nil })
+    let tips = session.history.branchTips
+    HStack(spacing:0) {
+      Timeline(index:index,count:items.count,title:"Recorrer historial",move:{ target in
+        if items.indices.contains(target) { session.open(items[target]) }
+      },thumbnail:{ items.indices.contains($0) ? items[$0] : nil })
+      if tips.count > 1 {
+        Menu {
+          ForEach(Array(tips.enumerated()),id:\.element.id) { offset,tip in
+            Button {
+              session.open(tip)
+            } label: {
+              let name = "\(offset+1) · " + tip.title + " · " + tip.date.formatted()
+              if tip.id == session.timelineHead { Label(name,systemImage:"checkmark") }
+              else { Text(name) }
+            }
+          }
+        } label: {
+          Image(systemName:"arrow.triangle.branch").frame(width:24,height:25)
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(.trailing,10)
+          .accessibilityLabel("Ramas del historial").help("Abrir el final de una rama")
+      }
+    }
   }
 }

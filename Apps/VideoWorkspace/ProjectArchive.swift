@@ -50,10 +50,22 @@ struct ImportedPosition: Codable {
   let editor:PromptHistory?
   let count:Int
 
+  func write(_ history:ProjectHistory,store:RevisionStore) throws {
+    guard let project = history.entries.first?.flow.id, count == history.entries.count,
+      editor?.valid != false,
+      history.ancestry(of:head ?? active).contains(where:{ $0.id == active })
+    else { throw CocoaError(.fileWriteUnknown) }
+    let directory = store.folder.appendingPathComponent(project.uuidString)
+    let data = try JSONEncoder().encode(self)
+    guard data.count <= ProjectArchive.limit else { throw CocoaError(.fileWriteOutOfSpace) }
+    try data.write(to:directory.appendingPathComponent("Position.json"),options:.atomic)
+  }
+
   static func read(_ history:ProjectHistory,store:RevisionStore) -> Self? {
     guard let project = history.entries.first?.flow.id else { return nil }
     let url = store.folder.appendingPathComponent(project.uuidString).appendingPathComponent("Position.json")
-    guard let data = try? Data(contentsOf:url), data.count <= ProjectArchive.limit,
+    guard let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize, size <= ProjectArchive.limit,
+      let data = try? Data(contentsOf:url), data.count <= ProjectArchive.limit,
       let value = try? JSONDecoder().decode(Self.self,from:data),
       value.count == history.entries.count, value.editor?.valid != false,
       history.ancestry(of:value.head ?? value.active).contains(where:{ $0.id == value.active })
@@ -233,10 +245,9 @@ struct ProjectArchive: Codable {
       guard history.ancestry(of:head).contains(where:{ $0.id == archive.active })
       else { throw CocoaError(.fileReadCorruptFile) }
     }
-    if archive.editor != nil || archive.head != nil || archive.entries.first?.id != archive.active {
-      let position = ImportedPosition(active:archive.active,head:archive.head,editor:archive.editor,count:archive.entries.count)
-      try JSONEncoder().encode(position).write(to:staging.appendingPathComponent("Position.json"),options:.atomic)
-    }
+    // The revision store sorts by date on reopening, which can differ from logical time.
+    let position = ImportedPosition(active:archive.active,head:archive.head,editor:archive.editor,count:archive.entries.count)
+    try JSONEncoder().encode(position).write(to:staging.appendingPathComponent("Position.json"),options:.atomic)
     try fm.moveItem(at:staging,to:final)
     return archive
   }
