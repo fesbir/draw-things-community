@@ -14,6 +14,7 @@ struct Checkpoint: Codable, Identifiable, Hashable {
     default: return [.still]
     }
   }
+  static let disabled = Checkpoint(file:"",name:"Desactivado",kind:"disabled")
   static let initial = Checkpoint(file: "minimax_h3_ref2va_i4x.ckpt", name: "MiniMax H3 · 4 bits", kind: "ref2va")
 }
 
@@ -229,6 +230,30 @@ struct Workflow: Codable, Identifiable, Equatable {
   }
   var fixedStrength: Bool { mode == .motion || mode == .joint || mode == .voice }
   var model: String { checkpoint.file }
+  var modelDisabled: Bool { checkpoint == .disabled }
+  static func emptyCanvas() -> Workflow {
+    var canvas = Workflow()
+    canvas.select(.disabled)
+    canvas.width = 512
+    canvas.height = 512
+    return canvas
+  }
+  mutating func configureProfileI(_ model:Checkpoint) {
+    guard model.file == Checkpoint.initial.file, model.kind == "ref2va" else { return }
+    select(model)
+    width = 768
+    height = 1408
+    seed = 1503
+    guidance = 1
+  }
+  mutating func changeModel(to next: Checkpoint) {
+    guard checkpoint != next else { return }
+    let previousStrength = strength
+    let hint = controlImage
+    select(next)
+    controlImage = hint
+    if mode == .still { strength = previousStrength }
+  }
   var validParameters: Bool {
     guard (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
       Self.seedRange.contains(seed), (1...100).contains(steps),
@@ -245,7 +270,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     return (controls ?? [:]).keys.allSatisfy(Preset.validFile)
   }
   var ready: Bool {
-    guard validParameters, checkpoint.modes.contains(mode),
+    guard !model.isEmpty, validParameters, checkpoint.modes.contains(mode),
       !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     if mode == .still { return !usesCanvas || hasReference }
     guard hasReference, frameChoices.contains(frames) else { return false }
@@ -421,5 +446,20 @@ struct ControlSettings: Codable, Equatable {
     return ["guidanceStart":start,"guidanceEnd":end,"noPrompt":false,
       "globalAveragePooling":pooling,"downSamplingRate":downsampling,
       "controlImportance":priority.rawValue,"inputOverride":input,"targetBlocks":targets]
+  }
+}
+
+enum ParameterNumber {
+  static func parse(_ draft:String,percent:Bool,range:ClosedRange<Double>) -> Double? {
+    var text = draft.trimmingCharacters(in:.whitespacesAndNewlines)
+    if percent && text.hasSuffix("%") {
+      text.removeLast()
+      text = text.trimmingCharacters(in:.whitespacesAndNewlines)
+    }
+    text = text.replacingOccurrences(of:",",with:".").replacingOccurrences(of:"−",with:"-")
+    guard text.allSatisfy({ "0123456789.-+".contains($0) }),
+      let number = Double(text), number.isFinite else { return nil }
+    let result = percent ? number / 100 : number
+    return range.contains(result) ? result : nil
   }
 }

@@ -6,13 +6,13 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.23 | Diferencias pendientes |
+| Área | Video Workspace 0.24 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace, servidor HTTP/gRPC y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
-| Modelos | Selector rápido, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
+| Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
 | Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
 | Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor valida la combinación de entradas antes de la inferencia local de Control |
 | Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, borrar, deshacer, rehacer, seleccionar regiones contiguas por color y enmascarar imágenes | Profundidad y validación de la edición regional con inferencia |
@@ -107,3 +107,11 @@ La barra de 78 puntos usa filas de 52 puntos, indicador coral y tres botones inf
 Capas permite ocultar y quitar la base, los trazos o la máscara de forma independiente. La base y los trazos tienen opacidad continua. Pintar en un plano oculto lo vuelve visible. Los cambios se conservan en el historial. Se verificaron el canal alfa del PNG, la exclusión de la máscara desactivada y la restauración de la opacidad. La máscara afecta a la inferencia de imagen y no se imprime sobre el PNG.
 
 No se pudo contrastar la organización interna de un proyecto con capas en la referencia vacía. El control del ojo mostró una superficie blanca en la captura del original. Se restauró la selección inicial. La contracción del panel del fork sigue pendiente de contraste. Falta probar el selector de compartir con una película ya existente.
+
+## Modelo desactivado, selección y fuerza · 0.24
+
+Al abrir la aplicación se presenta un lienzo vacío de 512 × 512 sin modelo, con Texto a Imagen seleccionado, fuerza del 100 % y generación bloqueada. Los proyectos guardados conservan su selección. Un cambio de carpeta o una recarga del catálogo ya no elige arbitrariamente otro modelo cuando falta el archivo asociado al proyecto. El selector ofrece Administrar, Desactivado, instalados, Perfil I si está disponible, modelos oficiales y otras entradas. La consulta de recomendaciones sin modelo pide elegir uno local y muestra la propuesta antes de aplicarla.
+
+Se contrastaron el estado inicial y las primeras familias del catálogo con la interfaz de accesibilidad de Draw Things. La captura de la ventana emergente original quedó parcialmente en blanco, de modo que sus dimensiones y los apartados para modelos locales son aproximados. Se comprobaron en la copia de prueba la restauración de Perfil I desde el historial, la cancelación de una recomendación y el cambio de Texto a Imagen a Imagen a Imagen al dibujar.
+
+El campo de porcentaje y los pesos de adaptadores admiten coma o punto. Se comprobó con teclado la correspondencia de 62,5 % y 38,2 % con 0,625 y 0,382 en el deslizador y la introducción de 0,0875 para Turbo. No se ejecutaron inferencias.

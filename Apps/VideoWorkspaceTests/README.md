@@ -128,3 +128,7 @@ CONFIG_INDEX=/tmp/VideoWorkspaceConfigs.json /tmp/VideoWorkspaceChecks
 En un lienzo vacío se muestran las herramientas. El botón de texto permite pasar al editor de descripciones. Los accesos junto a Auto ajustan al ancho o rellenan la vista. El menú de porcentaje también permite cambiar el zoom y transferir la posición entre ventanas compatibles.
 
 Con una referencia o un trazo visible, pulsa la varita y elige un punto del lienzo. El control de tolerancia compara cada canal con el píxel inicial y solo conecta vecinos horizontales y verticales. Los píxeles completamente transparentes quedan separados de los visibles. La selección se recalcula en segundo plano. Crear capa guarda el recorte a tamaño de lienzo con el resto transparente. Para imágenes fijas también se puede crear o reemplazar una máscara, conservando la versión anterior en el historial. Cancelar descarta la selección. El menú contextual de la goma permite limpiar las referencias del lienzo.
+
+## Selector y valores decimales
+
+Abrir un lienzo nuevo al iniciar la app. Comprobar que Desactivado y 512 × 512 aparecen sin avisos de archivos faltantes. Dibujar y editar Fuerza con 62,5% seguido de Tabulador y 38.2 seguido de Retorno. El deslizador debe reflejar 0,625 y 0,382. Si está instalado el modelo compatible, elegir Perfil I desde el selector. Comprobar el peso 0,0625, desactivar el modelo y volver una revisión. No pulsar Generar. La prueba automática valida la persistencia sin modelo, el perfil y el cambio de arquitectura sin invocar el motor.

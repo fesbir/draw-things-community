@@ -78,7 +78,7 @@ extension Workspace {
   }
 
   func newProject() {
-    var next = Workflow()
+    var next = Workflow.emptyCanvas()
     next.models = flow.models
     next.select(flow.checkpoint)
     switchProject(next)
@@ -123,15 +123,22 @@ extension Workspace {
   var basic: some View {
     Group {
       Card("Modelo","Elige el modelo para generar imágenes o video. Cada familia admite distintas referencias, resoluciones y estilos. Consulta el catálogo para ver sus variantes y los componentes instalados en este Mac.") {
-        Button { session.search = ""; quickPicker = true } label: {
+        Button { recommendAfterPick = false; session.search = ""; quickPicker = true } label: {
           HStack {
-            Text(session.installed.contains(flow.checkpoint) ? flow.checkpoint.name : "Desactivado").lineLimit(1).truncationMode(.middle)
+            Text(flow.checkpoint.name).lineLimit(1).truncationMode(.middle)
             Spacer()
             Image(systemName: "chevron.down").font(.caption)
           }.well()
         }.buttonStyle(.plain)
         .popover(isPresented:$quickPicker,arrowEdge:.trailing) {
-          QuickModels(session:session,shown:$quickPicker)
+          QuickModels(session:session,shown:$quickPicker) {
+            guard recommendAfterPick else { return }
+            recommendAfterPick = false
+            Task { @MainActor in
+              await Task.yield()
+              recommend = true
+            }
+          }
         }
         if !session.missingComponents.isEmpty {
           Button("Faltan archivos (\(session.missingComponents.count)) · Revisar") {
@@ -141,26 +148,49 @@ extension Workspace {
           }.buttonStyle(.plain).foregroundStyle(.orange).font(.caption).padding(.leading,9)
             .help(session.missingComponents.joined(separator:"\n"))
         }
-        ModelRecommendations(session:session,showing:$recommend)
+        if flow.modelDisabled {
+          Button("Probar configuración recomendada  →") {
+            recommendAfterPick = true
+            session.search = ""
+            quickPicker = true
+          }.buttonStyle(.plain).font(.caption).padding(.leading,9).padding(.bottom,5)
+            .help("Elige un modelo para consultar sus recomendaciones")
+        } else { ModelRecommendations(session:session,showing:$recommend) }
 
       }
       adapters(false)
       Card("Fuerza",flow.fixedStrength ? "En este flujo el motor parte de ruido. Las referencias guían la generación con la fuerza fijada al 100 %." :
-        "Un valor bajo conserva más detalles de la imagen original. Al 100 % se parte de ruido.") {
+        "Al generar desde una imagen, aumenta la fuerza para dar más libertad al modelo o redúcela para conservar detalles de la referencia. Al 100 % se parte de ruido, igual que en Texto a Imagen.") {
         if flow.mode == .still {
-          Picker("Fuerza",selection: Binding(get: { (flow.strength ?? 1) < 1 },set: { enabled in
-            if enabled && !flow.hasReference { importPhoto() }
-            session.flow.strength = enabled && flow.hasReference ? 0.75 : 1
-          })) { Text("Texto a Imagen").tag(false); Text("Imagen a Imagen").tag(true) }.labelsHidden().pickerStyle(.segmented)
+          HStack(spacing:0) {
+            ForEach([false,true],id:\.self) { image in
+              let selected = ((flow.strength ?? 1) < 1) == image
+              Button {
+                if image && !flow.hasReference { importPhoto() }
+                session.flow.strength = image && flow.hasReference ? 0.75 : 1
+              } label: {
+                Text(image ? "Imagen a Imagen" : "Texto a Imagen")
+                  .font(.system(size:12,weight:.medium)).lineLimit(1)
+                  .frame(maxWidth:.infinity,minHeight:22)
+                  .background(selected ? Color.white : .clear,in:Capsule())
+                  .contentShape(Capsule())
+              }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+            }
+          }.padding(2).background(.black.opacity(0.04),in:Capsule())
         }
-        VStack(alignment:.trailing) {
-          Text((flow.fixedStrength ? 1 : flow.strength ?? 1).formatted(.percent.precision(.fractionLength(1)))).font(.caption)
-          CoralSlider(value: flow.fixedStrength ? .constant(1.0) : Binding(get:{ flow.strength ?? 1 },set:{ session.flow.strength = ($0*1000).rounded()/1000 }),range: 0...1)
-            .tint(coral).disabled(flow.fixedStrength || !flow.hasReference)
-        }.padding(7)
+        VStack(alignment:.trailing,spacing:3) {
+          let amount = Binding<Double>(get:{ flow.fixedStrength ? 1 : flow.strength ?? 1 },set:{
+            guard !flow.fixedStrength, $0.isFinite else { return }
+            session.flow.strength = min(1,max(0,($0*1000).rounded()/1000))
+          })
+          ParameterField(title:"Fuerza",value:amount,range:0...1,percent:true).id(flow.id)
+            .font(.system(size:10)).multilineTextAlignment(.trailing).textFieldStyle(.plain)
+            .frame(width:65).accessibilityLabel("Fuerza en porcentaje")
+          CoralSlider(value:amount,range:0...1).accessibilityLabel("Fuerza")
+        }.padding(.horizontal,9).padding(.bottom,6).disabled(flow.fixedStrength || !flow.hasReference)
       }
       ImageSizeCard(session:session)
-      references
+      if !flow.modelDisabled { references }
       SamplingCards(flow:$session.flow)
     }
   }
@@ -206,5 +236,35 @@ struct SettingsGlyph: View {
         }
       }
     }.stroke(style:StrokeStyle(lineWidth:1.05,lineCap:.round,lineJoin:.round)).frame(width:17,height:17)
+  }
+}
+
+// Keep partial decimal input independent from the formatted slider value.
+struct ParameterField: View {
+  let title: String
+  @Binding var value: Double
+  let range: ClosedRange<Double>
+  var percent = false
+  @ViewState private var draft: String?
+  @FocusState private var editing: Bool
+  private var formatted: String {
+    percent ? value.formatted(.percent.precision(.fractionLength(1))) :
+      value.formatted(.number.precision(.fractionLength(0...5)))
+  }
+  private var parsed: Double? {
+    draft.flatMap { ParameterNumber.parse($0,percent:percent,range:range) }
+  }
+  private func commit() {
+    if let parsed { value = parsed }
+    draft = nil
+  }
+  var body: some View {
+    TextField(title,text:Binding(get:{ draft ?? formatted },set:{ draft = $0 }),
+      onEditingChanged:{ active in if !active { commit() } },
+      onCommit:{ commit(); editing = false })
+      .focused($editing)
+      .foregroundColor(draft != nil && parsed == nil ? .red : .primary)
+      .onChange(of:value) { _ in draft = nil }
+      .onExitCommand { draft = nil; editing = false }
   }
 }

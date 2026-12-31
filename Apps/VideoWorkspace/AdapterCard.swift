@@ -49,7 +49,7 @@ struct AdapterCard: View {
             Text("Peso").font(.caption)
             Slider(value:weight,in:(control ? 0 : -2)...2,step:file == Workflow.turboFile ? 0.0125 : 0.05)
               .tint(Color(red:0.99,green:0.37,blue:0.3)).accessibilityLabel("Peso de " + file)
-            TextField("Peso",value:weight,format:.number.precision(.fractionLength(0...5)))
+            ParameterField(title:"Peso",value:weight,range:(control ? 0 : -2)...2).id(session.flow.id)
               .multilineTextAlignment(.trailing).frame(width:61)
             Button {
               session.flow.updateAdapter(control:control,replacing:file,with:nil)

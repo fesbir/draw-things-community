@@ -163,7 +163,7 @@ extension DrawThingsCLI.WorkspaceModel {
           return nil
         } catch { return error.localizedDescription }
       }.value
-      if session.flow.models == directory { session.reload(directory,restoring:true) }
+      if session.flow.models == directory { session.reload(directory) }
       let missing = ComponentIndex(directory:directory,files:Set(model.components)).missing(model.components)
       message = !cancellable ? "Descarga cancelada" : failure ??
         (missing.isEmpty ? "Descarga completa" : "Faltan archivos en la carpeta elegida. Revisa los componentes.")
@@ -204,7 +204,7 @@ extension DrawThingsCLI.WorkspaceModel {
         inspectedFolder = directory
         message = "Análisis completado. Revisa los componentes antes de importar."
       } else {
-        if !inspect { session.reload(directory,restoring:true) }
+        if !inspect { session.reload(directory) }
         message = result.0 ? "Conversión terminada. Revisa el informe de dependencias." : "No se pudo procesar el archivo."
       }
       busy = false

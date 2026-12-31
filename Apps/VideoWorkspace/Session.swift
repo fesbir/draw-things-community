@@ -80,7 +80,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     guard !running else { return }
     if item.id == flow.id {
       guard record(action:"Antes de eliminar") else { return }
-      var next = Workflow()
+      var next = Workflow.emptyCanvas()
       next.models = flow.models
       next.select(flow.checkpoint)
       restore(next)
@@ -165,7 +165,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     timelineHead = currentRevision
     redoStrokes = []
     flow = next
-    if catalog.isEmpty || loadedDirectory != next.models { reload(next.models, restoring: true) }
+    if catalog.isEmpty || loadedDirectory != next.models { reload(next.models) }
     prepareInitialRevision()
     let valid = result.map { FileManager.default.isReadableFile(atPath:$0.path) } ?? false
     output = valid ? result : nil
@@ -197,7 +197,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var image: NSImage?
   @Published var player: AVPlayer?
   @Published var showingResult = false
-  @Published var flow = Workflow()
+  @Published var flow = Workflow.emptyCanvas()
   @Published var saved: [Workflow] = []
   let analysisDownloads = ModelOperations()
   @Published var analyzing = false
@@ -239,7 +239,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   }
 
   private var loadedDirectory: URL?
-  func reload(_ directory: URL, restoring: Bool = false) {
+  func reload(_ directory: URL) {
     guard !running else { return }
     loadedDirectory = directory
     flow.models = directory
@@ -253,10 +253,6 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     installed = catalog.filter { components.bytes[$0.file] != nil }
     if let current = catalog.first(where:{ $0.file == flow.model }) { flow.checkpoint = current }
-    if !restoring && !installed.contains(flow.checkpoint),
-       let next = installed.first(where: { $0.file == flow.model }) ?? installed.first {
-      flow.select(next)
-    }
   }
 
   func save() {
@@ -275,7 +271,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   }
 
   var missingComponents: [String] {
-    let selected = Set([flow.model] + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys))
+    let selected = Set((flow.modelDisabled ? [] : [flow.model]) + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys))
     var files = selected.flatMap { dependencies[$0] ?? [] }
     if let refiner = flow.extras?.refinerModel { files += [refiner] + (dependencies[refiner] ?? []) }
     files += selected

@@ -109,7 +109,7 @@ extension Workspace {
       Stepper(value:Binding(get:{ count },set:{ session.flow.repetitions = $0 == 1 ? nil : $0 }),in:1...32) {
         Text("\(count)").monospacedDigit().frame(width:18)
       }.controlSize(.small).padding(.horizontal,6).fixedSize()
-        .accessibilityLabel("Cantidad de tomas").help("Tomas en serie · \(flow.sequence.label)")
+        .disabled(flow.modelDisabled).accessibilityLabel("Cantidad de tomas").help("Tomas en serie · \(flow.sequence.label)")
     }.foregroundStyle(session.canStart ? Color.white : .secondary)
       .background(session.canStart ? coral : Color.black.opacity(0.075),in:Capsule())
       .alert("Confirmar lote",isPresented:$batchConfirmation) {

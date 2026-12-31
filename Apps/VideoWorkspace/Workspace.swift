@@ -28,6 +28,7 @@ struct Workspace: View {
   @ViewState var proposedName = ""
   @ViewState var localHelp = true
   @ViewState var quickPicker = false
+  @ViewState var recommendAfterPick = false
   @ViewState var section = 1
   @ViewState var tab = 0
   @ViewState var right = 0

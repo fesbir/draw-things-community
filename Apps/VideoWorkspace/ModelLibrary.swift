@@ -7,54 +7,114 @@ typealias CatalogModel = DrawThingsCLI.WorkspaceModel
 extension Session {
   func chooseModel(_ model: CatalogModel) {
     guard !running, !model.isAdapter, installed.contains(model.checkpoint) else { return }
-    if flow.model != model.file { flow.select(model.checkpoint) }
-    let prefix = model.prefix.trimmingCharacters(in:.whitespacesAndNewlines)
-    if !prefix.isEmpty && !flow.prompt.hasPrefix(prefix) { flow.prompt = prefix + " " + flow.prompt }
+    if flow.model != model.file {
+      guard record() else { return }
+      flow.changeModel(to:model.checkpoint)
+      let prefix = model.prefix.trimmingCharacters(in:.whitespacesAndNewlines)
+      if !prefix.isEmpty && !flow.prompt.hasPrefix(prefix) { flow.prompt = prefix + " " + flow.prompt }
+      record(action:"Modelo · " + model.name)
+    }
     browsing = false
+  }
+
+  func disableModel() {
+    guard !running, !flow.modelDisabled, record() else { return }
+    flow.changeModel(to:.disabled)
+    record(action:"Modelo desactivado")
+  }
+
+  func applyProfileI() {
+    guard !running, let model = installed.first(where:{ $0.file == Checkpoint.initial.file }),
+      record() else { return }
+    var next = flow
+    next.configureProfileI(model)
+    flow = next
+    record(action:"Perfil I")
   }
 }
 
 struct QuickModels: View {
   @ObservedObject var session: Session
   @Binding var shown: Bool
+  let didSelect: () -> Void
+  private let accent = Color(red:0.99,green:0.37,blue:0.3)
+  private var query: String { session.search.trimmingCharacters(in:.whitespacesAndNewlines) }
+
+  private func row(_ title:String, selected:Bool = false, download:Bool = false,
+    action:@escaping () -> Void) -> some View {
+    Button(action:action) {
+      HStack(spacing:5) {
+        Image(systemName:"checkmark").foregroundStyle(accent).opacity(selected ? 1 : 0).frame(width:14)
+        Text(title).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
+        if download { Image(systemName:"icloud.and.arrow.down").foregroundStyle(.secondary).font(.caption) }
+        Spacer(minLength:0)
+      }.font(.system(size:12.5,weight:.medium)).padding(.vertical,4).frame(minHeight:28)
+        .padding(.horizontal,10).contentShape(Rectangle())
+    }.buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  @ViewBuilder private func group(_ title:String,_ models:[CatalogModel]) -> some View {
+    if !models.isEmpty {
+      Text(title).font(.system(size:11,weight:.semibold)).foregroundStyle(.secondary)
+        .padding(.leading,15).padding(.top,8).padding(.bottom,4)
+      ForEach(models,id:\.file) { model in
+        let local = session.components.bytes[model.file] != nil
+        row(model.name,selected:model.file == session.flow.model,download:!local) {
+          shown = false
+          if local {
+            session.chooseModel(model)
+            if session.flow.model == model.file { didSelect() }
+          }
+          else {
+            session.search = model.file
+            session.libraryFilter = 0
+            session.browsing = true
+          }
+        }.help(model.family + " · " + model.file)
+      }
+    }
+  }
 
   var body: some View {
-    VStack(spacing:8) {
-      TextField("Buscar",text:$session.search).textFieldStyle(.roundedBorder)
-      Button {
-        shown = false
-        session.browsing = true
-      } label: {
-        HStack { Label("Administrar",systemImage:"slider.horizontal.3"); Spacer(); Image(systemName:"chevron.right") }
-          .contentShape(Rectangle())
-      }.buttonStyle(.plain).padding(6)
+    let models = session.models.filter { !$0.isAdapter && $0.matches(query) }
+    let installed = models.filter { session.components.bytes[$0.file] != nil }
+    let other = models.filter { session.components.bytes[$0.file] == nil }
+    VStack(spacing:0) {
+      HStack(spacing:6) {
+        Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
+        TextField("Buscar",text:$session.search).textFieldStyle(.plain)
+        if !session.search.isEmpty {
+          Button { session.search = "" } label: { Image(systemName:"xmark.circle.fill") }
+            .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Borrar texto")
+        }
+      }.padding(.horizontal,9).frame(height:27).background(.black.opacity(0.055),in:RoundedRectangle(cornerRadius:7)).padding(9)
       Divider()
       ScrollView {
-        LazyVStack(alignment:.leading,spacing:4) {
-          ForEach([true,false],id:\.self) { local in
-            let entries = session.models.filter { !$0.isAdapter && $0.matches(session.search)
-              && (session.components.bytes[$0.file] != nil) == local }
-            if !entries.isEmpty {
-              Text(local ? "Instalados" : "Catálogo").font(.caption.bold()).foregroundStyle(.secondary)
-              ForEach(entries,id:\.file) { model in
-                Button {
-                  shown = false
-                  if local { session.chooseModel(model) }
-                  else { session.search = model.file; session.browsing = true }
-                } label: {
-                  HStack {
-                    Text(model.name).lineLimit(2).multilineTextAlignment(.leading)
-                    Spacer()
-                    if !local { Image(systemName:"icloud.and.arrow.down") }
-                    else if model.file == session.flow.model { Image(systemName:"checkmark") }
-                  }.padding(.vertical,5).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-              }
-            }
+        LazyVStack(alignment:.leading,spacing:0) {
+          Button {
+            shown = false
+            session.libraryFilter = 0
+            session.browsing = true
+          } label: {
+            HStack { Text("Administrar"); Spacer(); Image(systemName:"chevron.right").font(.caption) }
+              .padding(.horizontal,15).frame(height:31).contentShape(Rectangle())
+          }.buttonStyle(.plain)
+          Divider()
+          if query.isEmpty || "Desactivado".localizedCaseInsensitiveContains(query) {
+            row("Desactivado",selected:session.flow.modelDisabled) { shown = false; session.disableModel() }
+          }
+          group("Instalados",installed)
+          if installed.contains(where:{ $0.file == Checkpoint.initial.file }) {
+            row("Perfil I · 768 × 1408 · 56 cuadros") { shown = false; session.applyProfileI() }
+          }
+          group("Modelos oficiales",other.filter(\.builtin))
+          group("Otros modelos",other.filter { !$0.builtin })
+          if models.isEmpty && !query.isEmpty && !"Desactivado".localizedCaseInsensitiveContains(query) {
+            Text("No hay coincidencias").foregroundStyle(.secondary).padding()
           }
         }
-      }
-    }.padding(12).frame(width:320,height:380)
+      }.id(query)
+    }.frame(width:344,height:520).background(Color(red:0.955,green:0.96,blue:0.97))
   }
 }
 
@@ -112,7 +172,7 @@ struct ModelLibrary: View {
             Image(systemName:"chevron.down").font(.caption)
           }.padding(8).foregroundStyle(.white).background(Color(white:0.17),in:RoundedRectangle(cornerRadius:6))
         }.buttonStyle(.plain).help(session.flow.models.path)
-        Button { session.reload(session.flow.models,restoring:true) } label: {
+        Button { session.reload(session.flow.models) } label: {
           Image(systemName:"arrow.clockwise")
         }.buttonStyle(.plain).help("Volver a leer la carpeta")
       }.padding(.horizontal,16).padding(.top,7).disabled(operations.busy)

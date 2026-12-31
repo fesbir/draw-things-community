@@ -72,7 +72,7 @@ private struct EmbeddingPanel: View {
         let request = EmbeddingImport(directory:folder,source:temporary ?? url,name:display,
           keyword:key,communityFile:entry?.file)
         message = try await request.execute()
-        session.reload(folder,restoring:true)
+        session.reload(folder)
         readLocal()
         importing = false
         name = ""; keyword = ""; source = nil; remote = false; address = ""

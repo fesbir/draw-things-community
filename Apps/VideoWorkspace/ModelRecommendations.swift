@@ -96,16 +96,7 @@ struct ModelRecommendations: View {
       }
       if flow.checkpoint.kind == "ref2va" {
         Button("Perfil I · 4 bits · 768 × 1408 · 56 cuadros  →") {
-          guard let model = session.installed.first(where:{ $0.file == Checkpoint.initial.file }),
-            session.record() else { return }
-          var next = flow
-          next.select(model)
-          next.width = 768
-          next.height = 1408
-          next.seed = 1503
-          next.guidance = 1
-          session.flow = next
-          session.record(action:"Perfil I")
+          session.applyProfileI()
         }.disabled(!session.installed.contains(where:{ $0.file == Checkpoint.initial.file }))
       }
     }.buttonStyle(.plain).font(.caption).padding(.leading,9).padding(.bottom,5)

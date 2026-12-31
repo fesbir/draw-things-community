@@ -7,6 +7,39 @@ import Metal
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
+    precondition(ParameterNumber.parse("62,5 %",percent:true,range:0...1) == 0.625)
+    precondition(ParameterNumber.parse("0,0625",percent:false,range:-2...2) == 0.0625)
+    precondition(ParameterNumber.parse("−0.25",percent:false,range:-2...2) == -0.25)
+    for invalid in ["-","1.2,4","NaN","101%","-1","5%%"] {
+      precondition(ParameterNumber.parse(invalid,percent:true,range:0...1) == nil)
+    }
+    var blank = Workflow.emptyCanvas()
+    blank.models = dir
+    blank.prompt = "Test"
+    precondition(blank.modelDisabled && blank.mode == .still && blank.imageSize == ImageSize(512,512))
+    precondition(!blank.ready && !blank.turbo && blank.adapterWeights(control:false).isEmpty)
+    precondition((try? blank.arguments(output:dir.appendingPathComponent("unused.png"))) == nil)
+    let disabledPreset = try Preset(blank,name:"Disabled")
+    let disabledCopy = try disabledPreset.applying(to:Workflow(),checkpoint:.disabled)
+    precondition(disabledCopy.modelDisabled && !disabledCopy.ready)
+    let emptyRevision = Revision(flow:blank,initial:true)
+    let emptyProject = dir.appendingPathComponent("Blank.vwproject")
+    try ProjectArchive(active:emptyRevision.id,entries:[emptyRevision]).export(to:emptyProject)
+    let emptyImport = try ProjectArchive.load(from:emptyProject,models:dir,
+      store:RevisionStore(folder:dir.appendingPathComponent("BlankStore")))
+    precondition(emptyImport.entries.first?.flow.modelDisabled == true)
+    blank.image = dir.appendingPathComponent("test.png")
+    blank.audio = dir.appendingPathComponent("test.wav")
+    blank.configureProfileI(.initial)
+    precondition(blank.ready && blank.mode == .voice && blank.width == 768 && blank.height == 1408)
+    precondition(blank.steps == 8 && blank.frames == 56 && blank.seed == 1503 && blank.guidance == 1)
+    precondition(blank.adapterWeights(control:false)[Workflow.turboFile] == 0.0625)
+    let mediaBefore = blank.media
+    blank.changeModel(to:.disabled)
+    precondition(!blank.ready && blank.media == mediaBefore && blank.width == 768 && blank.height == 1408)
+    blank.changeModel(to:Checkpoint(file:"test.ckpt",name:"Sample",kind:"image"))
+    precondition(blank.ready && blank.mode == .still && !blank.turbo && blank.media == mediaBefore)
+    print("Disabled model, archive, preset, Profile I and switching architectures OK")
     var resizing = Workflow()
     resizing.imageSize = ImageSize(768,1408)
     resizing.imageSize = ImageSize(769,1408)

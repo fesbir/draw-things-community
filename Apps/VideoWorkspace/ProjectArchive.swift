@@ -114,7 +114,7 @@ struct ProjectArchive: Codable {
     for i in archive.entries.indices {
       var entry = archive.entries[i]
       let flow = entry.flow
-      let files = [flow.model] + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys)
+      let files = (flow.modelDisabled ? [] : [flow.model]) + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys)
       guard (1...32).contains(flow.repetitions ?? 1), flow.effectsValid, flow.imageSize.valid,
         (1...100).contains(flow.steps), (2...257).contains(flow.frames) || flow.frameChoices.contains(flow.frames),
         Workflow.seedRange.contains(flow.seed), Workflow.samplers.indices.contains(flow.sampler ?? 0),

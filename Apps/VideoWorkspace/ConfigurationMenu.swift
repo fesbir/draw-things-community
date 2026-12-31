@@ -50,7 +50,7 @@ struct ConfigurationMenu: View {
   }
   private func paste() {
     guard let data = NSPasteboard.general.data(forType:Self.pasteType), data.count <= 800_000,
-      let value = try? JSONDecoder().decode(Preset.self,from:data), Preset.validFile(value.model)
+      let value = try? JSONDecoder().decode(Preset.self,from:data), value.model.isEmpty || Preset.validFile(value.model)
     else { failure = "Configuración no válida"; return }
     includeNegative = false
     selected = value
@@ -116,6 +116,7 @@ struct ConfigurationMenu: View {
             row("Pegar configuración",symbol:"doc.on.clipboard",action:paste)
               .disabled(NSPasteboard.general.types?.contains(Self.pasteType) != true)
             row("Restablecer a lo recomendado",symbol:"arrow.counterclockwise") { open = false; recommend() }
+              .disabled(session.flow.modelDisabled)
             Divider().padding(5)
           }
           if local.contains(where:matches) {
@@ -141,9 +142,9 @@ struct ConfigurationMenu: View {
   @ViewBuilder private func preview(_ item: Preset) -> some View {
     Button("‹ Configuraciones") { selected = nil }
     Text(item.name).font(.headline)
-    Text(item.model).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+    Text(item.model.isEmpty ? "Desactivado" : item.model).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
     Divider()
-    if let model = session.installed.first(where:{ $0.file == item.model }) {
+    if let model = item.model.isEmpty ? Checkpoint.disabled : session.installed.first(where:{ $0.file == item.model }) {
       if let w = try? item.applying(to:session.flow,checkpoint:model,includeNegative:includeNegative) {
         Text("\(w.width) × \(w.height)  ·  \(w.steps) pasos")
         if w.mode != .still { Text("\(w.frames) cuadros  ·  \(w.mode.rawValue)") }
