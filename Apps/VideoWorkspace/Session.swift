@@ -241,6 +241,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   var missingComponents: [String] {
     let selected = Set([flow.model] + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys))
     var files = selected.flatMap { dependencies[$0] ?? [] }
+    if let refiner = flow.extras?.refinerModel { files += [refiner] + (dependencies[refiner] ?? []) }
     files += selected
     if flow.turbo && flow.checkpoint.kind == "ref2va" { files.append(Workflow.turboFile) }
     files += flow.effectFiles

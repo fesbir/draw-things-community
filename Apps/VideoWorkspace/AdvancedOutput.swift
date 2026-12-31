@@ -190,8 +190,8 @@ struct TileCard: View {
         Text("No").tag(Optional(false))
       }.pickerStyle(.segmented).labelsHidden().well()
       if enabled == true {
-        field("Ancho",\.width,range:384...2048)
-        field("Alto",\.height,range:384...2048)
+        field("Ancho",\.width,range:256...2048)
+        field("Alto",\.height,range:256...2048)
         field("Solapamiento",\.overlap,range:0...(min(size.width,size.height)/192*64))
         Button("Restablecer") { geometry = decode ? .decoding : .diffusion }
       }

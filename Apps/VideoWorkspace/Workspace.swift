@@ -54,7 +54,8 @@ struct Workspace: View {
   @GestureState var drag = CGSize.zero
   @GestureState var magnify = 1.0
   @ViewState var historyFilter = 0
-  @ViewState var copied: Workflow?
+  @ViewState var configurationOpen = false
+  @ViewState var recommend = false
   let coral = Color(red: 0.99, green: 0.37, blue: 0.30)
   let paper = Color(red: 0.955, green: 0.96, blue: 0.97)
   func choose(_ title: String, _ types: [UTType], directory: Bool = false) -> URL? {
@@ -139,6 +140,23 @@ struct Workspace: View {
             if panel { sidePanel.frame(width: 236).padding([.vertical,.trailing],15) }
           }
         }.clipped()
+      }.overlay(alignment:.topLeading) {
+        if configurationOpen {
+          Color.clear.contentShape(Rectangle()).onTapGesture { configurationOpen = false }
+            .overlay(alignment:.topLeading) {
+              ConfigurationMenu(session:session,open:$configurationOpen) {
+                section = 1
+                if tab == 1 { tab = 0 }
+                Task { @MainActor in
+                  await Task.yield()
+                  recommend = true
+                }
+              }.frame(width:300,height:min(616,area.size.height-24))
+                .background(.regularMaterial,in:RoundedRectangle(cornerRadius:20))
+                .clipShape(RoundedRectangle(cornerRadius:20))
+                .shadow(color:.black.opacity(0.22),radius:14,y:5).offset(x:342,y:12)
+            }
+        }
       }.adapterOverlay(session:session).onAppear {
         if area.size.width < 987 { session.monitoring = false }
       }.onChange(of: area.size.width) { width in

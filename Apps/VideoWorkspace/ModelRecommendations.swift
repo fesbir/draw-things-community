@@ -6,7 +6,7 @@ struct ModelRecommendations: View {
   @ViewState private var recommendation: DrawThingsCLI.WorkspaceRecommendation?
   @ViewState private var loaded = false
   @ViewState private var keepTurbo = true
-  @ViewState private var showing = false
+  @Binding var showing: Bool
   @ViewState private var includeNegative = false
   private var flow: Workflow { session.flow }
 
@@ -24,14 +24,14 @@ struct ModelRecommendations: View {
           Text(flow.checkpoint.name).foregroundStyle(.secondary)
           if !loaded { ProgressView().controlSize(.small) }
           else if let value = recommendation {
-            let validSize = [value.width,value.height].allSatisfy { (128...2048).contains($0) && $0 % 64 == 0 }
+            let validSize = [value.width,value.height].allSatisfy { (128...4096).contains($0) && $0 % 64 == 0 }
             let validFrames = flow.mode != .still && flow.frameChoices.contains(value.frames)
             let validSampler = Workflow.samplers.indices.contains(value.sampler)
             let validSteps = (1...100).contains(value.steps)
             let turboConflict = validSteps && flow.turbo && flow.checkpoint.kind == "ref2va" && value.steps != 8
             let proposedSteps = turboConflict && keepTurbo ? 8 : value.steps
             let validShift = (0...30).contains(value.shift)
-            let validGuide = (0...30).contains(value.guidance) && flow.checkpoint.kind != "avatar"
+            let validGuide = (0...50).contains(value.guidance) && flow.checkpoint.kind != "avatar"
             Grid(alignment:.leading,horizontalSpacing:12,verticalSpacing:7) {
               GridRow { Text("Parámetro"); Text("Actual"); Text("Propuesta") }.font(.caption.bold())
               if validSize { row("Tamaño","\(flow.width) × \(flow.height)","\(value.width) × \(value.height)") }
@@ -83,6 +83,8 @@ struct ModelRecommendations: View {
         }.font(.body).padding(16).frame(width:380)
           .background(Color(red:0.955,green:0.96,blue:0.97))
           .onAppear {
+            keepTurbo = true
+            includeNegative = false
             recommendation = DrawThingsCLI.workspaceRecommendation(file:flow.model,directory:flow.models,
               loras:Array(flow.adapterWeights(control:false).keys))
             loaded = true

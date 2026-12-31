@@ -11,30 +11,7 @@ extension Workspace {
           icon("arrow.down.right.circle","Importar proyecto…") { importProject() }
           icon("plus.square","Crear proyecto") { createLocalProject() }
         } else {
-          Menu {
-            Button("Duplicar") { duplicateProject(flow,name:flow.name + " · copia",asFlow:true) }
-            Button("Guardar como…") { editName(session.flow,asCopy:true) }
-            Divider()
-            Button("Copiar configuración") { copied = flow }
-            Button("Pegar configuración") {
-              guard var next = copied else { return }
-              next.id = flow.id
-              next.name = flow.name
-              next.prompt = flow.prompt
-              next.negative = flow.negative
-              next.image = flow.image
-              next.video = flow.video
-              next.audio = flow.audio
-              next.layers = flow.layers
-              next.strokes = flow.strokes
-              next.maskImage = flow.maskImage
-              switchProject(next)
-            }.disabled(copied == nil)
-            Button("Restablecer ajustes del modelo") { session.flow.select(flow.checkpoint) }
-            Divider()
-            Button("Carpeta de modelos…") { modelsFolder() }
-          } label: { Image(systemName:"ellipsis") }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Opciones de configuración")
+          icon("ellipsis","Opciones de configuración") { configurationOpen.toggle() }
           icon("externaldrive","Guardar versión del flujo") { session.save() }.keyboardShortcut("s")
         }
       }.padding(.horizontal,15).frame(height: 40)
@@ -165,7 +142,7 @@ extension Workspace {
           }.buttonStyle(.plain).foregroundStyle(.orange).font(.caption).padding(.leading,9)
             .help(session.missingComponents.joined(separator:"\n"))
         }
-        ModelRecommendations(session:session)
+        ModelRecommendations(session:session,showing:$recommend)
 
       }
       adapters(false)
@@ -199,7 +176,7 @@ extension Workspace {
         if flow.checkpoint.kind != "avatar" {
           Toggle("Guía manual",isOn: Binding(get: { flow.guidance != nil },set: { session.flow.guidance = $0 ? 1 : nil })).well()
           if flow.guidance != nil {
-            Stepper("Guía   \((flow.guidance ?? 1).formatted())",value: optional($session.flow.guidance,1),in: 0...30,step: 0.1).well()
+            Stepper("Guía   \((flow.guidance ?? 1).formatted())",value: optional($session.flow.guidance,1),in: 0...50,step: 0.1).well()
           }
         }
       }
@@ -224,8 +201,8 @@ extension Workspace {
 
   func dimension(_ title: String, _ binding: Binding<Int>) -> some View {
     VStack {
-      Stepper("\(title)   \(binding.wrappedValue)",value: binding,in: 128...2048,step: 64)
-      Slider(value: Binding(get: { Double(binding.wrappedValue) },set: { binding.wrappedValue = Int($0) }),in: 128...2048,step: 64)
+      Stepper("\(title)   \(binding.wrappedValue)",value: binding,in: 128...4096,step: 64)
+      Slider(value: Binding(get: { Double(binding.wrappedValue) },set: { binding.wrappedValue = Int($0) }),in: 128...4096,step: 64)
     }.padding(7)
   }
   var sizeCard: some View {

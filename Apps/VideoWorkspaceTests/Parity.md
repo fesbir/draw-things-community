@@ -6,11 +6,11 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.17 | Diferencias pendientes |
+| Área | Video Workspace 0.18 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
-| Configuración | Básico, Avanzado y Todos, ayudas plegables, duplicar, guardar como y copiar ajustes en memoria | Explorador de configuraciones comunitarias, servidor HTTP/gRPC y opciones dependientes de cada modelo |
+| Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace, servidor HTTP/gRPC y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
 | Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor valida la combinación de entradas antes de la inferencia local de Control |
@@ -64,3 +64,9 @@ Draw Things con el modelo desactivado no mostró la tarjeta Control en Avanzado 
 La tarjeta Modelo permite comparar ajustes con los que resuelve el motor local, incluidas las recomendaciones comunitarias que ya estén en caché. Muestra los parámetros aplicables antes de cambiarlos. La propuesta puede conservar Turbo a ocho pasos o desactivarlo para usar el valor del modelo. El acceso al perfil I usa específicamente el archivo Ref2VA de 4 bits. Las operaciones se registran en el historial. En Avanzado se puede modificar el desplazamiento del muestreo y su dependencia de la resolución.
 
 Se comprobaron las dos rutas en la copia aislada mediante Computer Use, así como la restauración del perfil I y el incremento de 56 a 73 cuadros en H3. El selector aplica la secuencia de cuadros de H3 y LongCat según las validaciones de la CLI. La propuesta solo modifica los ajustes mostrados. No se ha validado la inferencia ni la equivalencia del panel de comparación con el original. El explorador de configuraciones completas continúa pendiente.
+
+## Comprobación de configuraciones · 0.18
+
+Con Computer Use, el menú de Draw Things y el de prueba mostraron en el mismo orden las tres coincidencias para «MiniMax» y ocultaron las acciones durante la búsqueda. El panel independiente del original se pudo leer por accesibilidad, pero su geometría exacta queda por contrastar. En la aplicación de prueba se aplicó Ref2VA de 8 bits a 832 × 512, 124 cuadros y 50 pasos. Se comprobó la nueva versión, la duplicación de ajustes, la vista de recomendaciones y el regreso al perfil I con Turbo. No se ejecutó ninguna inferencia.
+
+El índice público de prueba contenía 68 entradas. La comprobación de lectura usa fichas sintéticas para los modelos ausentes. No acredita la ejecución de cada modelo. El menú solo aplica la variante exacta instalada. Las configuraciones con controles comunitarios no vacíos todavía no se importan.

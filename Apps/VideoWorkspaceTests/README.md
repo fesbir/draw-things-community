@@ -23,7 +23,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/VideoWorkspace/{Workflow,PromptTools,Performance,RunMetrics,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/VideoWorkspace/{Workflow,Presets,PromptTools,Performance,RunMetrics,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -107,3 +107,14 @@ Para comprobar registros existentes, pasa una o varias carpetas con medidas.csv 
 ### Inversiones textuales
 
 Ejecuta `python3 Apps/VideoWorkspaceTests/EmbeddingChecks.py /ruta/al/ejecutable/VideoWorkspace`. La prueba usa SafeTensors sintéticos en carpetas temporales y valida tres arquitecturas, palabras clave, conservación del registro, archivos incompatibles y rechazo de huellas falsas. No descarga pesos ni inicia inferencias.
+
+## Configuraciones locales y comunitarias
+
+El botón de actualización del menú solicita únicamente el índice público de Draw Things. Para incluir una copia sin conexión, copiar el índice a `Contents/Resources/CommunityConfigs.json` del paquete antes de firmarlo. El índice y las configuraciones personales no se versionan en el repositorio.
+
+Para comprobar la importación de todas las fichas y los argumentos de Ref2VA sin cargar pesos ni generar contenido, usar el ejecutable de pruebas compilado anteriormente.
+
+```sh
+curl -fsS https://models.drawthings.ai/configs.json -o /tmp/VideoWorkspaceConfigs.json
+CONFIG_INDEX=/tmp/VideoWorkspaceConfigs.json /tmp/VideoWorkspaceChecks
+```

@@ -50,6 +50,8 @@ struct Workflow: Codable, Identifiable, Equatable {
   var sampler: Int?
   var strength: Double?
   var turboWeight: Double?
+  var extras: EngineOptions?
+  var adapterModes: [String:String]?
   var adapters: [String: Double]?
   var controls: [String: Double]?
   var controlSettings: [String:ControlSettings]?
@@ -73,7 +75,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     var height: Int
     var overlap: Int
     var valid: Bool {
-      [width,height].allSatisfy { (384...2048).contains($0) && $0 % 64 == 0 } &&
+      [width,height].allSatisfy { (256...2048).contains($0) && $0 % 64 == 0 } &&
         (0...min(width,height)/3).contains(overlap) && overlap % 64 == 0
     }
     static let decoding = TileGeometry(width:640,height:640,overlap:128)
@@ -129,15 +131,24 @@ struct Workflow: Codable, Identifiable, Equatable {
   }
   var fixedStrength: Bool { mode == .motion || mode == .joint || mode == .voice }
   var model: String { checkpoint.file }
-  var ready: Bool {
-    guard (1...32).contains(repetitions ?? 1), effectsValid, checkpoint.modes.contains(mode), !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+  var validParameters: Bool {
+    guard (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
       (0...2147483647).contains(seed), (1...100).contains(steps),
-      [width,height].allSatisfy({ (128...2048).contains($0) && $0 % 64 == 0 }) else { return false }
-    guard (0...30).contains(shift ?? 1), (0...1).contains(strength ?? 1), (0...30).contains(guidance ?? 1),
+      [width,height].allSatisfy({ (128...4096).contains($0) && $0 % 64 == 0 }) else { return false }
+    guard (0...30).contains(shift ?? 1), (0...1).contains(strength ?? 1), (0...50).contains(guidance ?? 1),
       Self.samplers.indices.contains(sampler ?? 0) else { return false }
     for (file,weight) in controls ?? [:] {
       guard (0...2).contains(weight), controlSettings?[file]?.valid != false else { return false }
     }
+    for (file,weight) in adapterWeights(control:false) {
+      guard Preset.validFile(file), (-2...2).contains(weight),
+        ["base","refiner","all"].contains(adapterModes?[file] ?? "all") else { return false }
+    }
+    return (controls ?? [:]).keys.allSatisfy(Preset.validFile)
+  }
+  var ready: Bool {
+    guard validParameters, checkpoint.modes.contains(mode),
+      !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     if mode == .still { return !usesCanvas || hasReference }
     guard hasReference, frameChoices.contains(frames) else { return false }
     if mode == .joint { return video != nil && audio != nil && frames >= 22 }
@@ -162,6 +173,8 @@ struct Workflow: Codable, Identifiable, Equatable {
     decodeGeometry = nil
     diffusionTiles = nil
     diffusionGeometry = nil
+    extras = nil
+    adapterModes = nil
     adapters = nil
     controls = nil
     controlSettings = nil
@@ -200,6 +213,10 @@ struct Workflow: Codable, Identifiable, Equatable {
       if soundtrack, let audio { files.append(audio) }
     }
     var config = [String: Any]()
+    if let extras {
+      config = try JSONSerialization.jsonObject(with:JSONEncoder().encode(extras)) as? [String:Any] ?? [:]
+      if let file = extras.refinerModel { files.append(models.appendingPathComponent(file)) }
+    }
     if let sampler { config["sampler"] = sampler }
     if let shift { config["shift"] = shift }
     if let dynamicShift { config["resolutionDependentShift"] = dynamicShift }
@@ -227,12 +244,13 @@ struct Workflow: Codable, Identifiable, Equatable {
     if turbo && checkpoint.kind == "ref2va" {
       config["guidanceScale"] = guidance ?? 1
     }
-    for (key, entries) in [("loras", loras), ("controls", controls ?? [:])] where !entries.isEmpty {
+    for (key, entries) in [("loras", loras), ("controls", controls ?? [:])] where !entries.isEmpty || extras != nil {
       config[key] = try entries.keys.sorted().map { file -> [String: Any] in
         guard file.hasSuffix(".ckpt"), (file as NSString).lastPathComponent == file,
           let weight = entries[file], (-2...2).contains(weight) else { throw CocoaError(.fileReadUnknown) }
         files.append(models.appendingPathComponent(file))
         var item: [String: Any] = ["file": file, "weight": weight]
+        if key == "loras" { item["mode"] = adapterModes?[file] }
         if file == Self.turboFile { item["version"] = "minimax_h3" }
         if key == "controls" {
           let settings = controlSettings?[file] ?? ControlSettings()
@@ -273,6 +291,7 @@ extension Workflow {
       if entries.isEmpty { controlImage = nil }
       return
     }
+    if let old, old != file { adapterModes?[old] = nil }
     if checkpoint.kind == "ref2va" {
       turbo = entries[Self.turboFile] != nil
       if let value = entries.removeValue(forKey:Self.turboFile) { turboWeight = value }

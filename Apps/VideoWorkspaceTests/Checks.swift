@@ -7,6 +7,51 @@ import Metal
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
+    var source = Workflow()
+    source.prompt = "private text"
+    source.image = dir.appendingPathComponent("private.png")
+    source.models = dir
+    source.width = 768
+    let saved = try Preset(source,name:"Test")
+    let clean = String(decoding:saved.settings,as:UTF8.self)
+    precondition(!clean.contains("private") && !clean.contains(dir.lastPathComponent))
+    var presetTarget = Workflow()
+    presetTarget.controlImage = dir.appendingPathComponent("destination.png")
+    presetTarget.negative = "keep"
+    let presetCopy = try saved.applying(to:presetTarget,checkpoint:presetTarget.checkpoint)
+    precondition(presetCopy.width == 768 && presetCopy.controlImage == presetTarget.controlImage && presetCopy.models == presetTarget.models)
+    precondition(presetCopy.id == presetTarget.id && presetCopy.negative == "keep" && presetCopy.image == nil)
+    if let path = ProcessInfo.processInfo.environment["CONFIG_INDEX"] {
+      let data = try Data(contentsOf:URL(fileURLWithPath:path))
+      let presets = try Preset.community(data)
+      let rows = try JSONSerialization.jsonObject(with:data) as! [[String:Any]]
+      print("Community settings",presets.count, "of",rows.count)
+      for row in rows where !presets.contains(where:{ $0.name == row["name"] as? String }) {
+        print("Unparsed",row["name"]!)
+      }
+      precondition(presets.count == rows.count)
+      for preset in presets {
+        let model = Checkpoint(file:preset.model,name:preset.name,kind:preset.model.contains("ref2va") ? "ref2va" : "image")
+        let next = try preset.applying(to:presetTarget,checkpoint:model)
+        precondition(next.controlImage == presetTarget.controlImage && next.seed == presetTarget.seed && next.extras != nil)
+        if preset.name == "MiniMax H3 [ref2va]" {
+          precondition(next.steps == 50 && next.frames == 124 && !next.turbo && next.extras?.shiftForAudio == 3)
+          var test = next
+          test.models = dir
+          test.prompt = "test"
+          let placeholder = dir.appendingPathComponent(test.model)
+          try Data().write(to:placeholder)
+          test.image = placeholder
+          test.audio = placeholder
+          let args = try test.arguments(output:dir.appendingPathComponent("unused.mov"))
+          let index = args.firstIndex(of:"--config-json")!
+          let config = try JSONSerialization.jsonObject(with:Data(args[index+1].utf8)) as! [String:Any]
+          precondition((config["loras"] as? [Any])?.isEmpty == true && config["shiftForAudio"] as? Double == 3)
+          precondition(config["decodingTileWidth"] as? Int == 256 && config["sampler"] as? Int == 16)
+          precondition(!args.contains(Workflow.turboFile))
+        }
+      }
+    }
     var flow = Workflow()
     flow.models = dir
     flow.prompt = String(repeating: "Hola, mundo. ", count: 400)
