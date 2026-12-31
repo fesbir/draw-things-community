@@ -51,6 +51,10 @@ extension DrawThingsCLI.WorkspaceModel {
   @Published var plan = ImportPlan()
   @Published var inspected: ImportPlan?
   @Published var inspectedFolder: URL?
+  private var inspectedFiles = [ImportPlan.Stamp]()
+  private var transfer: Task<ModelTransfer.Receipt,Error>?
+  private var transferID: UUID?
+  @Published var receipt: ModelTransfer.Receipt?
   @Published var report = ""
   @Published var cancellable = false
   private var context: DrawThingsCLIContext?
@@ -129,7 +133,56 @@ extension DrawThingsCLI.WorkspaceModel {
     }
   }
 
+  func fetch(_ source:ModelTransfer,to destination:URL) {
+    guard !busy else { return }
+    busy = true
+    cancellable = true
+    unresolved = nil
+    inspected = nil
+    report = ""
+    progress = nil
+    message = "Conectando…"
+    let id = UUID()
+    transferID = id
+    let job = Task.detached(priority:.utility) { [weak self] in
+      try await source.download(to:destination) { [weak self] written,total in
+        Task { @MainActor in
+          guard let self, self.transferID == id, self.cancellable else { return }
+          self.progress = total > 0 ? min(1,Double(written)/Double(total)) : nil
+          self.message = "Recibidos " + ByteCountFormatter.string(fromByteCount:written,countStyle:.file)
+        }
+      }
+    }
+    transfer = job
+    Task {
+      defer {
+        transferID = nil
+        transfer = nil
+        progress = nil
+        cancellable = false
+        busy = false
+      }
+      do {
+        let result = try await job.value
+        receipt = result
+        plan.source = result.file
+        message = source.expected == nil ? "Descargado sin huella de referencia. Comprueba el SHA-256." :
+          "SHA-256 verificado. Ya puedes analizar el archivo."
+      } catch {
+        if job.isCancelled { message = "Descarga cancelada" }
+        else if let failure = error as? ModelTransferError { message = failure.localizedDescription }
+        else { message = "No se pudo descargar. Revisa el enlace, la conexión y el espacio disponible." }
+      }
+    }
+  }
+
   func cancel() {
+    if let transfer {
+      cancellable = false
+      message = "Cancelando descarga…"
+      transfer.cancel()
+      return
+    }
     if let verification {
       verification.cancel()
       cancellable = false
@@ -182,6 +235,12 @@ extension DrawThingsCLI.WorkspaceModel {
     guard !busy, !session.running, let executable = Bundle.main.executableURL,
       inspect || (inspected == plan && inspectedFolder == directory),
       let args = try? plan.arguments(directory:directory,inspect:inspect) else { return }
+    let submitted = plan
+    guard let files = try? submitted.stamps(), inspect || files == inspectedFiles else {
+      inspected = nil
+      message = ModelTransferError.changed.localizedDescription
+      return
+    }
     busy = true
     message = inspect ? "Analizando el archivo…" : "Importando el modelo…"
     report = ""
@@ -203,7 +262,13 @@ extension DrawThingsCLI.WorkspaceModel {
       }.value
       report = result.1
       if inspect && result.0 {
-        inspected = plan
+        guard plan == submitted, files == (try? submitted.stamps()) else {
+          message = ModelTransferError.changed.localizedDescription
+          busy = false
+          return
+        }
+        inspectedFiles = files
+        inspected = submitted
         inspectedFolder = directory
         message = "Análisis completado. Revisa los componentes antes de importar."
       } else {

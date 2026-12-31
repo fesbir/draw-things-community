@@ -50,6 +50,23 @@ struct ImportPlan: Equatable {
   var secondEncoder: URL?
   var vae: URL?
 
+  struct Stamp: Equatable {
+    let inode: UInt64
+    let size: UInt64
+    let modified: Date
+  }
+
+  func stamps() throws -> [Stamp] {
+    try [source,encoder,secondEncoder,vae].compactMap { $0 }.map { url in
+      let attrs = try FileManager.default.attributesOfItem(atPath:url.resolvingSymlinksInPath().path)
+      guard attrs[.type] as? FileAttributeType == .typeRegular,
+        let inode = attrs[.systemFileNumber] as? NSNumber,
+        let size = attrs[.size] as? NSNumber, size.uint64Value > 0,
+        let date = attrs[.modificationDate] as? Date else { throw CocoaError(.fileReadCorruptFile) }
+      return Stamp(inode:inode.uint64Value,size:size.uint64Value,modified:date)
+    }
+  }
+
   func arguments(directory: URL, inspect: Bool) throws -> [String] {
     guard let source, source.isFileURL, directory.isFileURL,
       [0,512,768,1024,1536,2048].contains(pixels),

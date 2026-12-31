@@ -151,7 +151,7 @@ struct PerformancePanel: View {
         Text("Estimación entre avisos de progreso. La media original puede incluir preparación.").foregroundStyle(.secondary).font(.caption)
       }
       Chart(Array(item.windows.enumerated()),id:\.offset) { i, window in
-        BarMark(x:.value("Orden",i+1),y:.value("Segundos",window.duration))
+        BarMark(x:.value("Orden",String(i+1)),y:.value("Segundos",window.duration))
           .foregroundStyle(window.pressureCount > 0 ? Color.orange : Color.blue)
       }.frame(height:82)
       DisclosureGroup("Por paso · \(item.windows.count)") {

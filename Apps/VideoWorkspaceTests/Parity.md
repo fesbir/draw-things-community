@@ -6,13 +6,13 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.29 | Diferencias pendientes |
+| Área | Video Workspace 0.30 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Scripts, Flujos y Modelos | Faltan PEFT, cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
-| Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
+| Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, descarga HTTPS de SafeTensors, análisis e importación local | Mezcla de modelos, verificación de archivos sin huella publicada y pruebas de descarga y conversión con modelos completos |
 | Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
 | Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor valida la combinación de entradas antes de la inferencia local de Control |
 | Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, borrar, deshacer, rehacer, seleccionar regiones contiguas por color y enmascarar imágenes | Profundidad y validación de la edición regional con inferencia |
@@ -158,3 +158,9 @@ El motor local y el monitor comparten una cronología monotónica. Cada aviso de
 Comparar conserva las medias impresas por el motor y calcula otras a partir de etapas.csv. Para registros anteriores con marcas de tiempo y códigos ANSI se reconstruyen solo secuencias completas. Cada paso se cruza con las lecturas disponibles de GPU, huella, presión y aumento de swap. La tabla exportable identifica las tomas por orden, sin rutas ni prompts. Las lecturas periódicas del dispositivo se realizan en segundo plano, con una muestra inicial antes de invocar el motor.
 
 Se probaron secuencias interrumpidas, dos pasadas e intervalos con presiones diferentes y se contrastaron los cálculos con tres registros locales. No se midió aceleración de la inferencia. La pantalla bloqueada impidió verificar visualmente el nuevo desglose y el diálogo de exportación.
+
+## 0.30 · Importación de SafeTensors
+
+La sección Importar modelo admite un enlace HTTPS directo y una huella SHA-256 opcional. La descarga bajo demanda se escribe por bloques en el directorio elegido y se validan tipo, dimensiones, rangos y longitud del archivo antes de publicarlo en el destino. Sin huella independiente no se verifica la procedencia. La selección, el análisis sin escritura y la conversión siguen siendo acciones separadas. Si cambian la identidad, fecha o tamaño de un componente tras analizarlo, el importador exige repetir el análisis.
+
+Se ensayaron respuestas HTTP sintéticas, cancelaciones, errores de longitud, colisiones y una firma mínima de LongCat reconocida por el importador real sin crear modelos. No se descargaron pesos ni se convirtió un modelo completo. Se inspeccionaron representaciones SwiftUI fuera de pantalla del importador, del botón de actualización de Scripts y del desglose de intervalos con datos sintéticos. La comparación interactiva con Computer Use queda pendiente al desbloquear el Mac.

@@ -190,3 +190,12 @@ Rendimiento → Comparar admite directorios con medidas.csv y opcionalmente etap
 Exportar intervalos crea un CSV numérico por orden de toma. En la columna source, events indica eventos de la aplicación y log indica reconstrucción. La presión se cuenta por muestras. La GPU y el aumento de swap sobre la primera lectura son globales. La huella corresponde al proceso. No se suman huella, RSS y Metal.
 
 Para verificar registros locales sin generar contenido, se pueden pasar los directorios como argumentos a VideoWorkspaceChecks y establecer INTERVAL_REPORT con la ruta de salida del CSV. El informe es local y no debe incluirse en el repositorio.
+
+## Importar desde URL
+
+En Modelos → Importar modelo → Descargar desde URL, usa un enlace HTTPS directo a un SafeTensors público. La descarga puede ocupar varios GB. Si dispones del SHA-256 publicado por el autor, introdúcelo antes de descargar. El archivo original se conserva en el destino seleccionado. Comprueba la huella y el origen antes de analizar. El botón Importar modelo personalizado solo se habilita tras un análisis correcto. No se admite reemplazar pesos existentes.
+
+La prueba ModelTransferChecks usa URLProtocol con respuestas en memoria y datos sintéticos. El argumento opcional apunta al ejecutable compilado y activa la comprobación del análisis de arquitectura sin conversión.
+
+    swiftc Apps/VideoWorkspace/{ModelFiles,ModelTransfer}.swift Apps/VideoWorkspaceTests/ModelTransferChecks.swift -o /tmp/ModelTransferChecks
+    /tmp/ModelTransferChecks "$(swift build --show-bin-path)/VideoWorkspace"

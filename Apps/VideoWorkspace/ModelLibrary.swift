@@ -127,6 +127,9 @@ struct ModelLibrary: View {
   @ViewState private var expanded: String?
   @ViewState private var pending: CatalogModel?
   @ViewState private var confirmImport = false
+  @ViewState private var address = ""
+  @ViewState private var digest = ""
+  @ViewState private var remoteOpen = false
   @ViewState private var newestFirst = true
   private let accent = Color(red:0.99,green:0.37,blue:0.3)
 
@@ -350,13 +353,52 @@ struct ModelLibrary: View {
     }.well()
   }
 
+  private func downloadFromURL() {
+    do {
+      let transfer = try ModelTransfer(address:address,digest:digest)
+      let panel = NSSavePanel()
+      panel.title = "Descargar desde \(transfer.url.host ?? "HTTPS")"
+      panel.message = "Guarda los pesos originales en una carpeta de tu elección. La descarga puede ocupar varios GB."
+      panel.prompt = "Descargar"
+      panel.nameFieldStringValue = transfer.filename
+      if let type = UTType(filenameExtension:"safetensors") { panel.allowedContentTypes = [type] }
+      guard panel.runModal() == .OK, let url = panel.url else { return }
+      guard !FileManager.default.fileExists(atPath:url.path) else { throw ModelTransferError.exists }
+      operations.fetch(transfer,to:url)
+      address = ""
+      digest = ""
+      remoteOpen = false
+    } catch { operations.message = error.localizedDescription }
+  }
+
+  var importSource: some View {
+    Card("Archivo descargado","Elige un checkpoint local de confianza o descarga un SafeTensors. Analizar detecta la arquitectura sin convertir los pesos.") {
+      fileField("Seleccionar archivo…",$operations.plan.source)
+      DisclosureGroup("Descargar desde URL",isExpanded:$remoteOpen) {
+        VStack(alignment:.leading,spacing:8) {
+          TextField("https://…/modelo.safetensors",text:$address)
+            .disableAutocorrection(true).textFieldStyle(.roundedBorder).accessibilityLabel("URL HTTPS")
+          TextField("SHA-256 de referencia (opcional)",text:$digest)
+            .disableAutocorrection(true).textFieldStyle(.roundedBorder).accessibilityLabel("SHA-256 de referencia")
+          Text("Usa un enlace directo de confianza. Si el autor publica una huella, introdúcela para verificar el contenido. La URL no se guarda en el flujo.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+          Button("Elegir destino y descargar…") { downloadFromURL() }.disabled(address.isEmpty)
+        }.padding(.vertical,8)
+      }.well()
+      if let receipt = operations.receipt, receipt.file == operations.plan.source {
+        VStack(alignment:.leading,spacing:3) {
+          Text("SHA-256 al descargar · " + ByteCountFormatter.string(fromByteCount:receipt.bytes,countStyle:.file))
+          Text(receipt.digest).font(.system(size:10,design:.monospaced)).textSelection(.enabled)
+        }.font(.caption).padding(.vertical,5).well()
+      }
+    }
+  }
+
   var importer: some View {
     VStack {
       ScrollView {
         VStack(alignment:.leading,spacing:12) {
-          Card("Archivo descargado","Elige un checkpoint o archivo SafeTensors local de confianza. El análisis detecta su arquitectura sin convertir los pesos.") {
-            fileField("Seleccionar archivo…",$operations.plan.source)
-          }
+          importSource
           Card("Nombre del Modelo","Este nombre aparecerá en la lista de modelos.") {
             TextField("Nombre del modelo",text:$operations.plan.name).textFieldStyle(.plain).well()
           }
@@ -390,6 +432,9 @@ struct ModelLibrary: View {
           .buttonStyle(.borderedProminent)
           .disabled(operations.inspected != operations.plan || operations.inspectedFolder != session.flow.models)
       }.padding(.horizontal,16)
+    }.onChange(of:operations.plan) { plan in
+      if plan != operations.inspected { operations.inspected = nil; operations.report = "" }
+      if operations.receipt?.file != plan.source { operations.receipt = nil }
     }.onChange(of:operations.plan.encoder) { value in
       if value == nil { operations.plan.secondEncoder = nil }
     }
