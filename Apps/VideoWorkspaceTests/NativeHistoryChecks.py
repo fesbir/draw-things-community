@@ -1,4 +1,5 @@
 """Exercise the compiled importer with local SQLite, FlatBuffers and raw NNC tensors."""
+import base64
 import json
 import sqlite3
 import struct
@@ -153,7 +154,7 @@ def fixture(source):
     db.close()
 
 
-def place_layers(source, sketch=False):
+def place_layers(source, sketch=False, palette=False):
     db = sqlite3.connect(source)
     db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=1", (node(1, 1, 1503, 12345, True),))
     db.execute("DELETE FROM tensordata")
@@ -169,6 +170,8 @@ def place_layers(source, sketch=False):
         b.PrependInt64Slot(9, 98765, 0)
         if sketch:
             b.PrependInt64Slot(11, 12345, 0)
+        if palette:
+            b.PrependInt64Slot(13, 12345, 0)
         b.PrependInt64Slot(14, 12345, 0)
         b.Finish(b.EndObject())
         db.execute("INSERT INTO tensordata VALUES(1,1,?,?)", (index, b.Output()))
@@ -268,6 +271,23 @@ if __name__ == "__main__":
         assert struct.unpack(">II", data[16:24]) == (512, 768)
         assert all("sketch" not in e["flow"] for e in sketches["entries"] if e["flow"]["seed"] != 1503)
         print("Positioned native sketches and isolated branches OK")
+        db = sqlite3.connect(source)
+        dims = struct.pack("<12i", 1, 2, 2, 3, *([0]*8))
+        db.execute("INSERT INTO tensors VALUES('color_palette_12345',1,1,131072,?,?)",
+                   (dims, struct.pack("<eee", 1,-1,-1)*4))
+        db.commit()
+        db.close()
+        place_layers(source, palette=True)
+        colors = run("Palette.vwproject", True)
+        assert colors["format"] == 9
+        active = next(e["flow"] for e in colors["entries"] if e["flow"]["seed"] == 1503)
+        grid = active["palette"]
+        assert grid["enabled"] and (grid["columns"],grid["rows"]) == (8,12)
+        rgb = base64.b64decode(grid["rgb"])
+        assert len(rgb) == 8*12*3 and rgb[24:27] == bytes([255,0,0])
+        assert rgb[-3:] == bytes([255,255,255])
+        assert all("palette" not in e["flow"] for e in colors["entries"] if e["flow"]["seed"] != 1503)
+        print("Native color palette placement, size and isolated branches OK")
         place_layers(source)
         add_clip(source)
         grouped = run("Clip.vwproject", True)

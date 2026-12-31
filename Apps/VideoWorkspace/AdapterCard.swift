@@ -374,6 +374,10 @@ private struct ControlEditor: View {
             Text("Control").tag(ControlSettings.Priority.control)
           }
         }
+        if mode == "color" {
+          Text(session.flow.hasPalette ? "Paleta activa en Capas" : "Añade una paleta en Capas o usa los colores del lienzo.")
+            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }
         if mode == "scribble" {
           Text(session.flow.activeSketch != nil ? "Boceto activo en Capas" : "Dibuja o importa un boceto en Capas.")
             .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)

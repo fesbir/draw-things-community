@@ -128,6 +128,8 @@ struct Workflow: Codable, Identifiable, Equatable {
     var enabled = true
     var hasContent:Bool { image != nil || lines.contains { !$0.erase } }
   }
+  var palette:ColorGrid?
+  var hasPalette:Bool { palette?.enabled == true && palette?.valid == true }
   var sketch:Sketch?
   var activeSketch:Sketch? {
     guard let sketch, sketch.enabled && sketch.hasContent else { return nil }
@@ -242,7 +244,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var hasActiveControls: Bool { controls?.values.contains(where:{ $0 > 0 }) == true }
   var usesCanvas: Bool {
     if mode == .textVideo { return false }
-    return mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && activeControlImage == nil && (hasReference || (activeMoods.isEmpty && activeDepth == nil && activeSketch == nil)))
+    return mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && activeControlImage == nil && (hasReference || (activeMoods.isEmpty && activeDepth == nil && activeSketch == nil && !hasPalette)))
   }
   struct Stroke: Codable, Equatable {
     var points: [CGPoint]
@@ -352,7 +354,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     if mode == .still { strength = previousStrength }
   }
   var validParameters: Bool {
-    guard boardValid, (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
+    guard boardValid, palette?.valid != false, (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
       Self.seedRange.contains(seed), (1...100).contains(steps),
       imageSize.valid else { return false }
     guard (0...30).contains(shift ?? 1), (0...1).contains(strength ?? 1), (0...50).contains(guidance ?? 1),
@@ -371,7 +373,7 @@ struct Workflow: Codable, Identifiable, Equatable {
       !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     if mode == .still { return !usesCanvas || hasReference }
     guard frameChoices.contains(frames) else { return false }
-    if mode == .textVideo { return !hasActiveControls || activeControlImage != nil || activeDepth != nil || activeSketch != nil || !activeMoods.isEmpty }
+    if mode == .textVideo { return !hasActiveControls || activeControlImage != nil || activeDepth != nil || activeSketch != nil || hasPalette || !activeMoods.isEmpty }
     guard hasReference else { return false }
     if mode == .joint { return video != nil && audio != nil && frames >= 22 }
     if mode == .motion { return video != nil && frames >= 22 }

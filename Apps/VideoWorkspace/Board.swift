@@ -256,6 +256,15 @@ extension Workspace {
       generate:session.canStart && !session.transferring && !session.browsing && !configurationOpen
         ? requestGeneration : nil))
     .modifier(PhotoSelection(presented:$pickingPhoto) { importData($0,as:photoDestination) })
+    .sheet(item:$paletteDraft) { draft in
+      PaletteEditor(grid:draft.grid) { value in
+        guard !session.running, session.preserveChanges() else { return false }
+        session.flow.palette = value
+        right = 1
+        panels.open(.tools)
+        return session.record(action:"Paleta de color")
+      }
+    }
     .task(id:flow.clipFiles()) {
       let sources = flow.clipFiles()
       var cache = strokeClips.filter { sources.contains($0.key) || $0.key == brushRegion?.file }

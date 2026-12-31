@@ -370,6 +370,7 @@ struct NativeHistory:Codable,LocalImportRequest {
       let id:Int64
       let mask:Int64
       let depth:Int64
+      let palette:Int64
       let sketch:Int64
       let custom:Int64
       let placement:TensorPlacement?
@@ -386,6 +387,7 @@ struct NativeHistory:Codable,LocalImportRequest {
     let moods = !moodIDs.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:moodIDs,kind:.moodboard) : [:]
     var layers = [Key:[Plane]]()
+    var paletteSet = Set<Int64>()
     var sketchSet = Set<Int64>()
     var ids = Set<Int64>(), maskSet = Set<Int64>(), depthSet = Set<Int64>(), customSet = Set<Int64>()
     for item in try db.rows("tensordata","ORDER BY __pk0, __pk1, __pk2") {
@@ -394,22 +396,27 @@ struct NativeHistory:Codable,LocalImportRequest {
         origin:CGPoint(x:Int(item.value(3,Int32(0))),y:Int(item.value(4,Int32(0)))),
         pixels:CGSize(width:Int(item.value(5,Int32(0))),height:Int(item.value(6,Int32(0)))),
         scale:item.value(7,Int32(120)))
-      let plane = try Plane(id:item.long(8),mask:item.long(9),depth:item.long(10),sketch:item.long(11),custom:item.long(14),placement:placement)
+      let plane = try Plane(id:item.long(8),mask:item.long(9),depth:item.long(10),palette:item.long(13),sketch:item.long(11),custom:item.long(14),placement:placement)
       layers[key,default:[]].append(plane)
       if plane.id > 0 { ids.insert(plane.id) }
       if plane.mask > 0 { maskSet.insert(plane.mask) }
       if plane.depth > 0 { depthSet.insert(plane.depth) }
       if plane.custom > 0 { customSet.insert(plane.custom) }
       if plane.sketch > 0 { sketchSet.insert(plane.sketch) }
-      for slot in 12...13 where try item.long(slot) > 0 { warnings.insert("mapas auxiliares") }
+      if plane.palette > 0 { paletteSet.insert(plane.palette) }
+      if try item.long(12) > 0 { warnings.insert("poses") }
     }
     for row in rows {
       ids.insert(try row.long(9))
       maskSet.insert(try row.long(10))
       depthSet.insert(try row.long(22))
+      paletteSet.insert(try row.long(31))
       sketchSet.insert(try row.long(28))
       customSet.insert(try row.long(33))
     }
+    paletteSet.remove(0)
+    let palettes = !paletteSet.isEmpty && db.contains("tensors")
+      ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:paletteSet,kind:.palette) : [:]
     sketchSet.remove(0)
     let sketches = !sketchSet.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyMasks(database:copy,folder:folder,ids:sketchSet,sketch:true) : [:]
@@ -462,10 +469,12 @@ struct NativeHistory:Codable,LocalImportRequest {
       let main = try row.long(9)
       let mask = try row.long(10)
       let depth = try row.long(22)
+      let palette = try row.long(31)
+      var colorPlanes = [(URL,CGRect)]()
       let sketch = try row.long(28)
       var sketchPlanes = [(URL,CGRect)]()
       let custom = try row.long(33)
-      let sources = layers[key] ?? [Plane(id:main,mask:mask,depth:depth,sketch:sketch,custom:custom,placement:nil)]
+      let sources = layers[key] ?? [Plane(id:main,mask:mask,depth:depth,palette:palette,sketch:sketch,custom:custom,placement:nil)]
       var customPlanes = [(URL,CGRect)]()
       var depthPlanes = [(URL,CGRect)]()
       let offset = try CGPoint(x:Int(row.value(42,Int32(0))),y:Int(row.value(43,Int32(0))))
@@ -485,6 +494,8 @@ struct NativeHistory:Codable,LocalImportRequest {
           incomplete = true
           warnings.insert("imágenes ausentes")
         }
+        if let url = palettes[source.palette] { colorPlanes.append((url,rect ?? unit)) }
+        else if source.palette > 0 { warnings.insert("paletas") }
         if let url = sketches[source.sketch] { sketchPlanes.append((url,rect ?? unit)) }
         else if source.sketch > 0 { warnings.insert("bocetos") }
         if let url = customs[source.custom] { customPlanes.append((url,rect ?? unit)) }
@@ -493,6 +504,13 @@ struct NativeHistory:Codable,LocalImportRequest {
         else if source.depth > 0 { warnings.insert("profundidad") }
         if let url = masks[source.mask] { selections.append((url,rect ?? unit)) }
         else if source.mask > 0 { warnings.insert("máscaras") }
+      }
+      if colorPlanes.isEmpty && palette > 0 {
+        if let url = palettes[palette] { colorPlanes.append((url,unit)) }
+        else { warnings.insert("paletas") }
+      }
+      if !colorPlanes.isEmpty {
+        w.palette = try ColorGrid.sample(colorPlanes,canvas:w.imageSize)
       }
       if sketchPlanes.isEmpty && sketch > 0 {
         if let url = sketches[sketch] { sketchPlanes.append((url,unit)) }

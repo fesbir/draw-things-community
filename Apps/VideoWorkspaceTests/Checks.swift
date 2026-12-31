@@ -924,6 +924,42 @@ import Metal
     let hintURL = dir.appendingPathComponent("Control.png")
     try png.write(to:hintURL)
     do {
+      var grid = ColorGrid(canvas:ImageSize(768,1408))
+      precondition(grid.columns == 12 && grid.rows == 22 && grid.valid)
+      let area = CGSize(width:120,height:220)
+      precondition(grid.cell(at:CGPoint(x:119,y:219),in:area) == 263)
+      precondition(grid.cell(at:CGPoint(x:120,y:220),in:area) == nil)
+      grid.stroke(from:0,to:11,color:[255,0,0])
+      grid.stroke(from:263,to:252,color:[0,0,255])
+      precondition(grid.rgb.prefix(36) == Data(Array(repeating:[UInt8(255),0,0],count:12).joined()))
+      let scaled = grid.resized(to:ImageSize(1536,2816))
+      precondition(scaled.rgb.count == 24*44*3 && scaled.rgb.suffix(3) == Data([0,0,255]))
+      let sample = try ColorGrid.sample([(selectionFile,CGRect(x:0,y:0,width:1,height:1))],canvas:ImageSize(128,128))
+      precondition(sample.rgb[0] > 250 && sample.rgb[6] < 5)
+      var draft = Workflow.emptyCanvas()
+      draft.controls = ["color.ckpt":1]
+      draft.imageSize = ImageSize(768,1408)
+      draft.palette = grid
+      precondition(!draft.usesCanvas && !draft.hasReference && draft.media.isEmpty)
+      let control = ControlInput(type:"t2iadapter",mode:"color")
+      precondition(control.issue(canvas:false,custom:true,board:true,version:"v1") != nil)
+      precondition(control.issue(canvas:false,custom:false,board:false,version:"v1",palette:true) == nil)
+      draft.palette?.enabled = false
+      precondition(!draft.hasPalette && draft.usesCanvas)
+      let revision = Revision(flow:draft)
+      let path = dir.appendingPathComponent("Palette.vwproject")
+      let store = RevisionStore(folder:dir.appendingPathComponent("PaletteHistory"))
+      try ProjectArchive(active:revision.id,entries:[revision]).export(to:path)
+      let project = try ProjectArchive.load(from:path,models:dir,store:store)
+      var restored = project.entries[0].flow
+      precondition(project.format == 9 && restored.palette == draft.palette)
+      restored.palette?.enabled = true
+      precondition(restored.hasPalette && restored.palette == grid)
+      restored.palette?.rgb = Data([1,2,3])
+      precondition(!restored.validParameters && !restored.hasPalette)
+      print("Palette sampling, painting, scale, visibility and format 9 OK")
+    }
+    do {
       var draft = Workflow.emptyCanvas()
       draft.controls = ["scribble.ckpt":1]
       let control = ControlInput(type:"t2iadapter",mode:"scribble")

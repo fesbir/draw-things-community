@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.57 | Diferencias pendientes |
+| Área | Video Workspace 0.58 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -382,3 +382,11 @@ Desde Capas se puede dibujar un boceto nuevo, editarlo o importarlo desde Fotos,
 El motor local recibe la guía cuando una red activa solicita scribble. El puente usa ImageConverter.scribbleRGB de LocalImageGenerator. Se comprobaron los tres canales y el umbral con los valores 0, 128, 129 y 255. Las pruebas de píxeles también cubren el borrado sobre la imagen importada, el recorte de un trazo, la desactivación, la reapertura y la igualdad de la exportación con y sin guía. La prueba SQLite recuperó dos regiones de una rama y comprobó que las demás versiones no heredaran el boceto.
 
 Se revisaron las vistas SwiftUI de edición y desactivación fuera de pantalla. La distribución del editor es propia. Las zonas superpuestas conservan la tinta más oscura y el archivo importado se ajusta al tamaño del lienzo. Queda contrastar la colocación con proyectos reales, probar los gestos interactivos y evaluar una inferencia con una red compatible. Continúan pendientes pose y paleta.
+
+## Paleta de color · 0.58
+
+Capas permite pintar una paleta, extraerla de una imagen, ocultarla y localizar el adaptador de color de Stable Diffusion v1 en Modelos. Abrir la ficha no inicia una descarga. Cada celda representa 64 × 64 píxeles. El formato 9 guarda los canales RGB en el flujo. La paleta sirve de guía y queda fuera de la composición exportada.
+
+Se comprobó el editor de 12 × 22 celdas con datos sintéticos para 768 × 1408, la miniatura de Capas y la ficha del adaptador. Las pruebas cubren orientación, muestreo, trazos, escalado, visibilidad, reapertura y conversión al intervalo de −1 a 1 del motor. La importación de historial lee color_palette y coloca la guía en las coordenadas de la versión.
+
+La distribución del editor es propia. Queda compararla con una paleta activa de Draw Things y evaluar la salida del adaptador en una inferencia real.

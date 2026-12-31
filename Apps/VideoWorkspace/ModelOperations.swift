@@ -121,7 +121,7 @@ extension Session {
         break
       }
       let input = ControlInput(type:type,mode:control.modifier ?? request.controlSettings?[file]?.input ?? "")
-      if let issue = input.issue(canvas:canvas,custom:request.activeControlImage != nil,board:count > 0,version:base.version,depth:request.activeDepth != nil,sketch:request.activeSketch != nil) {
+      if let issue = input.issue(canvas:canvas,custom:request.activeControlImage != nil,board:count > 0,version:base.version,depth:request.activeDepth != nil,sketch:request.activeSketch != nil,palette:request.hasPalette) {
         report.issue = control.name + " · " + issue
         break
       }

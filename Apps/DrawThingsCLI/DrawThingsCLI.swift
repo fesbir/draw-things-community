@@ -4620,9 +4620,12 @@ extension DrawThingsCLI {
         guard !backend.isRemoteOrCloud, configuration.controls.contains(where: { $0.weight > 0 }) else {
           throw ValidationError("No se pudo activar Control en el motor local.")
         }
+        var inputs = Set<ControlHintType>()
+        if context.canvasSketch != nil { inputs.insert(.scribble) }
+        if context.colorPalette != nil { inputs.insert(.color) }
         for control in configuration.controls where control.weight > 0 {
           let result = ImageGeneratorUtils.canInjectControls(
-            hasImage: hasCanvas, hasDepth: context.depthImage != nil, hasHints: context.canvasSketch == nil ? [] : [.scribble], hasCustom: context.controlImage != nil,
+            hasImage: hasCanvas, hasDepth: context.depthImage != nil, hasHints: inputs, hasCustom: context.controlImage != nil,
             shuffleCount: moodboardIndices.count + context.workspaceMoodboard.count, controls: [control], version: modelSpecification.version,
             memorizedBy: Set(files))
           guard result.injectControls || result.injectT2IAdapters || result.injectAttentionKVs ||
@@ -4671,6 +4674,11 @@ extension DrawThingsCLI {
           preserveAlpha: modelSpecification.version == .qwenImage2_1)
       }
       var hints: [(ControlHintType, [(AnyTensor, Float)])] = []
+      if context.workspaceControls, let palette = context.colorPalette {
+        guard !backend.isRemoteOrCloud else { throw ValidationError("La paleta requiere el motor local.") }
+        let rgb = try DrawThingsCLI.workspacePalette(palette,width:canvasWidth,height:canvasHeight)
+        hints.append((.color, [(rgb,Float(1))]))
+      }
       if context.workspaceControls, let sketch = context.canvasSketch {
         guard !backend.isRemoteOrCloud, sketch.width == canvasWidth, sketch.height == canvasHeight else {
           throw ValidationError("El boceto debe coincidir con el tamaño del lienzo local.")
@@ -5500,6 +5508,19 @@ private func validateVideoOutputOptions(outputPath: String, videoFormat: VideoEx
 }
 
 extension DrawThingsCLI {
+  public static func workspacePalette(_ bytes:Data,width:Int,height:Int) throws -> AnyTensor {
+    guard (128...4096).contains(width), (128...4096).contains(height),
+      width % 64 == 0, height % 64 == 0, bytes.count == (width/64)*(height/64)*3 else {
+      throw ValidationError("La paleta no coincide con el tamaño del lienzo.")
+    }
+    var grid = Tensor<FloatType>(.CPU,.NHWC(1,height/64,width/64,3))
+    grid.withUnsafeMutableBytes { buffer in
+      let values = buffer.bindMemory(to:FloatType.self)
+      for (i,byte) in bytes.enumerated() { values[i] = FloatType(Float(byte)/127.5 - 1) }
+    }
+    return grid
+  }
+
   public static func workspaceSketch(_ bytes:[UInt8],width:Int,height:Int) throws -> AnyTensor {
     guard (1...4096).contains(width), (1...4096).contains(height), bytes.count == width*height else {
       throw ValidationError("Dimensiones de boceto incorrectas.")
@@ -6804,7 +6825,7 @@ extension DrawThingsCLI {
 
   // Read only the staged project, never the user's live database.
   public enum HistoryImageKind:String {
-    case canvas = "tensor_history_", moodboard = "shuffle_", control = "custom_"
+    case canvas = "tensor_history_", moodboard = "shuffle_", control = "custom_", palette = "color_palette_"
   }
 
   public static func historyImages(database:URL,folder:URL,ids:Set<Int64>,kind:HistoryImageKind = .canvas) throws -> [Int64:URL] {

@@ -3,7 +3,7 @@ import SwiftUI
 import Photos
 import PhotosUI
 
-enum ImageDestination { case base, mask, layer, mood, depth, control, sketch }
+enum ImageDestination { case base, mask, layer, mood, depth, control, sketch, palette }
 
 struct PhotoSelection: ViewModifier {
   @Binding var presented: Bool
@@ -24,7 +24,7 @@ struct PhotoSelection: ViewModifier {
 
 extension Workspace {
   func receiveImage(_ url: URL, as destination: ImageDestination) {
-    guard !session.running, NSImage(contentsOf:url) != nil else {
+    guard !session.running, let source = NSImage(contentsOf:url) else {
       session.status = "No se puede abrir la imagen"
       return
     }
@@ -42,6 +42,7 @@ extension Workspace {
       session.flow.layers = (flow.layers ?? []) + [Workflow.Layer(url:url)]
       session.showingResult = false
       session.record(action:"Capa añadida")
+    case .palette: importPalette(source)
     case .sketch:
       guard (try? rasterMask(url,darkInk:true)) != nil, session.preserveChanges() else { return }
       session.flow.sketch = Workflow.Sketch(image:url)
@@ -91,6 +92,7 @@ extension Workspace {
       session.status = "No se encontró una imagen válida"
       return
     }
+    if destination == .palette { importPalette(image); return }
     do {
       let url = try saveReference(tiff,extension:"tiff")
       receiveImage(url,as:destination)
@@ -117,6 +119,7 @@ extension Workspace {
       sourceOptions(.base)
       Divider()
       Menu("Máscara…") { sourceOptions(.mask) }.disabled(flow.mode != .still || !flow.hasReference)
+      Menu("Paleta de color…") { sourceOptions(.palette) }
       Menu("Boceto…") { sourceOptions(.sketch) }
       Menu("Imagen de control…") { sourceOptions(.control) }
       Menu("Mapa de profundidad…") { sourceOptions(.depth) }

@@ -92,6 +92,12 @@ extension Workspace {
         sourceOptions(.layer)
         Divider()
         Button(flow.sketch == nil ? "Dibujar boceto" : "Editar boceto") { editSketch() }
+        Menu("Paleta de color") {
+          Button(flow.palette == nil ? "Crear paleta…" : "Editar paleta…") { editPalette() }
+          Button("Tomar colores del lienzo…") { paletteFromCanvas() }.disabled(!flow.hasReference)
+          Divider()
+          sourceOptions(.palette)
+        }
         Menu("Importar boceto…") { sourceOptions(.sketch) }
         Menu("Imagen de control…") { sourceOptions(.control) }
         Menu("Mapa de profundidad…") { sourceOptions(.depth) }
@@ -100,6 +106,7 @@ extension Workspace {
         Image(systemName:"plus").frame(width:31,height:31).background(.white,in:RoundedRectangle(cornerRadius:6))
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(5).background(.white,in:RoundedRectangle(cornerRadius:6)).help("Añadir capa").accessibilityLabel("Añadir capa")
     )) {
+      if let palette = flow.palette { paletteRow(palette) }
       if let sketch = flow.sketch { sketchRow(sketch) }
       if let url = flow.controlImage { guideRow(url,depth:false) }
       if let url = flow.depthImage { guideRow(url,depth:true) }

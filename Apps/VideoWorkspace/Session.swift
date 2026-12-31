@@ -296,7 +296,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     if flow.hasReference && !record() { return }
     canvasEpoch = UUID()
     redoSketch = []
-    if url == nil { flow.sketch = nil; flow.depthImage = nil; flow.depthDisabled = nil; flow.setControlImage(nil) }
+    if url == nil { flow.palette = nil; flow.sketch = nil; flow.depthImage = nil; flow.depthDisabled = nil; flow.setControlImage(nil) }
     flow.maskImage = nil
     flow.strokes = nil
     redoStrokes = []
@@ -516,13 +516,12 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     versions.first(where:{ $0.id == job.source })
   }
 
-  private func usesSketch(_ request:Workflow) -> Bool {
-    guard request.activeSketch != nil else { return false }
+  func usesGuide(_ name:String,request:Workflow) -> Bool {
     return (request.controls ?? [:]).contains { file, weight in
       guard weight > 0 else { return false }
       guard request.models == flow.models,
         let control = models.first(where:{ $0.kind == "control" && $0.file == file }) else { return true }
-      return (control.modifier ?? request.controlSettings?[file]?.input) == "scribble"
+      return (control.modifier ?? request.controlSettings?[file]?.input) == name
     }
   }
 
@@ -539,7 +538,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       inputs += (request.strokes ?? []).compactMap(\.clip)
       inputs += (request.layers ?? []).filter(\.visible).map(\.url)
     }
-    if usesSketch(request), let guide = request.activeSketch {
+    if let guide = request.activeSketch, usesGuide("scribble",request:request) {
       if let image = guide.image { inputs.append(image) }
       inputs += guide.lines.compactMap(\.clip)
     }
@@ -660,7 +659,9 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       let ctx = DrawThingsCLIContext(input: stdin, output: stream, error: stream,
         environment: ProcessInfo.processInfo.environment, isStandardOutputTTY: false,
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
-        canvasMask: mask, canvasSketch:usesSketch(request) ? try canvasSketch(request) : nil,
+        canvasMask: mask, canvasSketch:usesGuide("scribble",request:request) ? try canvasSketch(request) : nil,
+        colorPalette:request.hasPalette && usesGuide("color",request:request)
+          ? request.palette?.resized(to:request.imageSize).rgb : nil,
         workspaceControls: request.hasActiveControls,
         controlImage: request.hasActiveControls ? request.activeControlImage : nil,
         depthImage: request.hasActiveControls ? request.activeDepth : nil,
