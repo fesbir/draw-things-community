@@ -459,6 +459,62 @@ import Metal
       for x in 0..<2 { for y in 0..<2 { rep.setColor(color, atX:x, y:y) } }
       try rep.representation(using: .png, properties: [:])!.write(to: file)
     }
+    do {
+      let fm = FileManager.default
+      let source = dir.appendingPathComponent("captions")
+      try fm.createDirectory(at:source,withIntermediateDirectories:false)
+      let images = ["existing","empty","absent"].map { source.appendingPathComponent($0+".png") }
+      for url in images { try fm.copyItem(at:second,to:url) }
+      let label = source.appendingPathComponent("existing.txt")
+      try Data("  original\n".utf8).write(to:label)
+      try Data("  ".utf8).write(to:source.appendingPathComponent("empty.txt"))
+      let folder = try await TrainingDataset.create(images,in:source,automatic:true,caption:"fallback",
+        describe:{ url in
+          precondition(url.deletingLastPathComponent() != source && url.lastPathComponent != "000001.png")
+          precondition(TrainingDataset.preview(url) != nil)
+          return "  caption " + url.lastPathComponent + "\n"
+        })
+      func readLabel(_ folder:URL,_ index:Int) -> String? {
+        try? String(contentsOf:folder.appendingPathComponent(String(format:"%06d.txt",index)),encoding:.utf8)
+      }
+      precondition(readLabel(folder,1) == "original")
+      precondition(readLabel(folder,2) == "caption 000002.png" && readLabel(folder,3) == "caption 000003.png")
+      let copied = folder.appendingPathComponent("000001.png")
+      try TrainingDataset.revise(copied,in:folder,original:"original",text:"edited")
+      precondition(readLabel(folder,1) == "edited")
+      do {
+        try TrainingDataset.revise(copied,in:folder,original:"original",text:"stale")
+        preconditionFailure()
+      } catch is TrainingError {}
+      do {
+        try TrainingDataset.revise(images[0],in:folder,original:"  original\n",text:"reject")
+        preconditionFailure()
+      } catch is TrainingError {}
+      precondition(readLabel(folder,1) == "edited")
+      for auto in [false,true] {
+        let copy = try await TrainingDataset.create(images,in:source,automatic:auto,caption:"fallback")
+        precondition(readLabel(copy,1) == (auto ? "original" : "fallback") && readLabel(copy,2) == "fallback")
+      }
+      let before = try fm.contentsOfDirectory(atPath:source.path).sorted()
+      for mode in 0...2 {
+        let operation = Task {
+          try await TrainingDataset.create(images,in:source,automatic:true,caption:"fallback",
+            describe:{ _ in
+              if mode == 1 { throw TrainingError("interpreter stopped") }
+              if mode == 2 { withUnsafeCurrentTask { $0?.cancel() }; return "cancelled" }
+              return " "
+            })
+        }
+        do { _ = try await operation.value; preconditionFailure() }
+        catch is CancellationError { precondition(mode == 2) }
+        catch is TrainingError { precondition(mode != 2) }
+        let after = try fm.contentsOfDirectory(atPath:source.path).sorted()
+        precondition(before == after)
+      }
+      let original = try String(contentsOf:label,encoding:.utf8)
+      precondition(original == "  original\n")
+      print("Dataset copies, caption precedence, missing and empty labels, errors and cancellation OK")
+    }
     flow.layers = [Workflow.Layer(url: second)]
     let blue = NSBitmapImageRep(data: try composite(flow))!
     precondition(blue.pixelsWide == 768 && blue.pixelsHigh == 1408)

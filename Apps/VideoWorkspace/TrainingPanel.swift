@@ -87,7 +87,7 @@ struct TrainingPanel: View {
         Divider()
         ScrollView {
           VStack(spacing:18) {
-            TrainingDatasetPanel(session:session).disabled(busy)
+            TrainingDatasetPanel(session:session).disabled(session.trainingWorker != nil)
             if plan.dataset != nil || !session.trainingMessage.isEmpty { review }
           }.padding(18)
         }

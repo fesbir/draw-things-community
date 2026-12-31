@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.37 | Diferencias pendientes |
+| Área | Video Workspace 0.38 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
@@ -19,7 +19,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Archivos | Selector nativo de compartir y menús de Fotos, archivos y portapapeles para imagen, capa y máscara. Exportar la composición o recortar la región visible del lienzo en PNG | Sin validar la fototeca personal. Falta compartir con otras aplicaciones y contrastar el recorte en resultados de distinta proporción |
 | Zoom | Ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
 | Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, galería de tres columnas y deslizador por rama. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
-| Análisis local | Intérpretes Qwen 3.5 4B, BLIP2, Moondream 1 y dos variantes de Moondream 2, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Falta validar los resultados con pesos reales y contrastar la escala numérica |
+| Análisis local | Intérpretes Qwen 3.5 4B, BLIP2, Moondream 1 y dos variantes de Moondream 2, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Moondream 1 ejecutado con pesos reales, con errores de descripción. Faltan los demás intérpretes y contrastar la escala numérica |
 | Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Cola local persistente por versión y semilla. Falta la red local. Se puede localizar un resultado movido por versión |
 | API local | gRPC con TLS, HTTP con opciones, txt2img e img2img, clave por sesión y cierre desde la barra | Inferencia con cliente externo sin verificar. HTTP admite una sola imagen, sin lotes, máscaras ni adaptadores |
 | Rendimiento | Monitor en vivo, comparación local de registros, GPU global, Metal, memoria unificada total, no libre y comprimida, huella, RSS, swap, presión, intervalos por paso y exportación CSV | Falta medir el impacto de los mosaicos y contrastar las etapas con inferencia real |
@@ -214,3 +214,11 @@ El selector local mostró un adaptador en la carpeta de la copia de prueba frent
 Se compararon con Computer Use el selector de dimensiones, proporciones, semilla, capas y opciones de entrenamiento. El panel incorpora tamaños independientes del lienzo, multiescala, interruptores por grupo e índices de bloques según la arquitectura. Los planes nuevos usan recorte centrado e inicialización ortogonal. EMA comienza desactivada. Los valores 0,05 y 0,10 son una elección del fork.
 
 La validación sin entrenamiento de FLUX.2 resolvió 16 grupos de pesos en cuatro bloques y seis en dos bloques. La prueba aislada de TensorBoard escribió y volvió a leer un evento sintético. Quedan por verificar las curvas de un entrenamiento real, ambos adaptadores EMA y la reanudación. Siguen pendientes las diferencias de catálogo y descripción automática señaladas en 0.36.
+
+## 0.38 · Descripción de imágenes para PEFT
+
+Computer Use mostró que Automático en la referencia desactiva el campo fijo e inicia la descarga de Moondream 1 y SigLIP. El fork deja Fijo seleccionado al abrir, elige Moondream 1 al pasar a Automático y solicita confirmación antes de descargar. Se comprobó en la interfaz que Crear está deshabilitado al faltar componentes. La lista permite escoger también Qwen, BLIP2, dos variantes de Moondream 2 o solo textos locales.
+
+Al crear un conjunto, los textos existentes tienen prioridad. Las descripciones que faltan se calculan una por una en procesos locales independientes. Se pueden revisar y corregir en la última copia de la sesión. Guardar invalida la validación previa. Se probaron con entradas sintéticas los textos vacíos, la precedencia, la cancelación, el fallo del intérprete y el rechazo de cambios externos o fuera de la copia. La edición se revisó mediante un renderizado de SwiftUI con datos de prueba.
+
+Se comprobó por separado la inferencia local con los pesos verificados de Moondream 1. Con una imagen uniforme y un círculo rojo en fondo blanco devolvió descripciones de personas inexistentes. Al desactivar Flash Attention se obtuvo exactamente el mismo texto para el círculo. El paquete conserva la selección de aceleración del motor. El texto requiere revisión manual. Queda pendiente la prueba completa de un conjunto con el motor real y la comparación con fotografías de referencia.

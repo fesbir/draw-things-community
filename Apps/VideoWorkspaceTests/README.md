@@ -24,7 +24,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,TrainingLayers,GenerationQueue,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,TrainingLayers,TrainingDataset,GenerationQueue,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -241,3 +241,9 @@ Durante una cola, la pausa actúa al completar la toma actual. Cancelar solicita
 ### Controles avanzados de PEFT
 
 En Entrenamiento, elige el modelo base y una resolución independiente del lienzo. Para conservar las proporciones, activa la relación de aspecto y elige escalas adicionales. En Capas Entrenables puedes indicar bloques como `0-3, 6` o dejar el campo vacío para incluirlos todos. Los límites dependen de la arquitectura. Elige una carpeta para los eventos de TensorBoard si quieres registrar el progreso. La exportación EMA añade dos adaptadores al terminar. Comprueba primero la configuración sin entrenar mediante TrainingChecks.py.
+
+### Descripciones para conjuntos de entrenamiento
+
+En PEFT → Entrenamiento → Automático, selecciona Solo archivos .txt para reutilizar textos y aplicar una frase predeterminada donde falten. También puedes elegir un intérprete local. Si necesita componentes, confirma la descarga antes de crear el conjunto. Al pulsar Crear se copian las imágenes seleccionadas y se procesan en orden. El intérprete solo recibe las copias sin texto útil. Cancelar descarta el conjunto en preparación. Abrir carpeta existente nunca inicia análisis.
+
+Pulsa una miniatura para revisar el texto. Solo puedes guardar correcciones en el último conjunto creado durante la sesión. Guardar invalida la validación anterior. Comprueba los textos antes de entrenar, ya que un intérprete puede inventar detalles.

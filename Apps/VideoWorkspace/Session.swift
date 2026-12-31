@@ -62,6 +62,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var adapterTab = 2
   @Published var peftOpen = false
   @Published var preparingDataset = false
+  var createdDataset:URL?
   var showModelsAfterTraining = false
   @Published var intervals: [Double] = []
   @Published var versions: [Revision] = []

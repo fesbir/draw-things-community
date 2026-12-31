@@ -142,11 +142,6 @@ struct TrainingPlan: Codable, Equatable, Identifiable {
   }
 }
 
-struct TrainingError: LocalizedError {
-  let errorDescription: String?
-  init(_ message:String) { errorDescription = message }
-}
-
 struct TrainingReview: Codable, Equatable {
   let plan:TrainingPlan
   let directory:URL
@@ -388,40 +383,5 @@ extension Session {
       status = "LoRA guardada"
     } else { status = failure.isEmpty ? "No se completó la operación de entrenamiento." : failure }
     trainingMessage = status
-  }
-}
-
-enum TrainingDataset {
-  static func supports(_ url:URL) -> Bool { ["png","jpg","jpeg","webp","heic","heif","avif","bmp","tif","tiff"].contains(url.pathExtension.lowercased()) }
-  static func preview(_ url:URL) -> CGImage? {
-    guard let source = CGImageSourceCreateWithURL(url as CFURL,nil) else { return nil }
-    return CGImageSourceCreateThumbnailAtIndex(source,0,[
-      kCGImageSourceCreateThumbnailFromImageAlways:true,
-      kCGImageSourceCreateThumbnailWithTransform:true,
-      kCGImageSourceThumbnailMaxPixelSize:180] as CFDictionary)
-  }
-  static func create(_ files:[URL],in parent:URL,automatic:Bool,caption:String) throws -> URL {
-    guard !files.isEmpty, parent.isFileURL else { throw TrainingError("Selecciona imágenes locales.") }
-    let fm = FileManager.default
-    let folder = parent.appendingPathComponent("LoRA-" + UUID().uuidString.prefix(8))
-    try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
-    do {
-      for (index,file) in files.enumerated() {
-        try ProjectArchive.check(file)
-        guard supports(file), preview(file) != nil else { throw TrainingError("Imagen incompatible · " + file.lastPathComponent) }
-        let stem = String(format:"%06d",index+1)
-        let target = folder.appendingPathComponent(stem)
-        try fm.copyItem(at:file,to:target.appendingPathExtension(file.pathExtension))
-        var text = caption
-        let sidecar = file.deletingPathExtension().appendingPathExtension("txt")
-        if automatic && fm.fileExists(atPath:sidecar.path) {
-          try ProjectArchive.check(sidecar)
-          let existing = try String(contentsOf:sidecar,encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
-          if !existing.isEmpty { text = existing }
-        }
-        try Data(text.utf8).write(to:target.appendingPathExtension("txt"),options:.withoutOverwriting)
-      }
-      return folder
-    } catch { try? fm.removeItem(at:folder); throw error }
   }
 }
