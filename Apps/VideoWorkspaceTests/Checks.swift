@@ -272,6 +272,27 @@ import Metal
       let archive = try ProjectArchive.load(from:output,models:dir,store:store)
       let reopened = ProjectHistory(archive.entries,project:archive.entries[0].flow.id)
       precondition(reopened.prompts(at:archive.active,current:styled).items == slider.items)
+      let branches = dir.appendingPathComponent("Position.vwproject")
+      var editor = PromptHistory(earlier)
+      editor.append(original)
+      editor.append(styled)
+      _ = editor.move(1)
+      try ProjectArchive(active:first.id,entries:[sibling,second,first],head:second.id,editor:editor).export(to:branches)
+      let positioned = try ProjectArchive.load(from:branches,models:dir,store:store)
+      let branchID = positioned.entries[0].flow.id
+      let persisted = try store.read().entries
+      let local = ProjectHistory(persisted,project:branchID)
+      let position = ImportedPosition.read(local,store:store)!
+      precondition(position.active == positioned.active && position.head == positioned.entries[1].id)
+      precondition(position.editor?.index == 1 && position.editor?.items == editor.items)
+      precondition(ImportedPosition.read(ProjectHistory(Array(local.entries.dropLast()),project:branchID),store:store) == nil)
+      let invalid = dir.appendingPathComponent("InvalidPosition.vwproject")
+      try ProjectArchive(active:sibling.id,entries:[sibling,second,first],head:second.id).export(to:invalid)
+      do {
+        _ = try ProjectArchive.load(from:invalid,models:dir,store:store)
+        preconditionFailure("Accepted unrelated branch head")
+      } catch CocoaError.fileReadCorruptFile {}
+      print("Cursor restoration and branch rejection OK")
       print("Text branches and portable archive OK")
     }
     var timeline = PromptHistory(original)

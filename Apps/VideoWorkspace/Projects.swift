@@ -78,7 +78,7 @@ extension Workspace {
   func openProject(_ item:Workflow) {
     guard flow.id != item.id else { return }
     if let latest = session.recentProjects.first(where:{ $0.flow.id == item.id }) {
-      session.open(latest)
+      session.reopenProject(latest)
     } else { switchProject(item) }
     resetZoom(0)
   }
@@ -141,13 +141,9 @@ extension Workspace {
         let archive = try await Task.detached(priority:.utility) {
           try ProjectArchive.load(from:archiveURL,models:models,store:.local)
         }.value
-        session.versions.append(contentsOf:archive.entries)
-        session.versions.sort { $0.date > $1.date }
-        if let current = archive.entries.first(where:{ $0.id == archive.active }) {
-          session.restore(current.flow,result:current.output,revision:current.id)
-          resetZoom(0)
-          session.status = message
-        }
+        session.restoreImported(archive)
+        resetZoom(0)
+        session.status = message
       } catch { session.status = "No se pudo importar. " + error.localizedDescription }
     }
   }

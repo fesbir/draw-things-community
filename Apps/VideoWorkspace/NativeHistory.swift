@@ -104,6 +104,19 @@ private final class HistoryDatabase {
     return sqlite3_prepare_v2(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='\(name)'",-1,&stmt,nil) == SQLITE_OK
       && sqlite3_step(stmt) == SQLITE_ROW
   }
+  // Dflat stores Int as ValueType.longValue, field 5 in dict/dict.fbs.
+  func cursors() throws -> [String:Int64] {
+    let keys = ["image_seek_to","image_seek_to_lineage","text_seek_to","text_seek_to_lineage"]
+    var result = [String:Int64]()
+    let selected = "WHERE __pk1 = '' AND __pk0 IN ('" + keys.joined(separator:"','") + "')"
+    for value in try rows("dictitem_v_dflat_internal__",selected) {
+      guard let name = try value.string(0), keys.contains(name), try value.string(1) == "",
+        try value.byte(3) == 1 else { continue }
+      result[name] = try value.long(5)
+    }
+    return result
+  }
+
   func rows(_ table:String,_ order:String = "ORDER BY __pk0, __pk1") throws -> [HistoryBuffer] {
     guard contains(table) else { return [] }
     var stmt:OpaquePointer?
@@ -120,6 +133,98 @@ private final class HistoryDatabase {
       guard entries.count < 50000, total <= ProjectArchive.limit else { throw CocoaError(.fileReadTooLarge) }
       entries.append(try HistoryBuffer(Data(bytes:raw,count:count)))
     }
+  }
+}
+
+// Index by start_edits so snapshots on segment boundaries work even when the
+// next segment is empty. Only traverse contiguous states within a lineage.
+private struct NativeTexts {
+  var segments = [Int64:[HistoryBuffer]]()
+  var aliases = [Int64:Int64]()
+  var newest:Int64?
+
+  init(_ db:HistoryDatabase) throws {
+    for item in try db.rows("textlineagenode","ORDER BY __pk0") {
+      aliases[try item.long(0)] = try item.long(1)
+    }
+    for node in try db.rows("texthistorynode") {
+      let line = try node.long(0), start = try node.long(2)
+      guard line >= 0, start >= 0, start < Int64.max-512 else { throw HistoryBuffer.invalid }
+      if let last = segments[line]?.last, try last.long(2) >= start { throw HistoryBuffer.invalid }
+      segments[line,default:[]].append(node)
+      newest = line
+    }
+  }
+
+  func resolve(_ id:Int64) throws -> Int64 {
+    var line = id
+    var seen = Set<Int64>()
+    while let next = aliases[line] {
+      guard seen.insert(line).inserted else { throw HistoryBuffer.invalid }
+      line = next
+    }
+    return line
+  }
+
+  func window(line:Int64, edit:Int64, forward:Bool = false) throws -> ([PromptPair],Int)? {
+    guard let list = segments[line], edit >= 0 else { return nil }
+    var lo = 0, hi = list.count
+    while lo < hi {
+      let mid = (lo+hi)/2
+      if try list[mid].long(2) <= edit { lo = mid+1 } else { hi = mid }
+    }
+    guard lo > 0, var items = try list[lo-1].texts(until:edit) else { return nil }
+    var start = edit - Int64(items.count-1)
+    for previous in list.prefix(lo-1).reversed() {
+      guard start > 0, items.count < 100, let earlier = try previous.texts(until:start),
+        earlier.last == items.first, earlier.count > 1 else { break }
+      let prefix = earlier.dropLast().suffix(100-items.count)
+      items.insert(contentsOf:prefix,at:0)
+      start -= Int64(prefix.count)
+    }
+    var index = items.count-1
+    if forward {
+      var next = edit
+      for node in list.dropFirst(lo-1) {
+        let base = try node.long(2)
+        guard base <= next, let states = try node.texts() else { break }
+        let end = base + Int64(try node.rows(5).count)
+        let first = end - Int64(states.count-1)
+        guard next >= first, next <= end, states[Int(next-first)] == items.last else { break }
+        let suffix = states.dropFirst(Int(next-first)+1).prefix(99-min(49,index))
+        let trim = max(0,items.count + suffix.count - 100)
+        guard trim <= index else { break }
+        items.removeFirst(trim)
+        index -= trim
+        items.append(contentsOf:suffix)
+        next += Int64(suffix.count)
+        if next < end || (index <= 49 && items.count == 100) { break }
+      }
+    }
+    return (items,index)
+  }
+
+  func editor(_ cursors:[String:Int64]) throws -> PromptHistory? {
+    guard let newest, let last = segments[newest]?.last else { return nil }
+    let maximum = try last.long(2) + Int64(last.rows(5).count)
+    let seek = cursors["text_seek_to"]
+    let explicit = seek == nil ? nil : cursors["text_seek_to_lineage"]
+    let edit = explicit == nil ? min(max(0,seek ?? maximum),maximum) : seek ?? maximum
+    let line:Int64
+    if let explicit { line = try resolve(explicit) }
+    else {
+      line = try segments.keys.sorted(by:>).first { id in
+        guard let first = segments[id]?.first, let end = segments[id]?.last else { return false }
+        return try first.long(2) <= edit && end.long(2) + Int64(end.rows(5).count) >= edit
+      } ?? newest
+    }
+    guard let (items,index) = try window(line:line,edit:edit,forward:true) else { return nil }
+    var history = PromptHistory(items[0])
+    for pair in items.dropFirst().prefix(index) { history.append(pair) }
+    let cursor = history.index
+    for pair in items.dropFirst(index+1) { history.append(pair) }
+    _ = history.move(cursor)
+    return history
   }
 }
 
@@ -217,28 +322,26 @@ struct NativeHistory:Codable,LocalImportRequest {
     try fm.copyItem(at:source,to:copy)
     let db = try HistoryDatabase(copy)
     let rows = try db.rows("tensorhistorynode", "ORDER BY __pk1, __pk0")
-    let texts = try db.rows("texthistorynode")
-    guard !rows.isEmpty || !texts.isEmpty else { throw TrainingError("No se encontró un historial de Draw Things compatible.") }
+    let texts = try NativeTexts(db)
+    guard !rows.isEmpty || texts.newest != nil else { throw TrainingError("No se encontró un historial de Draw Things compatible.") }
     let title = source.deletingPathExtension().lastPathComponent
     let project = UUID()
     var entries = [Revision]()
     var warnings = Set<String>()
-    var textIndex = [Int64:[HistoryBuffer]]()
-    for text in texts { textIndex[try text.long(0),default:[]].append(text) }
-    if rows.isEmpty, let text = texts.last, let newest = try text.texts() {
-      var w = Workflow.emptyCanvas()
-      w.id = project; w.name = title; w.texts = newest[newest.count-1]
-      var trail = newest
-      // Only join contiguous segments from the same lineage.
-      var start = try text.long(2)
-      for segment in (textIndex[try text.long(0)] ?? []).dropLast().reversed() {
-        guard start > 0, trail.count < 100, let earlier = try segment.texts(until:start),
-          earlier.last == trail.first else { break }
-        trail = Array((Array(earlier.dropLast()) + trail).suffix(100))
-        start = try segment.long(2)
+    let cursors = try db.cursors()
+    var editor:PromptHistory?
+    if rows.isEmpty || cursors["text_seek_to"] != nil {
+      editor = try texts.editor(cursors)
+      if editor == nil {
+        warnings.insert("posición del texto")
+        if rows.isEmpty { editor = try texts.editor([:]) }
       }
+    }
+    if rows.isEmpty, let editor {
+      var w = Workflow.emptyCanvas()
+      w.id = project; w.name = title; w.texts = editor.items[editor.index]
       var entry = Revision(flow:w,action:"Texto importado")
-      if trail.count > 1 { entry.promptEdits = Array(trail.dropLast()) }
+      if editor.index > 0 { entry.promptEdits = Array(editor.items.prefix(editor.index)) }
       entries.append(entry)
     }
     struct Key:Hashable { let lineage:Int64; let time:Int64 }
@@ -283,7 +386,8 @@ struct NativeHistory:Codable,LocalImportRequest {
       if audio > 0 { audioIDs[id] = audio }
     }
     var parents = [Key:UUID](), latest = [Int64:UUID]()
-    var active:UUID?, highest:Int64 = -1
+    var active:UUID?, highest:Int64 = -1, finalTime:Int64 = 0
+    var lineHeads = [Int64:UUID]()
     var bytes = 0
     var priorText = [UUID:(line:Int64,edit:Int64)]()
     for row in rows {
@@ -291,16 +395,11 @@ struct NativeHistory:Codable,LocalImportRequest {
       guard line >= 0, time >= 0 else { throw HistoryBuffer.invalid }
       var w = try configuration(row)
       w.name = title; w.id = project
-      let edit = try row.long(12,-1), textLine = try row.long(13,-1)
+      let edit = try row.long(12,-1), rawLine = try row.long(13,-1)
+      let textLine = try rawLine >= 0 ? texts.resolve(rawLine) : (texts.newest ?? -1)
       var trail = [PromptPair]()
-      var firstEdit:Int64 = 0
-      if edit >= 0 {
-        let candidates = textIndex[textLine] ?? (textLine < 0 ? texts : [])
-        if let segment = try candidates.last(where:{ try $0.long(2) <= edit }) {
-          trail = try segment.texts(until:edit) ?? []
-          firstEdit = edit - Int64(trail.count) + (trail.isEmpty ? 0 : 1)
-        }
-      }
+      if edit >= 0, let window = try texts.window(line:textLine,edit:edit) { trail = window.0 }
+      let firstEdit = edit >= 0 && !trail.isEmpty ? edit - Int64(trail.count-1) : 0
       let pair = trail.last
       let positive = try row.string(98), negative = try row.string(99)
       w.prompt = positive ?? pair?.positive ?? ""
@@ -397,14 +496,27 @@ struct NativeHistory:Codable,LocalImportRequest {
       if stamp > 0 { entry.date = Date(timeIntervalSince1970:Double(stamp)/1_000_000) }
       parents[key] = entry.id
       latest[time] = entry.id
-      if line >= highest { highest = line; active = entry.id }
+      lineHeads[line] = entry.id
+      if line >= highest { highest = line; active = entry.id; finalTime = time }
       entries.append(entry)
     }
     for (id,indices) in clipIndices where indices.count != clips[id]?.count {
       warnings.insert("cuadros ausentes")
     }
-    guard let selected = active ?? entries.last?.id else { throw HistoryBuffer.invalid }
-    try ProjectArchive(active:selected,entries:entries.reversed()).export(to:destination)
+    guard var selected = active ?? entries.last?.id else { throw HistoryBuffer.invalid }
+    var head:UUID?
+    if let seek = cursors["image_seek_to"], !rows.isEmpty {
+      let line = cursors["image_seek_to_lineage"]
+      let target = line.map { parents[Key(lineage:$0,time:seek)] } ?? latest[min(max(0,seek),finalTime)]
+      if let target {
+        selected = target
+        let candidate = line.flatMap { lineHeads[$0] } ?? active
+        if candidate != selected, ProjectHistory(entries,project:project).ancestry(of:candidate).contains(where:{ $0.id == selected }) {
+          head = candidate
+        }
+      } else { warnings.insert("posición de la imagen") }
+    }
+    try ProjectArchive(active:selected,entries:entries.reversed(),head:head,editor:editor).export(to:destination)
     let suffix = warnings.isEmpty ? "" : " · Sin recuperar por completo · " + warnings.sorted().joined(separator:", ")
     return "Proyecto importado · \(entries.count) versiones" + suffix
   }

@@ -10,7 +10,7 @@ from pathlib import Path
 import flatbuffers
 
 
-def node(line, time, seed, image, positioned=False, frame=None):
+def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_line=0):
     b = flatbuffers.Builder(1024)
     model = b.CreateString("sample.ckpt")
     prompt = b.CreateString("direct")
@@ -39,8 +39,8 @@ def node(line, time, seed, image, positioned=False, frame=None):
         b.PrependInt32Slot(43, 16, 0)
         b.PrependInt32Slot(44, 240, 120)
     b.PrependInt64Slot(11, 1750000000000000 + seed, 0)
-    b.PrependInt64Slot(12, 1, -1)
-    b.PrependInt64Slot(13, 0, -1)
+    b.PrependInt64Slot(12, edit, -1)
+    b.PrependInt64Slot(13, text_line, -1)
     b.PrependInt8Slot(15, 2, 0)
     b.PrependBoolSlot(23, bool(image), True)
     b.PrependUOffsetTRelativeSlot(30, adapters, 0)
@@ -77,6 +77,18 @@ def textnode(start=0, negative_edit=False):
     b.PrependUOffsetTRelativeSlot(5, changes, 0)
     b.Finish(b.EndObject())
     return b.Output()
+
+
+def position(db, key, value, namespace=""):
+    b = flatbuffers.Builder(128)
+    name, space = b.CreateString(key), b.CreateString(namespace)
+    b.StartObject(11)
+    b.PrependUOffsetTRelativeSlot(0, name, 0)
+    b.PrependUOffsetTRelativeSlot(1, space, 0)
+    b.PrependInt8Slot(3, 1, 0)
+    b.PrependInt64Slot(5, value, 0)
+    b.Finish(b.EndObject())
+    db.execute("INSERT OR REPLACE INTO dictitem_v_dflat_internal__ VALUES(?,?,?)", (key, namespace, b.Output()))
 
 
 def fixture(source):
@@ -216,6 +228,33 @@ if __name__ == "__main__":
         assert struct.unpack_from("<ff", wav, offset + 8 * 9000) == (0, -0.25)
         assert not any(e["flow"].get("audio") for e in grouped["entries"])
         print("Native clip indices, fractional duration, stereo WAV and isolated output audio OK")
+        db = sqlite3.connect(source)
+        db.execute("CREATE TABLE dictitem_v_dflat_internal__(__pk0 TEXT, __pk1 TEXT, p BLOB, UNIQUE(__pk0,__pk1))")
+        position(db, "image_seek_to", 0)
+        position(db, "image_seek_to", 1, "other")
+        position(db, "text_seek_to", 1)
+        db.execute("INSERT INTO texthistorynode VALUES(NULL,0,1,?)", (textnode(1, True),))
+        db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=0 AND __pk1=0", (node(0,0,1,0,edit=2),))
+        db.commit()
+        restored = run("Seek.vwproject", True)
+        by_seed = {entry["flow"]["seed"]: entry for entry in restored["entries"]}
+        assert restored["active"] == by_seed[1]["id"] and restored["head"] == by_seed[1503]["id"]
+        assert [x["positive"] for x in by_seed[1]["promptEdits"]] == ["🌙 verde", "🌙 azul"]
+        assert by_seed[1]["flow"]["negative"] == "nubes"
+        assert restored["editor"]["index"] == 1
+        assert [x["negative"] for x in restored["editor"]["items"]] == ["niebla","niebla","nubes"]
+        position(db, "image_seek_to", 1)
+        position(db, "image_seek_to_lineage", 0)
+        position(db, "text_seek_to", 999)
+        db.commit()
+        older = run("Older.vwproject", True)
+        assert next(e for e in older["entries"] if e["id"] == older["active"])["flow"]["seed"] == 2
+        assert older["editor"]["index"] == 2
+        db.execute("DELETE FROM dictitem_v_dflat_internal__")
+        db.execute("DELETE FROM texthistorynode WHERE __pk1=1")
+        db.commit()
+        db.close()
+        print("Saved image and text cursors, branch selection, namespace and mixed segments OK")
         wal = root / "Studio.sqlite3-wal"
         wal.touch()
         run("Active", False)

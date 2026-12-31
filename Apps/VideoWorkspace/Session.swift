@@ -110,12 +110,21 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
 
   func archive(_ item:Workflow,history include:Bool) -> ProjectArchive {
     var entries = ProjectHistory(versions,project:item.id).entries
+    if include, item.id == flow.id, importedBaseline == item, let currentRevision,
+      entries.contains(where:{ $0.id == currentRevision }) {
+      return ProjectArchive(active:currentRevision,entries:entries,head:timelineHead,editor:importedEditor)
+    }
+    if include, item.id != flow.id, let position = ImportedPosition.read(ProjectHistory(entries,project:item.id),store:.local) {
+      return ProjectArchive(active:position.active,entries:entries,head:position.head,editor:position.editor)
+    }
     let selected = item.id == flow.id ? currentRevision : entries.first?.id
     var active = entries.first(where:{ $0.id == selected && $0.flow == item })
       ?? Revision(flow:item,parent:entries.first(where:{ $0.id == selected })?.id,action:"Exportación")
     if !include { active = active.standalone; entries = [active] }
     else if !entries.contains(where:{ $0.id == active.id }) { entries.insert(active,at:0) }
-    return ProjectArchive(active:active.id,entries:entries)
+    let head = include && item.id == flow.id && active.id == currentRevision && timelineHead != currentRevision
+      ? timelineHead : nil
+    return ProjectArchive(active:active.id,entries:entries,head:head)
   }
   @Published var availableFiles: [String] = []
   private var dependencies = [String:[String]]()
@@ -158,6 +167,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         entry.id = expected
       }
       try RevisionStore.local.write(entry)
+      importedBaseline = nil
+      importedEditor = nil
       versions.insert(entry,at:0)
       currentRevision = entry.id
       timelineHead = entry.id
@@ -171,6 +182,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   // A new, untouched canvas is transient. A settings-only edit is a real revision.
   @discardableResult func preserveChanges() -> Bool {
     guard !running else { return false }
+    if importedBaseline == flow { return true }
     if let initialRevision, initialRevision.flow == flow { return true }
     if let currentRevision, versions.first(where:{ $0.id == currentRevision })?.flow == flow {
       return true
@@ -218,12 +230,45 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     if keepBranch { timelineHead = head }
   }
 
+  private var importedBaseline: Workflow?
+  private var importedEditor: PromptHistory?
   @Published var textHistory = PromptHistory(PromptPair(positive:"",negative:""))
   @Published var canvasEpoch = UUID() {
     didSet { invalidateAnalysis(.image) }
   }
+  func restoreImported(_ archive:ProjectArchive) {
+    guard !running, let current = archive.entries.first(where:{ $0.id == archive.active }) else { return }
+    versions.append(contentsOf:archive.entries)
+    versions.sort { $0.date > $1.date }
+    resumeImported(current,head:archive.head,editor:archive.editor)
+  }
+
+  func reopenProject(_ latest:Revision) {
+    guard !running, preserveChanges() else { return }
+    let project = ProjectHistory(versions,project:latest.flow.id)
+    if let position = ImportedPosition.read(project,store:.local),
+      let entry = project.entries.first(where:{ $0.id == position.active }) {
+      resumeImported(entry,head:position.head,editor:position.editor)
+    } else {
+      restore(latest.flow,result:latest.output,revision:latest.id)
+    }
+  }
+
+  private func resumeImported(_ current:Revision,head:UUID?,editor:PromptHistory?) {
+    restore(current.flow,result:current.output,revision:current.id)
+    timelineHead = head ?? current.id
+    if let editor, editor.valid {
+      textHistory = editor
+      flow.texts = editor.items[editor.index]
+      importedEditor = editor
+      importedBaseline = flow
+    }
+  }
+
   func restore(_ next: Workflow, result: URL? = nil, revision: UUID? = nil) {
     guard !running else { return }
+    importedBaseline = nil
+    importedEditor = nil
     canvasEpoch = UUID()
     currentRevision = revision ?? versions.first(where: { $0.flow == next })?.id
     timelineHead = currentRevision

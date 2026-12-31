@@ -39,7 +39,8 @@ struct PromptStyle: Identifiable, Codable {
   ].map { PromptStyle(name:$0.0,texts:PromptPair(positive:$0.1,negative:$0.2),symbol:$0.3) }
 }
 
-struct PromptHistory {
+struct PromptHistory: Codable {
+  var valid:Bool { (1...100).contains(items.count) && items.indices.contains(index) }
   private(set) var items: [PromptPair]
   private(set) var index: Int
   init(_ initial:PromptPair) { items = [initial]; index = 0 }

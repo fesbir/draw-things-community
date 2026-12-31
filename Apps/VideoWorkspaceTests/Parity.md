@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.50 | Diferencias pendientes |
+| Área | Video Workspace 0.51 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
@@ -319,3 +319,13 @@ Al abrir un proyecto o cambiar de versión, el deslizador reconstruye las últim
 El lector SQLite recupera el segmento asociado a cada versión con imagen y los segmentos contiguos de la última rama en proyectos de solo texto, hasta el límite del deslizador. Los proyectos completos pueden contener texto intermedio. Exportar una sola versión o duplicarla omite esas ediciones. Falta reconstruir los saltos entre segmentos sin imagen intermedia en proyectos mixtos y contrastar la posición de lectura guardada por el original.
 
 La prueba nativa de 0.50 mostró Generar desactivado con catálogo vacío. La sesión de SwiftUI restauró dos versiones y volvió a la inicial sin incorporar el texto de la posterior. Las pruebas de SQLite verificaron segmentos de texto positivo y negativo, rangos UTF-16 con emoji, precedencia de la descripción explícita y ausencia de duplicados al compartir cursor. El archivo portátil conservó la rama activa al reasignar identificadores.
+
+## 0.51 · Posiciones independientes de imagen y texto
+
+Se contrastaron ImageHistoryManager y TextHistoryManager con dict.fbs y SQLiteWorkspaceDictionary del paquete Dflat que compila el proyecto. El importador lee los cuatro valores de posición y rama del espacio de nombres predeterminado. Mantiene la descripción usada al generar cada imagen separada del texto que muestra el editor. Un cursor sin rama se acota al recorrido disponible. Si la rama explícita no existe se indica una recuperación parcial.
+
+El historial de texto enlaza segmentos contiguos con estado de frontera idéntico, incluidos los proyectos mixtos. Se resuelven las redirecciones de TextLineageNode y se conserva una ventana de hasta cien estados. No se intenta unir segmentos separados por un hueco ni inferir ramas cuando faltan enlaces. Si un proyecto mixto no guarda una posición de texto explícita se usa el texto de la imagen seleccionada.
+
+La copia local almacena la posición importada en Position.json. Al abrir desde Proyectos se recupera mientras no se haya guardado otra versión. El archivo completo incluye los cursores recuperados. Una versión aislada omite el historial intermedio y los cursores. Se verificaron los campos de Dflat, la selección de una rama antigua, la posición fuera de rango, la separación de espacios de nombres, las ediciones UTF-16 y el rechazo de una rama sin relación con la imagen activa. Faltan proyectos exportados reales y la persistencia general de cada desplazamiento posterior en el editor.
+
+En la comprobación integral se convirtió una base SQLite sintética de tres versiones con el ejecutable firmado. Tras importar la carpeta y reabrir el proyecto se conservaron la primera imagen y la segunda de tres posiciones de texto. El cambio de proyecto no creó versiones adicionales. La vista del editor se inspeccionó en SwiftUI fuera de pantalla.

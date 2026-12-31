@@ -31,12 +31,34 @@ extension Workflow {
   }
 }
 
+// Keep imported cursors separate from the revision payloads. Never replace a
+// generation's original prompts with a text edit made after that generation.
+struct ImportedPosition: Codable {
+  let active:UUID
+  let head:UUID?
+  let editor:PromptHistory?
+  let count:Int
+
+  static func read(_ history:ProjectHistory,store:RevisionStore) -> Self? {
+    guard let project = history.entries.first?.flow.id else { return nil }
+    let url = store.folder.appendingPathComponent(project.uuidString).appendingPathComponent("Position.json")
+    guard let data = try? Data(contentsOf:url), data.count <= ProjectArchive.limit,
+      let value = try? JSONDecoder().decode(Self.self,from:data),
+      value.count == history.entries.count, value.editor?.valid != false,
+      history.ancestry(of:value.head ?? value.active).contains(where:{ $0.id == value.active })
+    else { return nil }
+    return value
+  }
+}
+
 // A project is an ordinary directory. Its manifest uses opaque asset names,
 // never file paths from the exporting Mac. Model weights stay external.
 struct ProjectArchive: Codable {
   var format = 1
   var active: UUID
   var entries: [Revision]
+  var head: UUID?
+  var editor: PromptHistory?
 
   static func check(_ url: URL) throws {
     let values = try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
@@ -126,6 +148,11 @@ struct ProjectArchive: Codable {
       mapped[key] = url
       return url
     }
+    guard archive.editor?.valid != false else { throw CocoaError(.fileReadCorruptFile) }
+    if let head = archive.head {
+      guard let mappedHead = newIDs[head] else { throw CocoaError(.fileReadCorruptFile) }
+      archive.head = mappedHead
+    }
     archive.active = newIDs[archive.active]!
     var parents = [UUID:UUID]()
     var clips = [UUID:ClipFrame]()
@@ -174,6 +201,15 @@ struct ProjectArchive: Codable {
         node = parents[id]
       }
       complete.formUnion(path)
+    }
+    if let head = archive.head {
+      let history = ProjectHistory(archive.entries,project:project)
+      guard history.ancestry(of:head).contains(where:{ $0.id == archive.active })
+      else { throw CocoaError(.fileReadCorruptFile) }
+    }
+    if archive.editor != nil || archive.head != nil || archive.entries.first?.id != archive.active {
+      let position = ImportedPosition(active:archive.active,head:archive.head,editor:archive.editor,count:archive.entries.count)
+      try JSONEncoder().encode(position).write(to:staging.appendingPathComponent("Position.json"),options:.atomic)
     }
     try fm.moveItem(at:staging,to:final)
     return archive
