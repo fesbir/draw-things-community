@@ -21,6 +21,27 @@ import SQLiteDflat
 import ServerLoRALoader
 import Tokenizer
 import Utils
+#if os(macOS) && canImport(WorkspaceTelemetry)
+import WorkspaceTelemetry
+import Darwin
+
+private final class WorkspaceProgress: ImageGenerationServiceDelegate {
+  let reporter = ServiceReporter()
+  func didReceiveGenerationRequest(cancellation:@escaping () -> Void,
+    signposts:Set<ImageGeneratorSignpost>,source:ImageGenerationRequestSource) {
+    reporter.begin()
+  }
+  func didUpdateGenerationProgress(signpost:ImageGeneratorSignpost,
+    signposts:Set<ImageGeneratorSignpost>) {
+    switch signpost {
+    case .sampling(let step): reporter.sample(pass:1,index:step)
+    case .secondPassSampling(let step): reporter.sample(pass:2,index:step)
+    default: break
+    }
+  }
+  func didCompleteGenerationResponse(success:Bool) { reporter.end() }
+}
+#endif
 
 private func createTemporaryDirectory() -> String {
   let fileManager = FileManager.default
@@ -431,6 +452,14 @@ struct gRPCServerCLI: ParsableCommand {
       noFileUpload = true
       noTLS = false
       modelBrowser = false
+      #if os(macOS) && canImport(WorkspaceTelemetry)
+        let command = self
+        DispatchQueue.global(qos:.userInitiated).async {
+          do { try command.startGRPCServer(); Darwin.exit(0) }
+          catch { Darwin.exit(1) }
+        }
+        dispatchMain()
+      #endif
     }
     #if os(Linux)
       if supervised {
@@ -631,6 +660,11 @@ struct gRPCServerCLI: ParsableCommand {
       guard !reply.sharedSecretMissing, reply.message == "HELLO Video Workspace" else {
         throw ValidationError("Local Echo failed.")
       }
+      #if os(macOS) && canImport(WorkspaceTelemetry)
+        let progress = WorkspaceProgress()
+        imageGenerationServiceImpl.delegate = progress
+        defer { withExtendedLifetime(progress) {} }
+      #endif
       FileHandle.standardOutput.write(Data("WORKSPACE_READY \(boundPort)\n".utf8))
       // Closing the parent's pipe also handles an unexpected exit of the GUI.
       _ = readLine()

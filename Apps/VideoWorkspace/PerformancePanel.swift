@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import Metal
+import WorkspaceTelemetry
 
 struct PerformancePanel: View {
   @ObservedObject var session: Session
@@ -47,6 +48,23 @@ struct PerformancePanel: View {
           LabeledContent("Huella · app",value:number(s?.footprint))
           LabeledContent("RSS · app",value:number(s?.rss))
         }.padding(.vertical,9).well()
+      }
+      if let server = session.service {
+        Card("Servidor " + server.transport.rawValue,"Memoria del proceso del motor. Los intervalos corresponden a pasos consecutivos de una misma pasada.",symbol:"network") {
+          if let metrics = server.metrics {
+            VStack(spacing:7) {
+              LabeledContent("Metal",value:number(metrics.metal))
+              LabeledContent("Huella",value:number(metrics.footprint))
+              LabeledContent("RSS",value:number(metrics.rss))
+              Divider()
+              Text(metrics.active ? "Generación en curso" : "En espera")
+              if metrics.pass > 0 {
+                Text("Pasada \(metrics.pass) · Paso \(metrics.step)")
+                intervalView(metrics.intervals)
+              }
+            }.padding(.vertical,9).well()
+          } else { Text("Esperando mediciones…").well() }
+        }
       }
       if !session.samples.isEmpty {
         Card(session.running ? "Toma en curso" : "Última toma","Máximos registrados cada segundo. Los intervalos se calculan entre avisos consecutivos de la misma pasada.") {

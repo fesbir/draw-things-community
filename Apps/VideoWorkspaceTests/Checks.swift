@@ -13,6 +13,19 @@ import Metal
     for invalid in ["-","1.2,4","NaN","101%","-1","5%%"] {
       precondition(ParameterNumber.parse(invalid,percent:true,range:0...1) == nil)
     }
+    do {
+      let reporter = ServiceReporter()
+      reporter.begin()
+      reporter.sample(pass:1,index:0,now:1)
+      reporter.sample(pass:1,index:1,now:3)
+      reporter.sample(pass:2,index:0,now:10)
+      reporter.sample(pass:2,index:1,now:14)
+      reporter.sample(pass:2,index:4,now:16)
+      let snapshot = reporter.snapshot()
+      precondition(snapshot.active && snapshot.intervals == [2,4] && snapshot.pass == 2)
+      reporter.begin()
+      precondition(reporter.snapshot().intervals.isEmpty)
+    }
     var blank = Workflow.emptyCanvas()
     blank.models = dir
     blank.prompt = "Test"
@@ -347,6 +360,30 @@ import Metal
     let blue = NSBitmapImageRep(data: try composite(flow))!
     precondition(blue.pixelsWide == 768 && blue.pixelsHigh == 1408)
     precondition(blue.colorAt(x: 384, y: 704)!.blueComponent > 0.9)
+    let imageModel = Checkpoint(file:"test.ckpt",name:"Test",kind:"image")
+    func api(_ values:[String:Any], image:Bool = false) throws -> ImageRequest {
+      try ImageRequest(data:JSONSerialization.data(withJSONObject:values),imageToImage:image,
+        defaults:ImageDefaults(flow),installed:[imageModel,.initial],directory:dir)
+    }
+    let textRequest = try api(["model":"Test","prompt":"sample","cfg_scale":4.5,
+      "negative_prompt":"grain","sampler_name":"DDIM","steps":9,"seed":42])
+    let textArgs = try textRequest.arguments(in:dir)
+    precondition(textArgs.contains("--prompt=sample") && textArgs.contains("--negative-prompt=grain"))
+    precondition(textArgs.contains("--offline") && !textArgs.contains("--image"))
+    precondition(textRequest.flow.sampler == 2 && textRequest.flow.guidance == 4.5)
+    let inputPNG = blue.representation(using:.png,properties:[:])!
+    let payload:[String:Any] = ["model":"test.ckpt","prompt":"sample","width":768,"height":1408,
+      "init_images":[inputPNG.base64EncodedString()],"denoising_strength":0.64]
+    let imageRequest = try api(payload,image:true)
+    let imageArgs = try imageRequest.arguments(in:dir)
+    precondition(imageArgs.contains("--image") && imageArgs.contains("0.64") && imageRequest.input == inputPNG)
+    precondition((try? api(payload)) == nil)
+    precondition((try? api(["model":Checkpoint.initial.file,"prompt":"test"])) == nil)
+    precondition((try? api(["model":"Test","prompt":"test","cfg_scale":2,"guidance_scale":3])) == nil)
+    precondition((try? api(["model":"Test","prompt":"test","width":-1])) == nil)
+    precondition((try? api(["model":"Test","prompt":"test","video":"test"])) == nil)
+    precondition((try? api(payload.merging(["width":512]) { _,new in new },image:true)) == nil)
+    print("HTTP image requests, aliases, dimensions and offline engine arguments OK")
     flow.layers![0].scale = 0.25
     flow.layers![0].x = 0.25
     flow.layers![0].y = -0.125

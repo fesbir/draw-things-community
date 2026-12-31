@@ -7,6 +7,7 @@ import DrawThingsCLILib
 @main enum WorkspaceEntry {
   @MainActor static func main() {
     let args = Array(CommandLine.arguments.dropFirst())
+    if args.first == "--workspace-http" { HTTPService.start(args) }
     if args == ["--workspace-embedding"] { exit(EmbeddingImport.run()) }
     if args == ["--workspace-analysis"] { exit(AnalysisRequest.run()) }
     if args.first == "--workspace-import" {

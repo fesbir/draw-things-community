@@ -6,11 +6,11 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.25 | Diferencias pendientes |
+| Área | Video Workspace 0.26 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
-| Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace, servidor HTTP y opciones dependientes de cada modelo |
+| Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
 | Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
@@ -21,6 +21,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, galería de tres columnas y deslizador por rama. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
 | Análisis local | Intérprete Qwen 3.5 4B, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Faltan BLIP2 y las tres variantes de Moondream. Sin validar con pesos reales ni contrastar la escala numérica |
 | Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Faltan red local, cola persistente y recuperación de resultados movidos |
+| API local | gRPC con TLS, HTTP con opciones, txt2img e img2img, clave por sesión y cierre desde la barra | Inferencia con cliente externo sin verificar. HTTP admite una sola imagen, sin lotes, máscaras ni adaptadores |
 | Rendimiento | Monitor en vivo, comparación local de registros, GPU global, Metal, memoria unificada total, no libre y comprimida, huella, RSS, swap, presión y tiempos por pasada | Falta medir el impacto de los mosaicos y contrastar las etapas con inferencia real |
 | Multimedia | Imagen y voz, movimiento, pista de salida y modo conjunto experimental | Pendientes sincronía, calidad y rendimiento de inferencia |
 
@@ -122,4 +123,12 @@ Sin modelo, Básico termina en Tamaño de Imagen y Todos continúa con las tarje
 
 El fork incluye el servidor gRPC del repositorio como proceso auxiliar. El interruptor abre únicamente 127.0.0.1, con puerto configurable, TLS, clave nueva en cada arranque y sin publicación por Bonjour. El auxiliar verifica la respuesta autenticada del método Echo antes de mostrar la dirección. Se comprobaron el inicio, la dirección, la parada desde el panel flotante y desde la tarjeta, y el cierre al desconectar la entrada del proceso.
 
-Falta incorporar HTTP y validar solicitudes de inferencia externas. Las pruebas del servidor usaron Echo sin generación. Las mediciones del proceso principal no incluyen la memoria privada del auxiliar.
+En 0.25 quedaban pendientes HTTP y la validación de inferencias externas. Las pruebas del servidor usaron Echo sin generación. Las mediciones del proceso principal no incluyen la memoria privada del auxiliar.
+
+## Servidor HTTP y monitor de procesos · 0.26
+
+Se contrastó el selector de protocolos con las dos pestañas observadas en Draw Things. El servidor HTTP del fork usa SwiftNIO y DrawThingsCLILib en un proceso separado. Se tomaron como referencia las rutas y los formatos de Libraries/HTTPAPIServer y los nombres alternativos de Libraries/Invocation. Se optó por autenticación Bearer, una sola imagen por petición y referencias explícitas para evitar usar contenido del proyecto abierto.
+
+Las pruebas con catálogo temporal vacío verificaron las dos rutas GET, las respuestas 422 para solicitudes incompletas de ambas rutas POST y el cierre de los puertos de los dos protocolos. Con un PNG sintético se validaron la lectura de la imagen, la fuerza, el tamaño, el rechazo de modelos de video y los argumentos sin descargas. No se ejecutó la generación de una imagen final ni se probaron clientes externos de terceros.
+
+Se verificaron visualmente las lecturas de memoria de los procesos auxiliares en reposo. Se comprobó por separado el cálculo de intervalos con índices sintéticos, incluidos saltos y cambios de pasada. Falta contrastar tiempos y consumos durante una inferencia real.

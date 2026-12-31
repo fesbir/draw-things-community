@@ -24,7 +24,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/VideoWorkspace/{Workflow,ImageSize,Presets,PromptTools,Performance,RunMetrics,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -145,3 +145,19 @@ python3 Apps/VideoWorkspaceTests/ServerChecks.py .build/release/gRPCServerCLI
 La prueba inicia el servicio con una carpeta temporal vacía, comprueba el Echo autenticado y verifica el cierre del puerto cuando se corta la entrada del proceso. No solicita inferencias.
 
 El servicio se inicia manualmente en Avanzado o Todos. Seleccionar un puerto disponible entre 1024 y 65535 y activar Habilitar. El servidor escucha en 127.0.0.1 con TLS. Usar un cliente compatible con los certificados de Draw Things y configurar su secreto compartido con Copiar clave de sesión. La clave cambia en cada inicio. Los clientes autorizados pueden solicitar inferencias al motor. El proceso utiliza la carpeta de modelos del momento de la conexión. No se anuncian servicios por Bonjour y la carga de archivos del cliente está desactivada. Para volver a generar desde el panel, detener el servidor con el interruptor o el botón de parada de la barra flotante. No dejarlo activo si no se utiliza.
+
+## Servidor local HTTP
+
+Seleccionar HTTP en Avanzado o Todos antes de habilitar el servidor. El puerto propuesto es 7860. Solo se escucha en 127.0.0.1. Las solicitudes requieren la cabecera Authorization con el esquema Bearer y la clave temporal de la tarjeta. Enviar JSON y cerrar la conexión tras cada respuesta. La prueba local, con el servidor de la carpeta de compilación y un catálogo vacío, se ejecuta con
+
+```sh
+python3 Apps/VideoWorkspaceTests/ServerChecks.py .build/release/VideoWorkspace --http
+```
+
+- GET / y GET /sdapi/v1/options devuelven las dimensiones, los pasos, los modelos de imagen disponibles con sus componentes y los ajustes de muestreo definidos al iniciar el servicio. No se incluyen las descripciones ni los archivos del proyecto.
+- POST /sdapi/v1/txt2img necesita prompt y un modelo de imagen instalado identificado por model, salvo que se seleccionara uno al iniciar el servidor.
+- POST /sdapi/v1/img2img necesita además una imagen en init_images, codificada en base64 con las mismas dimensiones que la solicitud. Admite strength o denoising_strength.
+- Parámetros opcionales comunes incluyen negative_prompt, width, height, steps, seed, cfg_scale o guidance_scale, sampler_name o sampler_index, clip_skip, shift y restore_faces. Las dimensiones son múltiplos de 64 entre 128 y 4096. El cuerpo se limita a 32 MiB. Se procesa una imagen por solicitud, de una en una. El resultado se entrega en images como PNG en base64.
+- Este subconjunto no admite lotes, máscaras, LoRA ni controles por HTTP. Los clientes deben enviar su propia referencia. La API no recupera el lienzo abierto ni añade resultados al historial. Para aplicar un cambio en los ajustes iniciales hay que reiniciar el servicio.
+
+El monitor del panel derecho separa los contadores de la app y del proceso auxiliar. Metal, huella y RSS pueden solaparse. Los intervalos miden avisos consecutivos de una misma pasada. Las pruebas sin inferencia comprueban el transporte y el estado en reposo. Los argumentos y el reloj se comprueban en Checks.swift con entradas sintéticas.

@@ -421,6 +421,7 @@ let package = Package(
       ],
       path: "Libraries/GRPC/ServerConfigurationRewriter/Sources"
     ),
+    .target(name: "WorkspaceTelemetry", path: "Apps/WorkspaceTelemetry"),
     .target(
       name: "GRPCServer",
       dependencies: [
@@ -484,6 +485,7 @@ let package = Package(
     .executableTarget(
       name: "gRPCServerCLI",
       dependencies: [
+        .target(name: "WorkspaceTelemetry", condition: .when(platforms: [.macOS])),
         "BinaryResources",
         "DataModels",
         "GRPCControlPanelModels",
@@ -990,6 +992,11 @@ if FileManager.default.fileExists(atPath: localCodePath) {
 #if os(macOS)
   package.products.append(.executable(name: "VideoWorkspace", targets: ["VideoWorkspace"]))
   package.targets.append(.executableTarget(
-    name: "VideoWorkspace", dependencies: ["DrawThingsCLILib", "ImageGenerator"],
+    name: "VideoWorkspace", dependencies: [
+      "DrawThingsCLILib", "ImageGenerator", "WorkspaceTelemetry",
+      .product(name: "NIOCore", package: "swift-nio"),
+      .product(name: "NIOPosix", package: "swift-nio"),
+      .product(name: "NIOHTTP1", package: "swift-nio"),
+    ],
     path: "Apps/VideoWorkspace"))
 #endif

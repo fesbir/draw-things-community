@@ -144,7 +144,7 @@ extension Workspace {
             tab = 1
             showLeft = true
           } label: {
-            Label(server.ready ? "gRPC · \(String(server.port))" : "gRPC…",systemImage:"network")
+            Label(server.transport.rawValue + (server.ready ? " · " + String(server.port) : "…"),systemImage:"network")
           }.buttonStyle(.plain).help("Abrir configuración del servidor local")
           icon("stop.circle","Detener servidor local") { session.stopService() }.disabled(server.stopping)
         } else {

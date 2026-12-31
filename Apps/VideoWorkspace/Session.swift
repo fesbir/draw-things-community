@@ -33,7 +33,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
 
 @MainActor final class Session: ObservableObject {
   @Published var service: WorkspaceService?
-  @Published var servicePort = "7859"
+  @Published var serviceProtocol = ServiceProtocol.grpc
+  @Published var servicePort = ServiceProtocol.grpc.defaultPort
   @Published var serviceError = ""
   @Published var installed: [Checkpoint] = []
   @Published var effects: [DrawThingsCLI.WorkspaceModel] = []
