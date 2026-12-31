@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.49 | Diferencias pendientes |
+| Área | Video Workspace 0.50 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
@@ -309,3 +309,13 @@ La barra del editor adapta la cantidad de accesos directos al espacio disponible
 Se comprobaron las reglas de invalidación con pruebas de Swift y la sesión con vistas fuera de pantalla. Los textos del editor son datos de prueba. Falta contrastar la interacción con el intérprete en una ventana activa y validar los demás modelos de análisis.
 
 Computer Use mostró en el original el interruptor de CLIP, tres pestañas y la versión Lienzo borrado. En una copia firmada y aislada de 0.49 se verificó en una ventana real que al ocultar herramientas aparecen Abrir imagen y Pegar imagen en la barra del editor. Al restaurar el panel se conserva el menú Opciones de texto. ScreenCaptureKit no permitió verificar el desplegable abierto. Se revisaron imágenes de SwiftUI a 760 × 580, 987 × 660 y 1024 × 768.
+
+## 0.50 · Historial de texto por rama y menú Imagen
+
+En Draw Things, Computer Use confirmó la orden Generar del menú Imagen. Video Workspace comparte la acción y la confirmación de lotes con el botón del panel. No se le asigna un atajo nuevo. El menú Opciones de texto de la copia de prueba mostró las ocho acciones de imagen, importación de texto, intercambio, guardado y vaciado que quedaron pendientes en 0.49.
+
+Al abrir un proyecto o cambiar de versión, el deslizador reconstruye las últimas cien parejas distintas consecutivas de descripciones siguiendo los padres de la versión elegida. No incorpora hermanos ni versiones posteriores. Se siguen conservando en memoria las pulsaciones agrupadas durante la edición. El historial que se recupera en disco corresponde a versiones guardadas y ediciones importadas.
+
+El lector SQLite recupera el segmento asociado a cada versión con imagen y los segmentos contiguos de la última rama en proyectos de solo texto, hasta el límite del deslizador. Los proyectos completos pueden contener texto intermedio. Exportar una sola versión o duplicarla omite esas ediciones. Falta reconstruir los saltos entre segmentos sin imagen intermedia en proyectos mixtos y contrastar la posición de lectura guardada por el original.
+
+La prueba nativa de 0.50 mostró Generar desactivado con catálogo vacío. La sesión de SwiftUI restauró dos versiones y volvió a la inicial sin incorporar el texto de la posterior. Las pruebas de SQLite verificaron segmentos de texto positivo y negativo, rangos UTF-16 con emoji, precedencia de la descripción explícita y ausencia de duplicados al compartir cursor. El archivo portátil conservó la rama activa al reasignar identificadores.

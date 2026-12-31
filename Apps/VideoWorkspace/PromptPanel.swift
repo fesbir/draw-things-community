@@ -136,14 +136,17 @@ extension Workspace {
     }.buttonStyle(.plain).help(label).accessibilityLabel(label)
   }
 
+  func requestGeneration() {
+    guard session.canStart, !session.transferring else { return }
+    if (flow.repetitions ?? 1) > 1 { batchConfirmation = true }
+    else { session.start() }
+  }
+
   private var generateControls: some View {
     let count = flow.repetitions ?? 1
     let label = flow.mode == .still ? "Generar imagen" : "Generar video"
     return HStack(spacing:0) {
-      Button {
-        if count > 1 { batchConfirmation = true }
-        else { session.start() }
-      } label: {
+      Button(action:requestGeneration) {
         Image(systemName:"sparkles").frame(width:35,height:30).contentShape(Rectangle())
       }.buttonStyle(.plain).disabled(!session.canStart).accessibilityLabel(label).help(label)
       Divider().frame(height:30)
@@ -216,7 +219,7 @@ extension Workspace {
           HistorySlider(session:session).disabled(session.running)
         } else {
           PromptEditor(session:session,negative:$negative,height:clampedHeight(clampedHeight(editorHeight)+resizing),
-            history:$textHistory).id(flow.id).disabled(session.running)
+            history:$session.textHistory).id(flow.id).disabled(session.running)
         }
       }
       if !session.running && !tools && !compact && session.status != "Listo" {

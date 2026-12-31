@@ -53,22 +53,25 @@ def node(line, time, seed, image, positioned=False, frame=None):
     return b.Output()
 
 
-def textnode():
+def textnode(start=0, negative_edit=False):
     b = flatbuffers.Builder(256)
-    before = b.CreateString("🌙 verde")
-    after = b.CreateString("azul")
+    before = b.CreateString("🌙 azul" if negative_edit else "🌙 verde")
+    after = b.CreateString("nubes" if negative_edit else "azul")
     negative = b.CreateString("niebla")
     b.StartObject(3)
+    b.PrependInt8Slot(0, int(negative_edit), 0)
     b.PrependUOffsetTRelativeSlot(2, after, 0)
     b.Prep(4, 8)
-    b.PrependInt32(5)
-    b.PrependInt32(3)
+    b.PrependInt32(6 if negative_edit else 5)
+    b.PrependInt32(0 if negative_edit else 3)
     b.PrependStructSlot(1, b.Offset(), 0)
     change = b.EndObject()
     b.StartVector(4, 1, 4)
     b.PrependUOffsetTRelative(change)
     changes = b.EndVector()
     b.StartObject(6)
+    b.PrependInt64Slot(1, start, 0)
+    b.PrependInt64Slot(2, start, 0)
     b.PrependUOffsetTRelativeSlot(3, before, 0)
     b.PrependUOffsetTRelativeSlot(4, negative, 0)
     b.PrependUOffsetTRelativeSlot(5, changes, 0)
@@ -176,6 +179,8 @@ if __name__ == "__main__":
         flow = entries[1503]["flow"]
         assert flow["prompt"] == "direct" and flow["negative"] == "niebla"
         assert entries[1]["flow"]["prompt"] == "🌙 azul"
+        assert entries[1]["promptEdits"] == [dict(positive="🌙 verde", negative="niebla")]
+        assert all("promptEdits" not in entries[i] for i in (2, 1503))
         assert (flow["width"], flow["height"], flow["steps"], flow["sampler"]) == (512, 768, 8, 2)
         assert flow["adapters"] == {"adapter.ckpt": 0.0625}
         assert flow["image"] == entries[1503]["output"]
@@ -220,4 +225,17 @@ if __name__ == "__main__":
         db.commit()
         db.close()
         run("Broken", False)
+        db = sqlite3.connect(source)
+        db.execute("DELETE FROM tensorhistorynode")
+        db.execute("INSERT INTO texthistorynode VALUES(NULL,0,1,?)", (textnode(1, True),))
+        db.commit()
+        db.close()
+        only = run("Text.vwproject", True)["entries"]
+        assert len(only) == 1
+        assert only[0]["flow"]["prompt"] == "🌙 azul" and only[0]["flow"]["negative"] == "nubes"
+        assert only[0]["promptEdits"] == [
+            dict(positive="🌙 verde", negative="niebla"),
+            dict(positive="🌙 azul", negative="niebla"),
+        ]
+        print("Native positive and negative text segments OK")
         print("SQLite import, branches, UTF-16, prompts, settings, LoRA, tensor PNG, WAL and corruption checks OK")

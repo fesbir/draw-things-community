@@ -11,6 +11,7 @@ struct CanvasCommands:FocusedValueKey {
   let fit:(Int)->Void
   let copy:()->Void
   let paste:()->Void
+  let generate:(()->Void)?
 }
 
 extension FocusedValues {
@@ -23,6 +24,9 @@ extension FocusedValues {
 private struct CanvasMenu:Commands {
   @FocusedValue(\.canvasCommands) var canvas
   var body:some Commands {
+    CommandMenu("Imagen") {
+      Button("Generar") { canvas?.generate?() }.disabled(canvas?.generate == nil)
+    }
     CommandGroup(after:.toolbar) {
       Divider()
       Group {
@@ -93,7 +97,6 @@ struct Workspace: View {
   @ViewState var colorPoint: CGPoint?
   @ViewState var selectedFlow: Workflow?
   @ViewState var selectionMessage = ""
-  @ViewState var textHistory = PromptHistory(PromptPair(positive:"",negative:""))
   @ViewState var tools = true
   @ViewState var draft: Workflow.Stroke?
   @ViewState var brush = BrushMode.move

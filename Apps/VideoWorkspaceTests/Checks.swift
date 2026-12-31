@@ -250,6 +250,30 @@ import Metal
     let original = PromptPair(positive:"mountains",negative:"fog")
     let styled = PromptStyle.presets[0].apply(to:original)
     precondition(styled.positive.contains("mountains") && styled.negative.contains("fog"))
+    do {
+      var project = Workflow.emptyCanvas()
+      project.texts = original
+      var first = Revision(flow:project)
+      let earlier = PromptPair(positive:"antes",negative:"")
+      first.promptEdits = [earlier]
+      project.texts = styled
+      let second = Revision(flow:project,parent:first.id)
+      project.prompt = "other branch"
+      let sibling = Revision(flow:project,parent:first.id)
+      let history = ProjectHistory([sibling,second,first],project:project.id)
+      let slider = history.prompts(at:second.id,current:styled)
+      precondition(slider.items == [earlier,original,styled] && slider.index == 2)
+      precondition(history.prompts(at:first.id,current:original).items == [earlier,original])
+      precondition(history.prompts(at:nil,current:original).items == [original])
+      precondition(first.standalone.promptEdits == nil && first.duplicate(named:"copy").promptEdits == nil)
+      let store = RevisionStore(folder:dir.appendingPathComponent("Text"))
+      let output = dir.appendingPathComponent("Drafts.vwproject")
+      try ProjectArchive(active:second.id,entries:[sibling,second,first]).export(to:output)
+      let archive = try ProjectArchive.load(from:output,models:dir,store:store)
+      let reopened = ProjectHistory(archive.entries,project:archive.entries[0].flow.id)
+      precondition(reopened.prompts(at:archive.active,current:styled).items == slider.items)
+      print("Text branches and portable archive OK")
+    }
     var timeline = PromptHistory(original)
     timeline.append(styled)
     timeline.append(styled)

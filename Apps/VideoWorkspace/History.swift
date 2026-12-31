@@ -12,6 +12,8 @@ struct Revision: Identifiable, Codable {
   var action: String?
   var initial: Bool?
   var clip:ClipFrame?
+  // Intermediate text states between this revision and its parent, oldest first.
+  var promptEdits: [PromptPair]?
   var isGeneration: Bool { output != nil && action != "Renombrado" && action != "Duplicado" }
 
   // Exporting one still must not include the soundtrack of the entire clip.
@@ -19,6 +21,7 @@ struct Revision: Identifiable, Codable {
     var result = self
     result.parent = nil
     result.clip = nil
+    result.promptEdits = nil
     return result
   }
 
@@ -155,6 +158,23 @@ struct ProjectHistory {
       node = entry.parent
     }
     return result
+  }
+
+  func prompts(at id:UUID?, current:PromptPair) -> PromptHistory {
+    // Branch siblings and later revisions must never appear in the text slider.
+    var reversed = [current]
+    for entry in ancestry(of:id) {
+      if entry.flow.texts != reversed.last { reversed.append(entry.flow.texts) }
+      if reversed.count == 100 { break }
+      for pair in (entry.promptEdits ?? []).reversed() where pair != reversed.last {
+        reversed.append(pair)
+        if reversed.count == 100 { break }
+      }
+      if reversed.count == 100 { break }
+    }
+    var history = PromptHistory(reversed.removeLast())
+    for pair in reversed.reversed() { history.append(pair) }
+    return history
   }
 
   func gallery(_ filter: RevisionFilter) -> [Revision] {

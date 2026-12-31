@@ -251,7 +251,9 @@ extension Workspace {
     }
     .focusedSceneValue(\.canvasCommands,CanvasCommands(
       scale:{ session.zoom = min(6,max(0.1,session.zoom*$0)) },
-      fit:{ resetZoom($0) },copy:copyLocation,paste:pasteLocation))
+      fit:{ resetZoom($0) },copy:copyLocation,paste:pasteLocation,
+      generate:session.canStart && !session.transferring && !session.browsing && !configurationOpen
+        ? requestGeneration : nil))
     .modifier(PhotoSelection(presented:$pickingPhoto) { importData($0,as:photoDestination) })
     .task(id:flow.clipFiles()) {
       let sources = flow.clipFiles()
@@ -284,20 +286,19 @@ extension Workspace {
     .onChange(of: session.flow.id) { _ in
       draft = nil
       brush = .move
-      textHistory = PromptHistory(flow.texts)
       negative = !flow.negative.isEmpty
       if !flow.texts.empty { tools = false }
     }
     .onChange(of: flow.negative) { text in
       if !text.isEmpty { negative = true; tools = false; compact = false }
     }
-    .onChange(of: tools) { _ in endSelection(); draft = nil; brushOptions = false; textHistory.append(flow.texts) }
+    .onChange(of: tools) { _ in endSelection(); draft = nil; brushOptions = false; session.textHistory.append(flow.texts) }
     .onChange(of: flow) { value in
       if selectingColor, let selectedFlow, value != selectedFlow { endSelection() }
     }
     .onChange(of: session.showingResult) { shown in if shown { endSelection() } }
     .onChange(of: session.running) { running in if running { endSelection() } }
-    .onChange(of: compact) { _ in endSelection(); draft = nil; textHistory.append(flow.texts) }
+    .onChange(of: compact) { _ in endSelection(); draft = nil; session.textHistory.append(flow.texts) }
     .onChange(of: session.flow.mode) { _ in draft = nil; brush = .move }
     .onChange(of: session.flow.image) { url in
       session.image = url.flatMap { NSImage(contentsOf: $0) }

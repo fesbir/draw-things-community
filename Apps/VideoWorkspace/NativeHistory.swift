@@ -58,15 +58,19 @@ private struct HistoryBuffer {
     guard n <= 512, start + 4*n <= data.count else { throw Self.invalid }
     return try (0..<n).map { try Self(data,at:start+4*$0) }
   }
-  func texts(until edit:Int64? = nil) throws -> PromptPair? {
+  func texts(until edit:Int64? = nil) throws -> [PromptPair]? {
     let changes = try rows(5)
     let first = try long(2)
     guard first >= 0, first < Int64.max-512 else { throw Self.invalid }
+    if let edit, edit < first { return nil }
     let count = (edit ?? (first + Int64(changes.count))) - first
     guard count >= 0, count <= changes.count else { return nil }
     var pair = PromptPair(positive:try string(3) ?? "",negative:try string(4) ?? "")
+    var history = [pair]
     for change in changes.prefix(Int(count)) {
-      let negative = try change.byte(0) == 1
+      let kind = try change.byte(0)
+      guard kind <= 1 else { throw Self.invalid }
+      let negative = kind == 1
       let text = (negative ? pair.negative : pair.positive) as NSString
       guard let pos = try change.field(1) else { throw Self.invalid }
       let start = Int(try Self.read(data,pos,UInt32.self))
@@ -75,8 +79,10 @@ private struct HistoryBuffer {
       let result = text.replacingCharacters(in:NSRange(location:start,length:size),with:try change.string(2) ?? "")
       guard result.utf8.count <= 256_000 else { throw Self.invalid }
       if negative { pair.negative = result } else { pair.positive = result }
+      history.append(pair)
+      if history.count > 100 { history.removeFirst() }
     }
-    return pair
+    return history
   }
 }
 
@@ -219,10 +225,21 @@ struct NativeHistory:Codable,LocalImportRequest {
     var warnings = Set<String>()
     var textIndex = [Int64:[HistoryBuffer]]()
     for text in texts { textIndex[try text.long(0),default:[]].append(text) }
-    if rows.isEmpty, let text = texts.last, let pair = try text.texts() {
+    if rows.isEmpty, let text = texts.last, let newest = try text.texts() {
       var w = Workflow.emptyCanvas()
-      w.id = project; w.name = title; w.texts = pair
-      entries.append(Revision(flow:w,action:"Texto importado"))
+      w.id = project; w.name = title; w.texts = newest[newest.count-1]
+      var trail = newest
+      // Only join contiguous segments from the same lineage.
+      var start = try text.long(2)
+      for segment in (textIndex[try text.long(0)] ?? []).dropLast().reversed() {
+        guard start > 0, trail.count < 100, let earlier = try segment.texts(until:start),
+          earlier.last == trail.first else { break }
+        trail = Array((Array(earlier.dropLast()) + trail).suffix(100))
+        start = try segment.long(2)
+      }
+      var entry = Revision(flow:w,action:"Texto importado")
+      if trail.count > 1 { entry.promptEdits = Array(trail.dropLast()) }
+      entries.append(entry)
     }
     struct Key:Hashable { let lineage:Int64; let time:Int64 }
     struct Plane {
@@ -268,19 +285,23 @@ struct NativeHistory:Codable,LocalImportRequest {
     var parents = [Key:UUID](), latest = [Int64:UUID]()
     var active:UUID?, highest:Int64 = -1
     var bytes = 0
+    var priorText = [UUID:(line:Int64,edit:Int64)]()
     for row in rows {
       let line = try row.long(0), time = try row.long(1)
       guard line >= 0, time >= 0 else { throw HistoryBuffer.invalid }
       var w = try configuration(row)
       w.name = title; w.id = project
       let edit = try row.long(12,-1), textLine = try row.long(13,-1)
-      var pair:PromptPair?
+      var trail = [PromptPair]()
+      var firstEdit:Int64 = 0
       if edit >= 0 {
         let candidates = textIndex[textLine] ?? (textLine < 0 ? texts : [])
         if let segment = try candidates.last(where:{ try $0.long(2) <= edit }) {
-          pair = try segment.texts(until:edit)
+          trail = try segment.texts(until:edit) ?? []
+          firstEdit = edit - Int64(trail.count) + (trail.isEmpty ? 0 : 1)
         }
       }
+      let pair = trail.last
       let positive = try row.string(98), negative = try row.string(99)
       w.prompt = positive ?? pair?.positive ?? ""
       w.negative = negative ?? pair?.negative ?? ""
@@ -338,6 +359,23 @@ struct NativeHistory:Codable,LocalImportRequest {
       }
       let parent = parents[Key(lineage:line,time:time-1)] ?? latest[time-1]
       var entry = Revision(flow:w,output:result,parent:parent,action:action)
+      if textLine >= 0, !trail.isEmpty {
+        let previous = parent.flatMap { priorText[$0] }
+        if let previous, previous.line == textLine, previous.edit >= firstEdit {
+          // The parent already owns all edits through its cursor.
+          let drop = previous.edit >= edit ? trail.count : Int(previous.edit-firstEdit+1)
+          trail = Array(trail.dropFirst(drop))
+        }
+        if trail.last == w.texts { trail.removeLast() }
+        if !trail.isEmpty {
+          entry.promptEdits = Array(trail.suffix(99))
+          for text in entry.promptEdits ?? [] {
+            bytes += text.positive.utf8.count + text.negative.utf8.count
+          }
+          guard bytes <= ProjectArchive.limit else { throw CocoaError(.fileReadTooLarge) }
+        }
+        priorText[entry.id] = (textLine,edit)
+      }
       let clipID = try row.long(100,-1)
       if clipID >= 0 {
         if var clip = clips[clipID] {

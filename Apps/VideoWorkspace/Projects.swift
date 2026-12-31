@@ -9,9 +9,9 @@ extension Workspace {
 
   private func choosePrompt(_ text:String) {
     guard !session.running else { return }
-    textHistory.append(flow.texts)
+    session.textHistory.append(flow.texts)
     session.flow.prompt = text
-    textHistory.append(flow.texts)
+    session.textHistory.append(flow.texts)
     tools = false
     compact = false
     negative = !flow.negative.isEmpty

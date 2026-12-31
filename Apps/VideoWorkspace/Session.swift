@@ -218,6 +218,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     if keepBranch { timelineHead = head }
   }
 
+  @Published var textHistory = PromptHistory(PromptPair(positive:"",negative:""))
   @Published var canvasEpoch = UUID() {
     didSet { invalidateAnalysis(.image) }
   }
@@ -228,6 +229,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     timelineHead = currentRevision
     redoStrokes = []
     flow = next
+    textHistory = history.prompts(at:currentRevision,current:next.texts)
     if catalog.isEmpty || loadedDirectory != next.models { reload(next.models) }
     else if let current = catalog.first(where:{ $0.file == next.model }) { flow.checkpoint = current }
     prepareInitialRevision()
