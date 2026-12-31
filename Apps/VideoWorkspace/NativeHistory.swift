@@ -299,7 +299,16 @@ struct NativeHistory:Codable,LocalImportRequest {
     extras.refinerModel = try row.string(45)
     extras.refinerStart = try row.real(55)
     extras.zeroNegativePrompt = try row.byte(54) != 0
+    extras.clipWeight = try row.real(37,1)
+    extras.negativePromptForImagePrior = try row.byte(38,1) != 0
+    extras.imagePriorSteps = try row.value(39,UInt32(5))
+    extras.motionScale = try row.value(60,UInt32(127))
+    extras.guidingFrameNoise = try row.real(61,0.02)
+    extras.startFrameGuidance = try row.real(62,1)
     extras.sharpness = try row.real(65)
+    extras.stage2Steps = try row.value(67,UInt32(10))
+    extras.stage2Guidance = try row.real(68,1)
+    extras.stage2Shift = try row.real(69,1)
     extras.stochasticSamplingGamma = try row.real(74,0.3)
     extras.t5TextEncoder = try row.byte(82,1) != 0
     extras.speedUpWithGuidanceEmbed = try row.byte(87,1) != 0

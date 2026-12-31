@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.64 | Diferencias pendientes |
+| Área | Video Workspace 0.65 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -18,7 +18,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia y entradas, descarga con confirmación, descarga HTTPS de SafeTensors, análisis e importación local | Mezcla de modelos, verificación de archivos sin huella publicada y pruebas de descarga y conversión con modelos completos |
 | LoRA | Etapas Auto, Base y Refinador, catálogo local y oficial, conversión, copia entre catálogos y papelera recuperable | Copia de decodificadores transparentes con comprobación estructural. Falta probar pesos reales y salida alfa por familia |
 | Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
-| Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor valida la combinación de entradas antes de la inferencia local de Control |
+| Parámetros | Ajustes de Stable Cascade, Kandinsky 2.1 y Stable Video Diffusion, 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor valida la combinación de entradas antes de la inferencia local de Control |
 | Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, editar bocetos de Control, borrar, deshacer, rehacer, seleccionar regiones contiguas por color, restringir trazos a la selección y enmascarar imágenes | Validar profundidad y edición regional con inferencia |
 | Archivos | Selector nativo de compartir y menús de Fotos, archivos y portapapeles para imagen, capa y máscara. Exportar la composición o recortar la región visible del lienzo en PNG | Sin validar la fototeca personal. Falta compartir con otras aplicaciones y contrastar el recorte en resultados de distinta proporción |
 | Zoom | Pellizco anclado en macOS 14 o superior, ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
@@ -438,3 +438,17 @@ Se verificaron las vistas nativas con entradas SDXL del catálogo e índices de 
 - La vista previa, el intercambio JSON y el lector de historial conservan los ajustes. La lectura del historial convierte bloques de 64 a píxeles.
 - Comprobación visual con SwiftUI a 1024 × 768 y tarjeta de 292 puntos. El original tenía el modelo desactivado, por lo que queda por comparar la tarjeta con un modelo activo.
 - Metal procesó guías sintéticas de uno y tres canales de 128 × 96 a 64 × 32, 192 × 128 y 128 × 96. Se comprobó la forma y una muestra constante. El backend de CPU de la operación de NNC no admite reducción. Queda por verificar la inferencia con modelos reales.
+
+## Controles según el modelo · 0.65
+
+Avanzado y Todos consultan la arquitectura del modelo en el catálogo. La vista previa de las configuraciones utiliza la misma selección.
+
+| Arquitectura | Ajustes | Valores iniciales del motor |
+| --- | --- | --- |
+| Stable Cascade, etapa C | Pasos, guía y desplazamiento de la etapa B, que sustituye a la corrección genérica de alta resolución | 10, 1 y 1 |
+| Kandinsky 2.1 | Pasos de la etapa previa, peso de CLIP y uso de la descripción negativa | 5, 100 % y activado |
+| Stable Video Diffusion | Movimiento, ruido de referencia y guía inicial | 127, 2 % y 1 |
+
+Los valores se pueden editar con teclado, flechas o deslizador. Restablecer la tarjeta elimina las excepciones de esa familia y conserva otros ajustes. El motor puede aplicar las recomendaciones del modelo al resolver las opciones omitidas.
+
+Se revisaron las tres vistas SwiftUI a 1024 × 768 y las tarjetas aisladas a 282 puntos. Se comprobó el intercambio JSON, los argumentos del motor y la independencia de las ramas de un historial SQLite sintético. Queda por contrastar el aspecto con cada modelo activo en el original y validar la inferencia.

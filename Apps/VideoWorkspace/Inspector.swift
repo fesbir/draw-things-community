@@ -247,7 +247,9 @@ extension Workspace {
   var advanced: some View {
     Group {
       if !flow.modelDisabled {
-        HighResolutionCard(session:session)
+        let family = ModelSampling(rawValue:session.baseVersion ?? "")
+        if let family { ModelSamplingCard(flow:$session.flow,family:family) }
+        if family != .cascade { HighResolutionCard(session:session) }
         RefinerCard(session:session)
       }
       AdvancedOutput(session:session)

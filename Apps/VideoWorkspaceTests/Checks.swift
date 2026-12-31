@@ -281,6 +281,30 @@ import Metal
       precondition(draft.firstPass == ImageSize(64,64))
       print("First pass sizing, strength and JSON round trip OK")
     }
+    do {
+      var draft = Workflow.emptyCanvas()
+      draft.select(Checkpoint(file:"base.ckpt",name:"Base",kind:"image"))
+      draft.extras = EngineOptions(clipSkip:2,clipWeight:0.75,guidingFrameNoise:0.125,
+        startFrameGuidance:2.5,negativePromptForImagePrior:false,motionScale:192,
+        imagePriorSteps:12,stage2Steps:22,stage2Guidance:3.25,stage2Shift:1.5)
+      let json = try Preset.exportSettings(draft)
+      var next = try Preset.exchange(json)[0].applying(to:Workflow.emptyCanvas(),checkpoint:draft.checkpoint)
+      let settings = try next.engineSettings()
+      precondition(settings["stage2Steps"] as? Int == 22 && settings["stage2Guidance"] as? Double == 3.25)
+      precondition(settings["stage2Shift"] as? Double == 1.5 && settings["clipWeight"] as? Double == 0.75)
+      precondition(settings["imagePriorSteps"] as? Int == 12 && settings["negativePromptForImagePrior"] as? Bool == false)
+      precondition(settings["motionScale"] as? Int == 192 && settings["guidingFrameNoise"] as? Double == 0.125)
+      precondition(settings["startFrameGuidance"] as? Double == 2.5)
+      ModelSampling.cascade.reset(&next)
+      precondition(next.extras?.stage2Steps == nil && next.extras?.imagePriorSteps == 12)
+      ModelSampling.kandinsky.reset(&next)
+      precondition(next.extras?.clipWeight == nil && next.extras?.motionScale == 192)
+      ModelSampling.svd.reset(&next)
+      precondition(next.extras?.motionScale == nil && next.extras?.clipSkip == 2)
+      draft.select(Checkpoint(file:"next.ckpt",name:"Other",kind:"image"))
+      precondition(draft.extras == nil && ModelSampling(rawValue:"v1") == nil)
+      print("Family controls, independent defaults and JSON round trip OK")
+    }
     var source = Workflow()
     source.prompt = "private text"
     source.image = dir.appendingPathComponent("private.png")

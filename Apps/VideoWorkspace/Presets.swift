@@ -302,3 +302,39 @@ struct EngineOptions: Codable, Equatable {
       && ["disabled","h264","h265","jpeg"].contains(compressionArtifacts ?? "disabled")
   }
 }
+
+// The same architecture check drives the inspector and the settings preview.
+enum ModelSampling:String, CaseIterable {
+  case cascade = "wurstchenStageC", kandinsky = "kandinsky21", svd = "svdI2v"
+
+  func reset(_ flow:inout Workflow) {
+    guard var options = flow.extras else { return }
+    switch self {
+    case .cascade:
+      options.stage2Steps = nil
+      options.stage2Guidance = nil
+      options.stage2Shift = nil
+    case .kandinsky:
+      options.imagePriorSteps = nil
+      options.clipWeight = nil
+      options.negativePromptForImagePrior = nil
+    case .svd:
+      options.motionScale = nil
+      options.guidingFrameNoise = nil
+      options.startFrameGuidance = nil
+    }
+    flow.extras = options == EngineOptions() ? nil : options
+  }
+
+  func summary(_ options:EngineOptions) -> String {
+    switch self {
+    case .cascade:
+      return "Etapa B · \(options.stage2Steps ?? 10) pasos · guía \((options.stage2Guidance ?? 1).formatted()) · desplazamiento \((options.stage2Shift ?? 1).formatted())"
+    case .kandinsky:
+      let negative = options.negativePromptForImagePrior ?? true
+      return "Etapa previa · \(options.imagePriorSteps ?? 5) pasos · CLIP \((options.clipWeight ?? 1).formatted(.percent)) · " + (negative ? "con descripción negativa" : "sin descripción negativa")
+    case .svd:
+      return "Movimiento \((options.motionScale ?? 127)) · ruido \((options.guidingFrameNoise ?? 0.02).formatted(.percent)) · guía inicial \((options.startFrameGuidance ?? 1).formatted())"
+    }
+  }
+}

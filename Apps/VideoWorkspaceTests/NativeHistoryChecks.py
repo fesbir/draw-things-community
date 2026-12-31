@@ -75,6 +75,15 @@ def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_lin
     b.PrependBoolSlot(23, bool(image), True)
     b.PrependUOffsetTRelativeSlot(30, adapters, 0)
     if refiner is not None:
+        b.PrependFloat32Slot(37, 0.75, 1)
+        b.PrependBoolSlot(38, False, True)
+        b.PrependUint32Slot(39, 12, 5)
+        b.PrependUint32Slot(60, 192, 127)
+        b.PrependFloat32Slot(61, 0.125, 0.02)
+        b.PrependFloat32Slot(62, 2.5, 1)
+        b.PrependUint32Slot(67, 22, 10)
+        b.PrependFloat32Slot(68, 3.25, 1)
+        b.PrependFloat32Slot(69, 1.5, 1)
         b.PrependBoolSlot(16, True, False)
         b.PrependUint16Slot(17, 4, 0)
         b.PrependUint16Slot(18, 6, 0)
@@ -249,6 +258,15 @@ if __name__ == "__main__":
         assert flow["adapterModes"]["adapter.ckpt"] == "refiner"
         assert flow["extras"]["refinerModel"] == "refiner.ckpt" and flow["extras"]["refinerStart"] == 0.625
         assert entries[2]["flow"]["adapterModes"]["adapter.ckpt"] == "all"
+        for key, expected, fallback in [
+            ("stage2Steps", 22, 10), ("stage2Guidance", 3.25, 1), ("stage2Shift", 1.5, 1),
+            ("clipWeight", 0.75, 1), ("negativePromptForImagePrior", False, True),
+            ("imagePriorSteps", 12, 5), ("motionScale", 192, 127),
+            ("guidingFrameNoise", 0.125, 0.02), ("startFrameGuidance", 2.5, 1)
+        ]:
+            assert flow["extras"][key] == expected, key
+            assert abs(entries[2]["flow"]["extras"][key] - fallback) < 1e-6, key
+        print("Cascade, Kandinsky and SVD history settings and defaults OK")
         assert flow["extras"]["hiresFix"] and flow["extras"]["hiresFixWidth"] == 256
         assert flow["extras"]["hiresFixHeight"] == 384 and flow["extras"]["hiresFixStrength"] == 0.625
         assert "hiresFixWidth" not in entries[2]["flow"]["extras"]

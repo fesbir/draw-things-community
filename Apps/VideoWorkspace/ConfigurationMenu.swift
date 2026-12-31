@@ -227,7 +227,10 @@ struct ConfigurationMenu: View {
       if let w = try? item.applying(to:session.flow,checkpoint:model,includeNegative:includeNegative) {
         Text("\(String(w.width)) × \(String(w.height))  ·  \(w.steps) pasos")
         if w.mode != .still { Text("\(w.frames) cuadros  ·  \(w.mode.rawValue)") }
-        if w.extras?.hiresFix == true, let first = w.firstPass {
+        let version = session.models.first { !$0.isAdapter && $0.file == w.model }?.version
+        let family = ModelSampling(rawValue:version ?? "")
+        if let family { Text(family.summary(w.extras ?? EngineOptions())).font(.caption) }
+        if family != .cascade, w.extras?.hiresFix == true, let first = w.firstPass {
           Text("Primera pasada  " + first.label)
           Text("Fuerza de la segunda pasada  " + (w.extras?.hiresFixStrength ?? 0.7).formatted(.percent))
         }
