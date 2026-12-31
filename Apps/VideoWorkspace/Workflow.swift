@@ -41,6 +41,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var models = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Models")
   var prompt = ""
   var negative = ""
+  var encoderPrompts:EncoderPrompts?
   var checkpoint = Checkpoint.initial
   var width = 384
   var height = 704
@@ -356,7 +357,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     if mode == .still { strength = previousStrength }
   }
   var validParameters: Bool {
-    guard boardValid, pose?.valid != false, palette?.valid != false, (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
+    guard encoderPrompts?.valid != false, boardValid, pose?.valid != false, palette?.valid != false, (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
       Self.seedRange.contains(seed), (1...100).contains(steps),
       imageSize.valid else { return false }
     guard (0...30).contains(shift ?? 1), (0...1).contains(strength ?? 1), (0...50).contains(guidance ?? 1),
@@ -382,6 +383,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     return mode != .voice || audio != nil
   }
   mutating func select(_ next: Checkpoint) {
+    if next.file != model { encoderPrompts = nil }
     repetitions = nil
     guidance = nil
     shift = nil
@@ -444,7 +446,7 @@ struct Workflow: Codable, Identifiable, Equatable {
       if mode == .joint { args.append("--experimental-joint-references") }
       if soundtrack, let audio { files.append(audio) }
     }
-    let config = try engineSettings()
+    let config = try inferenceSettings()
     if let file = extras?.refinerModel { files.append(models.appendingPathComponent(file)) }
     files += effectFiles.map { models.appendingPathComponent($0) }
     for control in [false,true] {

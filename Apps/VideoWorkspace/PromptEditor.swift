@@ -210,3 +210,67 @@ struct PromptEditor: View {
     }.onDisappear { pending?.cancel() }
   }
 }
+
+struct EncoderEditor:View {
+  @Binding var flow:Workflow
+  let encoders:[PromptEncoder]
+  @ViewState private var selection:PromptEncoder = .clipL
+
+  var body:some View {
+    let key = encoders.contains(selection) ? selection : encoders.first ?? .clipL
+    let enabled = flow.encoderPrompts?[key]?.enabled == true
+    VStack(alignment:.leading,spacing:10) {
+      Text("Descripciones por codificador").font(.headline)
+      if encoders.count > 1 {
+        Picker("Codificador",selection:$selection) {
+          ForEach(encoders) { encoder in
+            Text(encoder.title + (flow.encoderPrompts?[encoder]?.enabled == true ? " •" : "")).tag(encoder)
+          }
+        }.labelsHidden().pickerStyle(.segmented)
+      }
+      Toggle("Texto propio para " + key.title,isOn:Binding(get:{ enabled },set:{
+        flow.setEncoder(key,enabled:$0)
+      })).toggleStyle(InspectorSwitch()).well()
+      if enabled {
+        TextEditor(text:Binding(get:{ flow.encoderPrompts?[key]?.text ?? "" },set:{ text in
+          flow.encoderPrompts?[key]?.text = text
+        })).id(key).font(.system(size:13)).scrollContentBackground(.hidden)
+          .padding(6).frame(height:96).background(.white,in:RoundedRectangle(cornerRadius:8))
+          .accessibilityLabel("Descripción de " + key.title)
+        Button("Copiar descripción positiva") { flow.encoderPrompts?[key]?.text = flow.prompt }
+          .disabled(flow.encoderPrompts?[key]?.text == flow.prompt)
+        if flow.encoderPrompts?[key]?.text.isEmpty == true {
+          Text("Este codificador recibirá un texto vacío.").foregroundStyle(.orange).font(.caption)
+        }
+        if flow.encoderPrompts?.valid == false {
+          Text("Cada texto admite hasta 256 000 bytes.").foregroundStyle(.red).font(.caption)
+        }
+      } else {
+        Text("Usa la descripción positiva. Activa el texto propio para editarlo de forma independiente.")
+          .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+      }
+      Text("Los textos se guardan con el proyecto y se excluyen al compartir ajustes.")
+        .foregroundStyle(.secondary).font(.caption).fixedSize(horizontal:false,vertical:true)
+    }
+  }
+}
+
+struct EncoderButton:View {
+  @Binding var flow:Workflow
+  let encoders:[PromptEncoder]
+  @ViewState private var visible = false
+
+  var body:some View {
+    let active = encoders.filter { flow.encoderPrompts?[$0]?.enabled == true }
+    Button { visible.toggle() } label: {
+      Image(systemName:"textformat.abc").frame(width:26,height:24)
+        .foregroundStyle(active.isEmpty ? Color.secondary : Color.orange)
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain).help("Descripciones por codificador")
+      .accessibilityLabel("Descripciones por codificador")
+      .accessibilityValue(active.map(\.title).joined(separator:", "))
+      .popover(isPresented:$visible,arrowEdge:.top) {
+        EncoderEditor(flow:$flow,encoders:encoders).frame(width:282).padding(14)
+      }
+  }
+}

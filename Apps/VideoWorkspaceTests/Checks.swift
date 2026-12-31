@@ -305,6 +305,48 @@ import Metal
       precondition(draft.extras == nil && ModelSampling(rawValue:"v1") == nil)
       print("Family controls, independent defaults and JSON round trip OK")
     }
+    do {
+      var draft = Workflow.emptyCanvas()
+      draft.models = dir
+      draft.select(Checkpoint(file:"encoders.ckpt",name:"Encoders",kind:"image"))
+      try Data().write(to:dir.appendingPathComponent(draft.model))
+      draft.prompt = "Original"
+      precondition(PromptEncoder.supported("sd3") == [.clipL,.openClipG])
+      precondition(PromptEncoder.supported("hiDreamI1") == PromptEncoder.allCases)
+      precondition(PromptEncoder.supported("flux1") == [.clipL] && PromptEncoder.supported("v1").isEmpty)
+      for key in PromptEncoder.allCases {
+        draft.setEncoder(key,enabled:true)
+        precondition(draft.encoderPrompts?[key]?.text == "Original")
+        draft.encoderPrompts?[key]?.text = "private-" + key.title
+      }
+      draft.setEncoder(.openClipG,enabled:false)
+      draft.prompt = "Updated"
+      let args = try draft.arguments(output:dir.appendingPathComponent("unused.png"))
+      let data = Data(args[args.firstIndex(of:"--config-json")!+1].utf8)
+      let config = try JSONSerialization.jsonObject(with:data) as! [String:Any]
+      precondition(config["clipLText"] as? String == "private-CLIP-L" && config["separateClipL"] as? Bool == true)
+      precondition(config["openClipGText"] == nil && config["separateOpenClipG"] as? Bool == false)
+      precondition(config["t5Text"] as? String == "private-T5" && config["separateT5"] as? Bool == true)
+      let preset = try Preset(draft,name:"Settings")
+      for bytes in [preset.settings,try Preset.exportSettings(draft)] {
+        let json = String(decoding:bytes,as:UTF8.self)
+        precondition(!json.contains("private-") && !json.contains("separateClipL") && !json.contains("encoderPrompts"))
+      }
+      let restored = try preset.applying(to:draft,checkpoint:draft.checkpoint)
+      precondition(restored.encoderPrompts == draft.encoderPrompts)
+      let revision = Revision(flow:draft,initial:true)
+      let target = dir.appendingPathComponent("Encoders.vwproject")
+      try ProjectArchive(active:revision.id,entries:[revision]).export(to:target)
+      let project = try ProjectArchive.load(from:target,models:dir,store:RevisionStore(folder:dir.appendingPathComponent("EncodersStore")))
+      precondition(project.entries.first?.flow.encoderPrompts == draft.encoderPrompts)
+      draft.setEncoder(.openClipG,enabled:true)
+      precondition(draft.encoderPrompts?.openClipG?.text == "private-OpenCLIP-G")
+      draft.encoderPrompts?.clipL?.text = String(repeating:"x",count:256001)
+      precondition(!draft.validParameters)
+      draft.select(.disabled)
+      precondition(draft.encoderPrompts == nil)
+      print("Encoder overrides, arguments, privacy and project round trip OK")
+    }
     var source = Workflow()
     source.prompt = "private text"
     source.image = dir.appendingPathComponent("private.png")

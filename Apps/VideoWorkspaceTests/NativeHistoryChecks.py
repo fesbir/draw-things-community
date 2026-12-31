@@ -15,6 +15,8 @@ def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_lin
     b = flatbuffers.Builder(1024)
     model = b.CreateString("sample.ckpt")
     prompt = b.CreateString("direct")
+    clip_text = b.CreateString("cielo 🌙")
+    open_text = b.CreateString("saved draft")
     name = b.CreateString("adapter.ckpt")
     refiner = b.CreateString("refiner.ckpt") if seed == 1503 else None
     b.StartObject(3)
@@ -75,6 +77,10 @@ def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_lin
     b.PrependBoolSlot(23, bool(image), True)
     b.PrependUOffsetTRelativeSlot(30, adapters, 0)
     if refiner is not None:
+        b.PrependBoolSlot(83, True, False)
+        b.PrependUOffsetTRelativeSlot(84, clip_text, 0)
+        b.PrependUOffsetTRelativeSlot(86, open_text, 0)
+        b.PrependBoolSlot(95, True, False)
         b.PrependFloat32Slot(37, 0.75, 1)
         b.PrependBoolSlot(38, False, True)
         b.PrependUint32Slot(39, 12, 5)
@@ -267,6 +273,13 @@ if __name__ == "__main__":
             assert flow["extras"][key] == expected, key
             assert abs(entries[2]["flow"]["extras"][key] - fallback) < 1e-6, key
         print("Cascade, Kandinsky and SVD history settings and defaults OK")
+        assert flow["encoderPrompts"] == {
+            "clipL": {"text": "cielo 🌙", "enabled": True},
+            "openClipG": {"text": "saved draft", "enabled": False},
+            "t5": {"text": "", "enabled": True},
+        }
+        assert "encoderPrompts" not in entries[2]["flow"]
+        print("Separate encoder text, empty override and inactive drafts OK")
         assert flow["extras"]["hiresFix"] and flow["extras"]["hiresFixWidth"] == 256
         assert flow["extras"]["hiresFixHeight"] == 384 and flow["extras"]["hiresFixStrength"] == 0.625
         assert "hiresFixWidth" not in entries[2]["flow"]["extras"]

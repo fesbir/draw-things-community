@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.65 | Diferencias pendientes |
+| Área | Video Workspace 0.66 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -22,7 +22,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, editar bocetos de Control, borrar, deshacer, rehacer, seleccionar regiones contiguas por color, restringir trazos a la selección y enmascarar imágenes | Validar profundidad y edición regional con inferencia |
 | Archivos | Selector nativo de compartir y menús de Fotos, archivos y portapapeles para imagen, capa y máscara. Exportar la composición o recortar la región visible del lienzo en PNG | Sin validar la fototeca personal. Falta compartir con otras aplicaciones y contrastar el recorte en resultados de distinta proporción |
 | Zoom | Pellizco anclado en macOS 14 o superior, ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
-| Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, galería de tres columnas y deslizador por rama. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
+| Herramientas | Textos positivos por codificador, referencias, capas, métricas, miniaturas, árbol, filtro de resultados, galería de tres columnas y deslizador por rama. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
 | Análisis local | Intérpretes Qwen 3.5 4B, BLIP2, Moondream 1 y dos variantes de Moondream 2, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Moondream 1 ejecutado con pesos reales, con errores de descripción. Faltan los demás intérpretes y contrastar la escala numérica |
 | Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Cola local persistente por versión y semilla. Falta la red local. Se puede localizar un resultado movido por versión |
 | API local | gRPC con TLS, HTTP con opciones, txt2img e img2img, clave por sesión y cierre desde la barra | Inferencia con cliente externo sin verificar. HTTP admite una sola imagen, sin lotes, máscaras ni adaptadores |
@@ -452,3 +452,13 @@ Avanzado y Todos consultan la arquitectura del modelo en el catálogo. La vista 
 Los valores se pueden editar con teclado, flechas o deslizador. Restablecer la tarjeta elimina las excepciones de esa familia y conserva otros ajustes. El motor puede aplicar las recomendaciones del modelo al resolver las opciones omitidas.
 
 Se revisaron las tres vistas SwiftUI a 1024 × 768 y las tarjetas aisladas a 282 puntos. Se comprobó el intercambio JSON, los argumentos del motor y la independencia de las ramas de un historial SQLite sintético. Queda por contrastar el aspecto con cada modelo activo en el original y validar la inferencia.
+
+## Descripciones por codificador · 0.66
+
+En el editor inferior, el botón Abc muestra los codificadores que admiten un texto positivo independiente en el motor local. FLUX.1 y Hunyuan Video usan CLIP-L. SD3 y SD3 Large añaden OpenCLIP-G. HiDream I1 también permite T5. El texto negativo sigue siendo común.
+
+La primera activación copia la descripción positiva. Desactivar un campo conserva su borrador y devuelve el control a la descripción general. El punto junto al nombre indica un campo activo. Cambiar de modelo limpia estos campos en el flujo actual. Las versiones del proyecto conservan sus propios textos. El historial de edición de la descripción principal sigue limitado a los dos textos generales.
+
+Las configuraciones compartidas excluyen los textos y sus interruptores. Un proyecto completo sí contiene estos datos. La importación de ajustes externos indica los campos de texto omitidos. El lector de historial nativo conserva los textos por rama, incluidos borradores inactivos y campos activos vacíos.
+
+Se revisaron el panel a 1024 × 768 y 836 × 650 y el editor aislado de HiDream I1. Se probaron argumentos locales, ajustes compartidos, archivo de proyecto e historial sintético. Pendiente comparar el menú original con un modelo compatible activo y validar la inferencia.

@@ -98,3 +98,80 @@ struct BatchPlan {
     return request
   }
 }
+
+enum PromptEncoder:String,CaseIterable,Identifiable {
+  case clipL,openClipG,t5
+  var id:String { rawValue }
+  var title:String {
+    switch self {
+    case .clipL: return "CLIP-L"
+    case .openClipG: return "OpenCLIP-G"
+    case .t5: return "T5"
+    }
+  }
+  var flag:String {
+    switch self {
+    case .clipL: return "separateClipL"
+    case .openClipG: return "separateOpenClipG"
+    case .t5: return "separateT5"
+    }
+  }
+  // Match the actual overrides read by LocalImageGenerator.tokenize.
+  static func supported(_ version:String?) -> [Self] {
+    switch version {
+    case "flux1","hunyuanVideo": return [.clipL]
+    case "sd3","sd3Large": return [.clipL,.openClipG]
+    case "hiDreamI1": return allCases
+    default: return []
+    }
+  }
+}
+
+struct EncoderPrompts:Codable,Equatable {
+  struct Draft:Codable,Equatable {
+    var text:String
+    var enabled:Bool
+  }
+  var clipL,openClipG,t5:Draft?
+  subscript(_ encoder:PromptEncoder) -> Draft? {
+    get {
+      switch encoder {
+      case .clipL: return clipL
+      case .openClipG: return openClipG
+      case .t5: return t5
+      }
+    }
+    set {
+      switch encoder {
+      case .clipL: clipL = newValue
+      case .openClipG: openClipG = newValue
+      case .t5: t5 = newValue
+      }
+    }
+  }
+  var byteCount:Int {
+    PromptEncoder.allCases.reduce(0) { $0 + (self[$1]?.text.utf8.count ?? 0) }
+  }
+  var valid:Bool {
+    PromptEncoder.allCases.allSatisfy { (self[$0]?.text.utf8.count ?? 0) <= 256_000 }
+  }
+}
+
+extension Workflow {
+  mutating func setEncoder(_ key:PromptEncoder,enabled:Bool) {
+    var texts = encoderPrompts ?? EncoderPrompts()
+    texts[key] = .init(text:texts[key]?.text ?? prompt,enabled:enabled)
+    encoderPrompts = texts
+  }
+
+  // Only the local inference request receives these texts. Settings exports use engineSettings.
+  func inferenceSettings() throws -> [String:Any] {
+    var settings = try engineSettings()
+    for encoder in PromptEncoder.allCases {
+      guard let draft = encoderPrompts?[encoder] else { continue }
+      settings[encoder.flag] = draft.enabled
+      if draft.enabled { settings[encoder.rawValue+"Text"] = draft.text }
+    }
+    return settings
+  }
+}

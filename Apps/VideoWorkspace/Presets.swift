@@ -267,7 +267,7 @@ struct EngineOptions: Codable, Equatable {
   var refinerStart, shiftForAudio, guidanceEmbed, hiresFixStrength: Double?
   var seedMode, clipSkip, fps, hiresFixWidth, hiresFixHeight: UInt16?
   var speedUpWithGuidanceEmbed, zeroNegativePrompt, hiresFix, teaCache, t5TextEncoder: Bool?
-  var snapback, expandPromptToJson, separateClipL, separateOpenClipG, separateT5: Bool?
+  var snapback, expandPromptToJson: Bool?
   var aestheticScore, negativeAestheticScore, stochasticSamplingGamma, sharpness: Double?
   var teaCacheStart, teaCacheEnd, teaCacheMaxSkipSteps, causalInference, causalInferencePad: Int32?
   var compressionArtifacts: String?

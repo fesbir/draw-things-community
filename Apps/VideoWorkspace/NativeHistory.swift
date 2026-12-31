@@ -311,6 +311,13 @@ struct NativeHistory:Codable,LocalImportRequest {
     extras.stage2Shift = try row.real(69,1)
     extras.stochasticSamplingGamma = try row.real(74,0.3)
     extras.t5TextEncoder = try row.byte(82,1) != 0
+    var drafts = EncoderPrompts()
+    for (encoder,slot) in [(PromptEncoder.clipL,83),(.openClipG,85),(.t5,95)] {
+      let enabled = try row.byte(slot) != 0
+      let text = try row.string(slot+1)
+      if enabled || text != nil { drafts[encoder] = .init(text:text ?? "",enabled:enabled) }
+    }
+    if drafts != EncoderPrompts() { w.encoderPrompts = drafts }
     extras.speedUpWithGuidanceEmbed = try row.byte(87,1) != 0
     extras.guidanceEmbed = try row.real(88,3.5)
     extras.teaCache = try row.byte(94) != 0
@@ -479,7 +486,7 @@ struct NativeHistory:Codable,LocalImportRequest {
       let positive = try row.string(98), negative = try row.string(99)
       w.prompt = positive ?? pair?.positive ?? ""
       w.negative = negative ?? pair?.negative ?? ""
-      bytes += w.prompt.utf8.count + w.negative.utf8.count
+      bytes += w.prompt.utf8.count + w.negative.utf8.count + (w.encoderPrompts?.byteCount ?? 0)
       guard bytes <= ProjectArchive.limit else { throw CocoaError(.fileReadTooLarge) }
       if edit > 0 && pair == nil && positive == nil { warnings.insert("ediciones de texto") }
       let key = Key(lineage:line,time:time)

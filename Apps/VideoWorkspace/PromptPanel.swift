@@ -67,6 +67,12 @@ extension Workspace {
           }.contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(negative ? "Ocultar descripción negativa" : "Mostrar descripción negativa")
       }
+      if !tools {
+        let encoders = PromptEncoder.supported(session.baseVersion)
+        if !encoders.isEmpty {
+          EncoderButton(flow:$session.flow,encoders:encoders).id(flow.model)
+        }
+      }
       Spacer(minLength:0)
       HStack(spacing:1) { modeButton(false); modeButton(true) }
         .padding(2).background(.black.opacity(0.045),in:Capsule()).layoutPriority(1)
