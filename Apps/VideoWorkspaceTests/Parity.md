@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.47 | Diferencias pendientes |
+| Área | Video Workspace 0.48 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
@@ -291,3 +291,11 @@ La importación experimental asocia las revisiones mediante clip_id e index_in_a
 El lector de tensores recupera audio mono o estéreo en bloques de 8192 muestras. Usa la frecuencia nominal del modelo y estima la frecuencia a partir de la duración si difiere más del 3 %, siguiendo la lógica del CLI. Esto presupone que la pista cubre todo el clip. El formato portátil 4 conserva una única copia del WAV. La pista de salida no se convierte en referencia de inferencia. La exportación de una sola versión omite la pista compartida.
 
 Se comprobaron los índices fuera de orden, la duración, las muestras de ambos canales, la forma de onda, las referencias compartidas, huecos y duplicados. Se inspeccionaron las vistas de SwiftUI renderizadas fuera de pantalla con dos imágenes sintéticas y una pista de prueba. No se reprodujo ni codificó video. Falta comprobar el transporte interactivo, la sincronización y los proyectos reales del original.
+
+## 0.48 · Referencias de movimiento y voz
+
+La tarjeta Flujos distingue la voz enviada al modelo de la pista que sustituye el audio de salida. Al desactivar el montaje se conserva lo que entregue el motor. H3 puede sintetizar sonido y LongCat puede devolver la voz de entrada. El selector ofrece las combinaciones de la arquitectura elegida. La combinación triple sigue siendo experimental.
+
+Antes de cada toma, incluso en cola, se vuelven a comprobar las entradas audiovisuales activas. La voz requiere una primera lectura de muestras con AVAudioFile. El montaje requiere una pista con duración positiva y el movimiento requiere además decodificar el primer cuadro. La tarjeta compara las duraciones con la estimación basada en cuadros y frecuencia del modelo. Los avisos de recorte, silencio o prolongación del último cuadro son informativos.
+
+Se verificaron voz con y sin montaje, audio inactivo, pistas de tipo incorrecto y rechazo de URL remota con materiales de prueba locales. La comparación visual fuera de pantalla usó una pista WAV breve. La tarjeta es una ampliación propia. También se comprobó la lectura del primer cuadro y la duración de dos MP4 locales con el WAV de prueba en modo triple. Falta validar la sincronización de la inferencia y la interacción en ventana. La lectura inicial no garantiza que todo el archivo esté intacto.

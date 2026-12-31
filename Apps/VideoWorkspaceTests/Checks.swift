@@ -826,6 +826,44 @@ import Metal
         block.floatChannelData![1][9000] = -0.25
         try writer.write(from:block)
       }
+      var refs = Workflow()
+      refs.checkpoint.fps = 24
+      refs.audio = sound
+      refs.video = sound
+      let valid = await ReferenceMedia(refs).inspect()
+      precondition(valid.issue == nil && valid.audio == 0.5 && valid.video == nil)
+      precondition(valid.notes(for:refs).contains("El MP4 terminará en silencio."))
+      refs.soundtrack = false
+      let voiceOnly = await ReferenceMedia(refs).inspect()
+      precondition(voiceOnly.issue == nil && voiceOnly.audio == 0.5 && voiceOnly.notes(for:refs).count == 1)
+      refs.mode = .joint
+      let wrongTrack = await ReferenceMedia(refs).inspect()
+      precondition(wrongTrack.issue?.contains("video de movimiento") == true)
+      refs.mode = .animate
+      refs.audio = hintURL
+      let ignored = await ReferenceMedia(refs).inspect()
+      precondition(ignored.issue == nil && ignored.audio == nil)
+      refs.soundtrack = true
+      let invalidMix = await ReferenceMedia(refs).inspect()
+      precondition(invalidMix.issue?.contains("audio") == true)
+      refs.mode = .voice
+      refs.audio = URL(string:"https://example.invalid/test.wav")
+      let remote = await ReferenceMedia(refs).inspect()
+      precondition(remote.issue != nil)
+      if let folder = ProcessInfo.processInfo.environment["REFERENCE_TEST_FOLDER"] {
+        let inputs = try FileManager.default.contentsOfDirectory(at:URL(fileURLWithPath:folder),
+          includingPropertiesForKeys:nil).filter { $0.pathExtension.lowercased() == "mp4" }
+        precondition(!inputs.isEmpty)
+        refs.mode = .joint
+        refs.audio = sound
+        for input in inputs {
+          refs.video = input
+          let joint = await ReferenceMedia(refs).inspect()
+          precondition(joint.issue == nil && joint.video != nil && joint.audio == 0.5)
+          print("Reference checks",joint.geometry ?? "",joint.video ?? 0)
+        }
+      }
+      print("Reference checks OK")
       let peaks = try ClipWaveform.read(sound,bins:4)
       precondition(peaks == [0.5,0,1,0])
       let group = UUID()

@@ -523,6 +523,9 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       context = nil
     }
     do {
+      let report = await ReferenceMedia(request).inspect()
+      guard !stopped else { return false }
+      if let issue = report.issue { status = issue; return false }
       let dir = fm.urls(for: .moviesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("VideoWorkspace").appendingPathComponent(UUID().uuidString)
       let url = dir.appendingPathComponent(request.mode == .still ? "Toma.png" : "Toma.mp4")

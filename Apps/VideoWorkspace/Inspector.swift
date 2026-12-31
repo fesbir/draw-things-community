@@ -93,9 +93,17 @@ extension Workspace {
 
   var references: some View {
     Card("Referencias","Las entradas disponibles dependen de la arquitectura del modelo seleccionado.") {
-      Picker("Entrada", selection: $session.flow.mode) {
-        ForEach(flow.checkpoint.modes, id: \.self) { Text($0.rawValue).tag($0) }
-      }.labelsHidden().well()
+      Menu {
+        Picker("Entrada", selection: $session.flow.mode) {
+          ForEach(flow.checkpoint.modes, id: \.self) { Text($0.rawValue).tag($0) }
+        }.pickerStyle(.inline)
+      } label: {
+        HStack {
+          Text(flow.mode.rawValue).lineLimit(1).minimumScaleFactor(0.85)
+          Spacer()
+          Image(systemName:"chevron.down").font(.caption)
+        }
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).well()
       if flow.mode != .still {
         if flow.mode == .textVideo {
           Text("Solo se usará la descripción. Se conserva el lienzo sin enviarlo al motor.").font(.caption).padding(6)
@@ -106,9 +114,17 @@ extension Workspace {
           input("Video de movimiento","film",[.movie],$session.flow.video).well()
         }
         input(flow.mode == .voice || flow.mode == .joint ? "Voz o sonido" : "Pista opcional","waveform",[.audio],$session.flow.audio).well()
-        Toggle("Incluir pista en el MP4",isOn: $session.flow.soundtrack).disabled(flow.audio == nil).well()
+        Toggle(isOn:$session.flow.soundtrack) {
+          HStack { Text("Usar esta pista en el MP4"); Spacer() }
+        }.toggleStyle(.switch).disabled(flow.audio == nil).well()
         Text(flow.mode == .joint ? "Experimental. La sincronía de las tres referencias no está verificada." :
-          flow.mode == .voice ? "La voz guía la generación." : "El audio solo se añade al exportar.").font(.caption).padding(6)
+          flow.mode == .voice ? "La voz guía la generación." : "La pista opcional solo se usa para el montaje.").font(.caption).padding(6)
+        if flow.audio != nil {
+          Text(flow.soundtrack ? "La pista sustituirá el sonido del motor." :
+            flow.checkpoint.kind == "avatar" ? "LongCat puede incluir la voz de referencia en la salida." :
+            "Se conservará el sonido que produzca el motor.").font(.caption).padding(.horizontal,6)
+        }
+        ReferenceDetails(flow:flow)
         let choices = flow.frameChoices
         Stepper("Cuadros    \(flow.frames)",onIncrement:{
           if let next = choices.first(where:{ $0 > flow.frames }) { session.flow.frames = next }
@@ -285,5 +301,29 @@ struct ParameterField: View {
       .foregroundColor(draft != nil && parsed == nil ? .red : .primary)
       .onChange(of:value) { _ in draft = nil }
       .onExitCommand { draft = nil; editing = false }
+  }
+}
+
+private struct ReferenceDetails: View {
+  let flow: Workflow
+  @ViewState private var result: (ReferenceMedia, ReferenceMedia.Report)?
+  var body: some View {
+    let media = ReferenceMedia(flow)
+    if media.voice != nil || media.motion != nil {
+      VStack(alignment:.leading,spacing:3) {
+        if let (key,report) = result, key == media {
+          ForEach(report.notes(for:flow),id: \.self) { Text($0) }
+          if let issue = report.issue {
+            Label(issue,systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+          }
+        } else {
+          Text("Comprobando referencias…")
+        }
+      }.font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+        .padding(.horizontal,6).task(id:media) {
+          let report = await media.inspect()
+          if !Task.isCancelled { result = (media,report) }
+        }
+    }
   }
 }

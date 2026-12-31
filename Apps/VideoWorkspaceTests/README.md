@@ -24,7 +24,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,TrainingLayers,TrainingDataset,GenerationQueue,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ReferenceMedia,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,PanelLayout,TrainingLayers,TrainingDataset,GenerationQueue,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -273,3 +273,7 @@ PYTHONPATH=.build/checkouts/flatbuffers/python python3 Apps/VideoWorkspaceTests/
 Comprueba selección de rama, rangos UTF-16, texto directo, configuración, LoRA, imagen y máscara NNC, identidad del origen, WAL y datos truncados.
 
 Las pruebas de historial también comprueban la posición y escala de dos planos, la unión de máscaras y el orden de los cuadros de un clip. La prueba de audio usa dos impulsos numéricos en canales distintos, uno más allá del primer bloque del escritor. Se validan los datos WAV sin reproducción ni generación de video.
+
+### Referencias audiovisuales
+
+Para incluir videos existentes en las comprobaciones de lectura, define la variable de entorno `REFERENCE_TEST_FOLDER` al ejecutar VideoWorkspaceChecks. El directorio debe contener al menos un MP4 válido. Se lee el primer cuadro de cada MP4 junto con un WAV de prueba, sin iniciar inferencia ni escribir en el directorio de entrada.
