@@ -207,6 +207,7 @@ extension Workspace {
   var advanced: some View {
     Group {
       AdvancedOutput(session:session)
+      EmbeddingCard(session:session,negative:$negative)
       adapters(true)
       TileCard(enabled:$session.flow.tiles,geometry:$session.flow.decodeGeometry,decode:true)
       TileCard(enabled:$session.flow.diffusionTiles,geometry:$session.flow.diffusionGeometry,decode:false)

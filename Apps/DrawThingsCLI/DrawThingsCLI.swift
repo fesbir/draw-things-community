@@ -1928,7 +1928,29 @@ private func createTemporaryDirectory() throws -> String {
   return path.path
 }
 
-private func createLocalImageGenerator(queue: DispatchQueue) throws -> (String, LocalImageGenerator)
+private func localCLIPTokenizers(for version: ModelVersion?) -> (
+  TextualInversionAttentionCLIPTokenizer, TextualInversionAttentionCLIPTokenizer
+) {
+  let keywords = TextualInversionZoo.availableSpecifications.compactMap { spec -> String? in
+    guard spec.version == version, [.v1, .v2, .sdxlBase].contains(spec.version),
+      spec.length > 0, spec.length < 77, (spec.file as NSString).lastPathComponent == spec.file,
+      TextualInversionZoo.modelFromKeyword(spec.keyword, potentials: []) == spec.file,
+      FileManager.default.isReadableFile(atPath: TextualInversionZoo.filePathForModelDownloaded(spec.file))
+    else { return nil }
+    return spec.keyword
+  }
+  let tokenizerV1 = TextualInversionAttentionCLIPTokenizer(
+    vocabulary: BinaryResources.vocab_json,
+    merges: BinaryResources.merges_txt,
+    textualInversions: keywords)
+  let tokenizerV2 = TextualInversionAttentionCLIPTokenizer(
+    vocabulary: BinaryResources.vocab_16e6_json,
+    merges: BinaryResources.bpe_simple_vocab_16e6_txt,
+    textualInversions: keywords)
+  return (tokenizerV1, tokenizerV2)
+}
+
+private func createLocalImageGenerator(queue: DispatchQueue, version: ModelVersion?) throws -> (String, LocalImageGenerator)
 {
   let tempDir = try createTemporaryDirectory()
   let workspace = SQLiteWorkspace(
@@ -1936,14 +1958,7 @@ private func createLocalImageGenerator(queue: DispatchQueue) throws -> (String, 
   let configurations = workspace.fetch(for: GenerationConfiguration.self).where(
     GenerationConfiguration.id == 0, limit: .limit(0))
 
-  let tokenizerV1 = TextualInversionAttentionCLIPTokenizer(
-    vocabulary: BinaryResources.vocab_json,
-    merges: BinaryResources.merges_txt,
-    textualInversions: [])
-  let tokenizerV2 = TextualInversionAttentionCLIPTokenizer(
-    vocabulary: BinaryResources.vocab_16e6_json,
-    merges: BinaryResources.bpe_simple_vocab_16e6_txt,
-    textualInversions: [])
+  let (tokenizerV1, tokenizerV2) = localCLIPTokenizers(for: version)
   let tokenizerKandinsky = SentencePieceTokenizer(
     data: BinaryResources.xlmroberta_bpe_model, startToken: 0,
     endToken: 2, tokenShift: 1)
@@ -2243,10 +2258,10 @@ private final class LocalGenerationRunner {
   private let temporaryDirectory: String
   private let imageGenerator: LocalImageGenerator
 
-  init(context: DrawThingsCLIContext) throws {
+  init(context: DrawThingsCLIContext, version: ModelVersion? = nil) throws {
     try context.prepareForLocalModelExecution()
     self.context = context
-    let (temporaryDirectory, imageGenerator) = try createLocalImageGenerator(queue: queue)
+    let (temporaryDirectory, imageGenerator) = try createLocalImageGenerator(queue: queue, version: version)
     self.temporaryDirectory = temporaryDirectory
     self.imageGenerator = imageGenerator
     DeviceCapability.cacheUri = URL(fileURLWithPath: temporaryDirectory)
@@ -4688,7 +4703,7 @@ extension DrawThingsCLI {
             videoFrames: videoFrames, framesPerSecond: fps)
         }
       }
-      let runner = try LocalGenerationRunner(context: context)
+      let runner = try LocalGenerationRunner(context: context, version: modelSpecification.version)
       let livePreviewSession =
         livePreviewEnabled
         ? TerminalImageRenderer.LivePreviewSession.make(
@@ -6457,6 +6472,59 @@ extension DrawThingsCLI {
     let text = tokenizer.decode(result.filter { $0 < 248044 }).trimmingCharacters(in:.whitespacesAndNewlines)
     guard !text.isEmpty else { throw ValidationError("El intérprete no devolvió texto.") }
     return text
+  }
+}
+#endif
+
+#if os(macOS)
+extension DrawThingsCLI {
+  public static func embeddingFamily(_ value: String) -> (label: String, version: String)? {
+    guard let data = try? JSONEncoder().encode(value),
+      let version = try? JSONDecoder().decode(ModelVersion.self, from: data),
+      [.v1, .v2, .sdxlBase].contains(version) else { return nil }
+    return (ModelZoo.humanReadableNameForVersion(version), String(describing: version))
+  }
+
+  // Run only in a helper process. Keep converted tensors and registry isolated until validated.
+  public static func stageEmbedding(directory: URL, source: URL, name: String, keyword: String,
+    filename: String, catalogSpec: Data?) throws -> Data {
+    guard directory.isFileURL, source.isFileURL, filename.hasSuffix("_ti_f16.ckpt"),
+      (filename as NSString).lastPathComponent == filename, !filename.hasPrefix("."),
+      try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty
+    else { throw ValidationError("Carpeta temporal inválida") }
+    ModelsDirectoryResolver.use(directory)
+    let target = directory.appendingPathComponent(filename)
+    guard TextualInversionZoo.filePathForModelDownloaded(filename) == target.path else {
+      throw ValidationError("Ya existe un archivo con este nombre")
+    }
+    let spec: TextualInversionZoo.Specification
+    if let catalogSpec {
+      spec = try JSONDecoder().decode(TextualInversionZoo.Specification.self, from: catalogSpec)
+      try FileManager.default.copyItem(at: source, to: target)
+    } else {
+      let result = try EmbeddingImporter.import(downloadedFile: source.path, name: name,
+        filename: filename, keyword: keyword)
+      spec = .init(name: name, file: filename, keyword: keyword, length: result.multivector,
+        version: result.version)
+    }
+    guard spec.file == filename, spec.keyword == keyword, (1...76).contains(spec.length),
+      [.v1, .v2, .sdxlBase].contains(spec.version) else {
+      throw ValidationError("Incrustación incompatible")
+    }
+    let data = try JSONEncoder().encode([spec])
+    try data.write(to: directory.appendingPathComponent("custom_textual_inversions.json"), options: .withoutOverwriting)
+    TextualInversionZoo.reloadCustomSpecifications()
+    let graph = DynamicGraph()
+    for modifier: TextualInversionZoo.Modifier in spec.version == .sdxlBase ? [.clipL, .clipG] : [.clipL] {
+      guard let _: Tensor<Float> = TextualInversionZoo.embeddingForModel(filename, graph: graph,
+        modifier: modifier, of: Float.self) else { throw ValidationError("Tensor de texto inválido") }
+    }
+    let pair = localCLIPTokenizers(for: spec.version)
+    let tokenizer = spec.version == .v1 ? pair.0 : pair.1
+    let tokens = tokenizer.tokenize(text: "<\(keyword)>", truncation: false, maxLength: 77).1
+    guard tokens.contains(where: { tokenizer.isTextualInversion($0) && tokenizer.textualInversion(for: $0) == keyword })
+    else { throw ValidationError("No se reconoció la palabra clave") }
+    return try JSONEncoder().encode(spec)
   }
 }
 #endif

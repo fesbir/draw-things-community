@@ -6,11 +6,11 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.14 | Diferencias pendientes |
+| Área | Video Workspace 0.15 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
-| Configuración | Básico, Avanzado y Todos, ayudas plegables, duplicar, guardar como y copiar ajustes en memoria | Configuraciones comunitarias, servidor HTTP/gRPC, inversiones textuales y opciones dependientes de cada modelo |
+| Configuración | Básico, Avanzado y Todos, ayudas plegables, duplicar, guardar como y copiar ajustes en memoria | Configuraciones comunitarias, servidor HTTP/gRPC y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
 | Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor puede ignorar combinaciones incompatibles |
@@ -46,3 +46,9 @@ Comparación con el selector LoRA de Draw Things en Básico. El panel integrado 
 En la copia aislada se probó el foco automático de teclado, búsquedas de Turbo, SDXL y Canny, filtro, cierre con Escape, desactivación y reactivación de Turbo desde Administrar. El editor de prompts quedó vacío. Las pruebas de configuración cubren reemplazo, límites, independencia de Control y peso único de Turbo.
 
 La lista del original mostraba dos adaptadores locales y entradas comunitarias que la carpeta y el catálogo del fork no ofrecían. Los colores se calculan por archivo. Comp. usa la arquitectura declarada y excluye archivos sin versión conocida. Esta comprobación no valida el efecto durante la inferencia. La tarjeta Control comparte el selector y queda pendiente comparar sus ajustes específicos por tipo de red.
+
+## Inversiones textuales en 0.15
+
+En Avanzado y Todos, T.I. Embedding abre un gestor de 478 × 524 pt. El catálogo incluido reúne 23 entradas y las huellas de los índices públicos [embeddings.json](https://models.drawthings.ai/embeddings.json) y [embeddings_sha256.json](https://models.drawthings.ai/embeddings_sha256.json). Las descargas requieren confirmación. Se admiten archivos locales y enlaces HTTPS de confianza de hasta 32 MiB. El importador separado valida la lectura de los vectores y el reconocimiento de la palabra clave antes de registrar el archivo. El generador local habilita las palabras clave compatibles para SD v1, v2 y SDXL Base.
+
+Computer Use permitió comparar ambas pestañas y probar la importación local, persistencia, bloqueo por arquitectura y cancelación de descarga. Las pruebas sintéticas no acreditan resultados de inferencia. Pendientes las descargas completas, la actualización dinámica del índice, formatos PyTorch ZIP reales y el efecto del token con pesos de generación.
