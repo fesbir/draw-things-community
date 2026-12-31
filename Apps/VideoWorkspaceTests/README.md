@@ -271,3 +271,5 @@ PYTHONPATH=.build/checkouts/flatbuffers/python python3 Apps/VideoWorkspaceTests/
 ```
 
 Comprueba selección de rama, rangos UTF-16, texto directo, configuración, LoRA, imagen y máscara NNC, identidad del origen, WAL y datos truncados.
+
+Las pruebas de historial también comprueban la posición y escala de dos planos, la unión de máscaras y el orden de los cuadros de un clip. La prueba de audio usa dos impulsos numéricos en canales distintos, uno más allá del primer bloque del escritor. Se validan los datos WAV sin reproducción ni generación de video.

@@ -254,6 +254,17 @@ struct NativeHistory:Codable,LocalImportRequest {
     ids.remove(0)
     let images = !ids.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:ids) : [:]
+    var clips = [Int64:ClipFrame](), audioIDs = [Int64:Int64]()
+    var clipIndices = [Int64:Set<Int>]()
+    for clip in try db.rows("clip","ORDER BY __pk0") {
+      let id = try clip.long(0)
+      let fps = Double(bitPattern:try clip.value(2,UInt64(0)))
+      let frame = try ClipFrame(group:UUID(),index:0,count:clip.number(1),fps:fps)
+      guard id >= 0, frame.valid else { warnings.insert("metadatos de clip"); continue }
+      clips[id] = frame
+      let audio = try clip.long(5)
+      if audio > 0 { audioIDs[id] = audio }
+    }
     var parents = [Key:UUID](), latest = [Int64:UUID]()
     var active:UUID?, highest:Int64 = -1
     var bytes = 0
@@ -311,7 +322,6 @@ struct NativeHistory:Codable,LocalImportRequest {
         incomplete = true
         warnings.insert("capas ausentes")
       }
-      if try row.long(100,-1) >= 0 { warnings.insert("montaje de video y audio") }
       if try row.number(58) > 0 { warnings.insert("tablero de referencias") }
       let generated = try row.byte(23,1) != 0
       let actions = ["Edición","Generación","Imagen importada","Pincel","Máscara","Boceto","Referencias","Profundidad","Lienzo borrado"]
@@ -328,12 +338,32 @@ struct NativeHistory:Codable,LocalImportRequest {
       }
       let parent = parents[Key(lineage:line,time:time-1)] ?? latest[time-1]
       var entry = Revision(flow:w,output:result,parent:parent,action:action)
+      let clipID = try row.long(100,-1)
+      if clipID >= 0 {
+        if var clip = clips[clipID] {
+          if let audio = audioIDs.removeValue(forKey:clipID) {
+            if db.contains("tensors") {
+              clip.audio = try? DrawThingsCLI.historyAudio(database:copy,folder:folder,id:audio,
+                model:w.model,duration:clip.duration)
+            }
+            if clip.audio == nil { warnings.insert("audio del clip") }
+            clips[clipID] = clip
+          }
+          clip.index = try row.number(101)
+          if clip.valid && clipIndices[clipID,default:[]].insert(clip.index).inserted {
+            entry.clip = clip
+          } else { warnings.insert("índices de cuadro") }
+        } else { warnings.insert("metadatos de clip") }
+      }
       let stamp = try row.long(11)
       if stamp > 0 { entry.date = Date(timeIntervalSince1970:Double(stamp)/1_000_000) }
       parents[key] = entry.id
       latest[time] = entry.id
       if line >= highest { highest = line; active = entry.id }
       entries.append(entry)
+    }
+    for (id,indices) in clipIndices where indices.count != clips[id]?.count {
+      warnings.insert("cuadros ausentes")
     }
     guard let selected = active ?? entries.last?.id else { throw HistoryBuffer.invalid }
     try ProjectArchive(active:selected,entries:entries.reversed()).export(to:destination)

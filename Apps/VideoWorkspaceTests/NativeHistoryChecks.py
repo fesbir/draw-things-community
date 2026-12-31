@@ -10,7 +10,7 @@ from pathlib import Path
 import flatbuffers
 
 
-def node(line, time, seed, image, positioned=False):
+def node(line, time, seed, image, positioned=False, frame=None):
     b = flatbuffers.Builder(1024)
     model = b.CreateString("sample.ckpt")
     prompt = b.CreateString("direct")
@@ -46,6 +46,9 @@ def node(line, time, seed, image, positioned=False):
     b.PrependUOffsetTRelativeSlot(30, adapters, 0)
     if line:
         b.PrependUOffsetTRelativeSlot(98, prompt, 0)
+    if frame is not None:
+        b.PrependInt64Slot(100, 44, -1)
+        b.PrependInt32Slot(101, frame, 0)
     b.Finish(b.EndObject())
     return b.Output()
 
@@ -122,6 +125,31 @@ def place_layers(source):
     db.close()
 
 
+def add_clip(source):
+    # Associate existing stills, deliberately out of database order. No movie encoder.
+    db = sqlite3.connect(source)
+    db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=1", (node(1, 1, 1503, 12345, True, 0),))
+    db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=0 AND __pk1=1", (node(0, 1, 2, 12346, False, 1),))
+    b = flatbuffers.Builder(128)
+    b.StartObject(6)
+    b.PrependInt64Slot(0, 44, 0)
+    b.PrependInt32Slot(1, 2, 0)
+    b.PrependFloat64Slot(2, 4.0, 0)
+    b.PrependInt32Slot(3, 512, 0)
+    b.PrependInt32Slot(4, 768, 0)
+    b.PrependInt64Slot(5, 123, 0)
+    b.Finish(b.EndObject())
+    db.execute("CREATE TABLE clip(__pk0 INTEGER PRIMARY KEY, p BLOB)")
+    db.execute("INSERT INTO clip VALUES(44,?)", (b.Output(),))
+    dim = struct.pack("<12i", 2, 16000, *([0] * 10))
+    samples = bytearray(2 * 16000 * 4)
+    struct.pack_into("<f", samples, 0, 0.125)
+    struct.pack_into("<f", samples, 4 * (16000 + 9000), -0.25)
+    db.execute("INSERT INTO tensors VALUES('audio_123',1,1,16384,?,?)", (dim, samples))
+    db.commit()
+    db.close()
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -167,6 +195,22 @@ if __name__ == "__main__":
         for filename in [entry["output"], entry["flow"]["maskImage"]]:
             data = (root / "Layers.vwproject" / filename).read_bytes()
             assert struct.unpack(">II", data[16:24]) == (512, 768)
+        add_clip(source)
+        grouped = run("Clip.vwproject", True)
+        assert grouped["format"] == 4
+        clips = {e["flow"]["seed"]: e["clip"] for e in grouped["entries"] if "clip" in e}
+        assert clips[2]["index"] == 1 and clips[1503]["index"] == 0
+        assert clips[2]["group"] == clips[1503]["group"] and clips[2]["count"] == 2
+        assert clips[2]["fps"] == 4 and clips[2]["audio"] == clips[1503]["audio"]
+        wav = (root / "Clip.vwproject" / clips[2]["audio"]).read_bytes()
+        assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE"
+        fmt = wav.index(b"fmt ") + 8
+        assert struct.unpack_from("<HI", wav, fmt + 2) == (2, 32000)
+        offset = wav.index(b"data") + 8
+        assert struct.unpack_from("<ff", wav, offset) == (0.125, 0)
+        assert struct.unpack_from("<ff", wav, offset + 8 * 9000) == (0, -0.25)
+        assert not any(e["flow"].get("audio") for e in grouped["entries"])
+        print("Native clip indices, fractional duration, stereo WAV and isolated output audio OK")
         wal = root / "Studio.sqlite3-wal"
         wal.touch()
         run("Active", False)

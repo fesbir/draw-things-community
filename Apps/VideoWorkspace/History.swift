@@ -11,7 +11,16 @@ struct Revision: Identifiable, Codable {
   var parent: UUID?
   var action: String?
   var initial: Bool?
+  var clip:ClipFrame?
   var isGeneration: Bool { output != nil && action != "Renombrado" && action != "Duplicado" }
+
+  // Exporting one still must not include the soundtrack of the entire clip.
+  var standalone:Revision {
+    var result = self
+    result.parent = nil
+    result.clip = nil
+    return result
+  }
 
   func duplicate(named name: String) -> Revision {
     var copy = flow
@@ -44,6 +53,40 @@ struct Revision: Identifiable, Codable {
   }
 
   var title: String { action ?? (output == nil ? "Configuración" : "Generación") }
+}
+
+// Clip membership belongs to the recorded output. It is never an inference input.
+struct ClipFrame:Codable,Equatable {
+  let group:UUID
+  var index:Int
+  let count:Int
+  let fps:Double
+  var audio:URL?
+
+  var valid:Bool { (1...50000).contains(count) && (0..<count).contains(index) && (0.1...480).contains(fps) }
+  var duration:Double { Double(count)/fps }
+  func frame(at seconds:Double) -> Int {
+    guard seconds.isFinite && valid else { return 0 }
+    return Int(min(Double(count-1),max(0,seconds*fps)))
+  }
+}
+
+struct RecordedClip:Identifiable {
+  let info:ClipFrame
+  let frames:[Int:Revision]
+  var id:UUID { info.group }
+  init?(_ entry:Revision,in history:ProjectHistory) {
+    guard let info = entry.clip, info.valid else { return nil }
+    self.info = info
+    var result = [Int:Revision]()
+    for item in history.entries where item.clip?.group == info.group {
+      guard let frame = item.clip, frame.valid, frame.count == info.count, frame.fps == info.fps,
+        frame.audio == info.audio, result[frame.index] == nil else { return nil }
+      result[frame.index] = item
+    }
+    guard result[info.index]?.id == entry.id else { return nil }
+    frames = result
+  }
 }
 
 enum RevisionFilter: Int, CaseIterable {
@@ -217,4 +260,31 @@ struct ProjectLabels {
   }
 
   func title(_ item:Workflow) -> String { titles[item.id] ?? item.name }
+}
+
+enum ClipWaveform {
+  static func read(_ url:URL,bins:Int = 160) throws -> [Float] {
+    let file = try AVAudioFile(forReading:url)
+    guard (1...64_000_000).contains(file.length), (1...2).contains(file.processingFormat.channelCount),
+      let buffer = AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:8192),
+      let channels = buffer.floatChannelData, (1...4096).contains(bins)
+    else { throw CocoaError(.fileReadCorruptFile) }
+    let total = Int(file.length)
+    var peaks = Array(repeating:Float(0),count:min(total,bins))
+    var start = 0
+    while start < total {
+      try Task.checkCancellation()
+      try file.read(into:buffer,frameCount:AVAudioFrameCount(min(total-start,8192)))
+      let n = Int(buffer.frameLength)
+      guard n > 0 else { throw CocoaError(.fileReadCorruptFile) }
+      for i in 0..<n {
+        let sample = file.processingFormat.channelCount == 1 ? channels[0][i] : (channels[0][i]+channels[1][i])*0.5
+        let bin = (start+i)*peaks.count/total
+        peaks[bin] = max(peaks[bin],min(1,abs(sample)))
+      }
+      start += n
+    }
+    guard let maximum = peaks.max(), maximum > 0 else { return peaks }
+    return peaks.map { $0/maximum }
+  }
 }

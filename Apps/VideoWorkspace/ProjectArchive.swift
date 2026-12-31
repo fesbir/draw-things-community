@@ -51,7 +51,7 @@ struct ProjectArchive: Codable {
     // PNG is also the format of the local tensor decoder. Its output remains
     // portable when the helper has no access to Launch Services.
     let type = UTType(filenameExtension:ext)
-    guard ext == "png" || type?.conforms(to:.image) == true ||
+    guard ext == "png" || ext == "wav" || type?.conforms(to:.image) == true ||
       type?.conforms(to:.audio) == true || type?.conforms(to:.movie) == true
     else { throw CocoaError(.fileReadUnsupportedScheme) }
     let name = UUID().uuidString + "." + ext
@@ -78,7 +78,12 @@ struct ProjectArchive: Codable {
     if entries.contains(where:{ $0.flow.layers?.contains(where:{ $0.nativeExtent != nil }) == true }) {
       archive.format = 3
     }
+    if entries.contains(where:{ $0.clip != nil }) { archive.format = 4 }
     for i in archive.entries.indices {
+      if var frame = archive.entries[i].clip {
+        frame.audio = try frame.audio.map(portable)
+        archive.entries[i].clip = frame
+      }
       archive.entries[i].flow.models = URL(string:"models")!
       try archive.entries[i].flow.mapMedia(portable)
       archive.entries[i].output = try archive.entries[i].output.map(portable)
@@ -99,7 +104,7 @@ struct ProjectArchive: Codable {
       bytes <= limit else { throw CocoaError(.fileReadTooLarge) }
     var archive = try JSONDecoder().decode(Self.self,from:Data(contentsOf:manifest))
     let ids = Set(archive.entries.map(\.id))
-    guard (1...3).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
+    guard (1...4).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
       Set(archive.entries.map(\.flow.id)).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
     let project = UUID()
     let newIDs = Dictionary(uniqueKeysWithValues:ids.map { ($0,UUID()) })
@@ -123,6 +128,8 @@ struct ProjectArchive: Codable {
     }
     archive.active = newIDs[archive.active]!
     var parents = [UUID:UUID]()
+    var clips = [UUID:ClipFrame]()
+    var seenFrames = [UUID:Set<Int>]()
     for i in archive.entries.indices {
       var entry = archive.entries[i]
       let flow = entry.flow
@@ -136,6 +143,16 @@ struct ProjectArchive: Codable {
         Set((flow.layers ?? []).map(\.id)).count == (flow.layers ?? []).count,
         (flow.strokes ?? []).allSatisfy({ (0...4).contains($0.width) && $0.points.allSatisfy { abs($0.x) < 100 && abs($0.y) < 100 } })
       else { throw CocoaError(.fileReadCorruptFile) }
+      if var frame = entry.clip {
+        guard archive.format >= 4, frame.valid, seenFrames[frame.group,default:[]].insert(frame.index).inserted,
+          frame.audio.map({ $0.pathExtension.lowercased() == "wav" }) != false else { throw CocoaError(.fileReadCorruptFile) }
+        if let other = clips[frame.group] {
+          guard other.count == frame.count, other.audio == frame.audio, other.fps == frame.fps
+          else { throw CocoaError(.fileReadCorruptFile) }
+        } else { clips[frame.group] = frame }
+        frame.audio = try frame.audio.map(local)
+        entry.clip = frame
+      }
       entry.id = newIDs[entry.id]!
       if let old = entry.parent {
         guard let parent = newIDs[old] else { throw CocoaError(.fileReadCorruptFile) }

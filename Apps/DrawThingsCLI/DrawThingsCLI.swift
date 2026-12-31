@@ -6761,6 +6761,46 @@ extension DrawThingsCLI {
     return masks
   }
 
+  // Native history stores planar Float32 audio without a sample rate. Use the
+  // same nominal rate and duration adjustment as the CLI's remote audio path.
+  public static func historyAudio(database:URL,folder:URL,id:Int64,model:String,duration:Double) throws -> URL? {
+    var output:URL?
+    try DynamicGraph().openStore(database.path,flags:.readOnly) { store in
+      guard let raw = store.read("audio_\(id)",codec:[.fpzip,.zip]) else { return }
+      let audio = Tensor<Float>(from:raw)
+      guard audio.shape.count == 2, (1...2).contains(audio.shape[0]),
+        (1...64_000_000).contains(audio.shape[1]), duration > 0 else { return }
+      let channels = audio.shape[0], samples = audio.shape[1]
+      let nominal = Double(ModelZoo.audioSampleRateForModel(model))
+      let inferred = (Double(samples)/duration).rounded()
+      let rate = abs(inferred/nominal-1) > 0.03 ? inferred : nominal
+      guard (8000...192000).contains(rate),
+        let format = AVAudioFormat(standardFormatWithSampleRate:rate,channels:AVAudioChannelCount(channels)),
+        let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:8192),
+        let planes = buffer.floatChannelData else { return }
+      let url = folder.appendingPathComponent(UUID().uuidString+".wav")
+      var settings = format.settings
+      settings[AVLinearPCMIsNonInterleaved] = false
+      let file = try AVAudioFile(forWriting:url,settings:settings)
+      try audio.withUnsafeBytes { bytes in
+        let floats = bytes.bindMemory(to:Float.self)
+        guard floats.count >= channels*samples else { throw CocoaError(.fileReadCorruptFile) }
+        for start in stride(from:0,to:samples,by:8192) {
+          let n = min(samples-start,8192)
+          buffer.frameLength = AVAudioFrameCount(n)
+          for c in 0..<channels {
+            let offset = c*samples+start
+            guard floats[offset..<offset+n].allSatisfy({ $0.isFinite }) else { throw CocoaError(.fileReadCorruptFile) }
+            planes[c].update(from:floats.baseAddress!+offset,count:n)
+          }
+          try file.write(from:buffer)
+        }
+      }
+      output = url
+    }
+    return output
+  }
+
   public static func verifyLocalAdapter(_ url:URL,metadata:Data) throws {
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase

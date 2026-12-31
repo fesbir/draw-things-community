@@ -90,6 +90,7 @@ extension Workspace {
         }.contentShape(Rectangle())
       }.buttonStyle(.plain).help(entry.date.formatted() + " · " + entry.flow.checkpoint.name)
         .accessibilityAddTraits(selected ? .isSelected : [])
+      ClipButton(session:session,entry:entry)
       Menu { revisionActions(entry) } label: {
         Image(systemName:"ellipsis").frame(width:22,height:25)
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()

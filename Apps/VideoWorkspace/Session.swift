@@ -113,7 +113,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     let selected = item.id == flow.id ? currentRevision : entries.first?.id
     var active = entries.first(where:{ $0.id == selected && $0.flow == item })
       ?? Revision(flow:item,parent:entries.first(where:{ $0.id == selected })?.id,action:"Exportación")
-    if !include { active.parent = nil; entries = [active] }
+    if !include { active = active.standalone; entries = [active] }
     else if !entries.contains(where:{ $0.id == active.id }) { entries.insert(active,at:0) }
     return ProjectArchive(active:active.id,entries:entries)
   }

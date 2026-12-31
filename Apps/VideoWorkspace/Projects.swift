@@ -98,9 +98,8 @@ extension Workspace {
     let name = item.name.replacingOccurrences(of:"/",with:"-").replacingOccurrences(of:":",with:"-")
     let directory = folder.appendingPathComponent(String(name.prefix(40)) + "-" + UUID().uuidString.prefix(6) + ".vwproject")
     let archive: ProjectArchive
-    if var revision {
-      revision.parent = nil
-      archive = ProjectArchive(active:revision.id,entries:[revision])
+    if let revision {
+      archive = ProjectArchive(active:revision.id,entries:[revision.standalone])
     } else { archive = session.archive(item,history:history) }
     session.transferring = true
     Task { @MainActor in
@@ -155,7 +154,7 @@ extension Workspace {
 
   @ViewBuilder func projectActions(_ item: Workflow) -> some View {
     Button("Exportar…") { exportProject(item,history:true) }
-      .help("Incluye todas las versiones, descripciones, referencias y resultados")
+      .help("Incluye todas las versiones, descripciones, referencias, pistas de audio y resultados")
     Button("Exportar solo esta versión…") { exportProject(item,history:false) }
     Button("Renombrar") { editName(item) }
     Button("Duplicar") { duplicateProject(item,name:item.name + " · copia",asFlow:false) }

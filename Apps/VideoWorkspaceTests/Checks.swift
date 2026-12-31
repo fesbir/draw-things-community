@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Foundation
 import Metal
 
@@ -809,6 +810,58 @@ import Metal
     try png.write(to:hintURL)
     flow.controlImage = hintURL
     let store = RevisionStore(folder:dir.appendingPathComponent("History"))
+    do {
+      let sound = dir.appendingPathComponent("clip.wav")
+      let format = AVAudioFormat(standardFormatWithSampleRate:32000,channels:2)!
+      do {
+        var settings = format.settings
+        settings[AVLinearPCMIsNonInterleaved] = false
+        let writer = try AVAudioFile(forWriting:sound,settings:settings)
+        let block = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:16000)!
+        block.frameLength = 16000
+        for channel in 0...1 {
+          block.floatChannelData![channel].update(repeating:0,count:16000)
+        }
+        block.floatChannelData![0][0] = 0.125
+        block.floatChannelData![1][9000] = -0.25
+        try writer.write(from:block)
+      }
+      let peaks = try ClipWaveform.read(sound,bins:4)
+      precondition(peaks == [0.5,0,1,0])
+      let group = UUID()
+      let info = ClipFrame(group:group,index:0,count:2,fps:4,audio:sound)
+      precondition(info.valid && info.duration == 0.5 && info.frame(at:0.2499) == 0)
+      precondition(info.frame(at:0.25) == 1 && info.frame(at:10) == 1 && info.frame(at:-1) == 0)
+      let fractional = ClipFrame(group:group,index:17,count:56,fps:23.976)
+      precondition(fractional.valid && fractional.frame(at:1) == 23)
+      precondition(!ClipFrame(group:group,index:2,count:2,fps:12).valid)
+      precondition(!ClipFrame(group:group,index:0,count:2,fps:.nan).valid)
+      let blank = Workflow.emptyCanvas()
+      let a = Revision(flow:blank,output:second,clip:info)
+      var b = Revision(flow:blank,output:second,parent:a.id,clip:info)
+      precondition(RecordedClip(a,in:ProjectHistory([a,b],project:blank.id)) == nil)
+      b.clip?.index = 1
+      precondition(b.standalone.clip == nil && b.standalone.parent == nil && b.standalone.output == second)
+      let series = RecordedClip(a,in:ProjectHistory([b,a],project:blank.id))!
+      precondition(series.frames[0]?.id == a.id && series.frames[1]?.id == b.id)
+      let partial = RecordedClip(b,in:ProjectHistory([b],project:blank.id))!
+      precondition(partial.frames[0] == nil && partial.frames[1]?.id == b.id)
+      let path = dir.appendingPathComponent("Clip.vwproject")
+      try ProjectArchive(active:b.id,entries:[b,a]).export(to:path)
+      let store = RevisionStore(folder:dir.appendingPathComponent("Clips"))
+      let loaded = try ProjectArchive.load(from:path,models:dir,store:store)
+      let track = loaded.entries[0].clip!.audio!
+      precondition(loaded.format == 4 && track != sound && track == loaded.entries[1].clip?.audio)
+      precondition(loaded.entries[0].flow.audio == nil)
+      let reread = try ClipWaveform.read(track,bins:4)
+      precondition(peaks == reread)
+      let manifest = path.appendingPathComponent("Project.json")
+      var broken = try JSONDecoder().decode(ProjectArchive.self,from:Data(contentsOf:manifest))
+      broken.entries[0].clip?.index = 0
+      try JSONEncoder().encode(broken).write(to:manifest)
+      precondition((try? ProjectArchive.load(from:path,models:dir,store:store)) == nil)
+      print("Clip timing, gaps, waveform, frame order, shared audio and format 4 OK")
+    }
     let root = Revision(flow:flow)
     var secondFlow = flow
     secondFlow.seed += 1

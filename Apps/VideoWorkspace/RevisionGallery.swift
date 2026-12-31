@@ -65,6 +65,9 @@ struct RevisionGallery<Actions:View>: View {
               }.buttonStyle(.plain).disabled(session.running)
                 .accessibilityLabel(entry.title + " · " + entry.date.formatted())
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                .overlay(alignment:.bottomTrailing) {
+                  ClipButton(session:session,entry:entry,badge:true,opened:{ dismiss() }).padding(9)
+                }
                 .contextMenu { actions(entry) }
                 .help(entry.title + " · " + entry.date.formatted())
             }

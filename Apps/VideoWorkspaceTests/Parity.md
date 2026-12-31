@@ -6,10 +6,11 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.46 | Diferencias pendientes |
+| Área | Video Workspace 0.47 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
-| Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, máscaras complejas, calibración de coordenadas y pistas de video y audio |
+| Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
+| Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, máscaras complejas, calibración de coordenadas y sincronía audiovisual con clips reales |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
@@ -282,3 +283,11 @@ La tabla TensorData separa cada plano de imagen y máscara. El lector toma la po
 En Capas, las cuatro flechas activan el desplazamiento de una imagen sobre el lienzo. El contorno identifica el plano activo. Al soltar, se registra la transformación. Los proyectos con tamaños de capa explícitos se guardan en el formato portátil 3 para que los lectores anteriores no pierdan la geometría al abrirlos. Se mantienen los formatos 1 y 2 para proyectos sin esos tamaños.
 
 Se verificaron por píxeles desplazamientos con signo, recorte, escala, traslación, unión de máscaras y reapertura. El renderizado SwiftUI fuera de pantalla mostró la misma composición en la galería y en el lienzo. La pantalla se bloqueó durante la prueba con Computer Use. Quedan pendientes el arrastre interactivo y la comparación con originales con varias capas.
+
+## 0.47 · Clips del historial y pistas de audio
+
+La importación experimental asocia las revisiones mediante clip_id e index_in_a_clip según los esquemas públicos de History. El visor conserva los huecos si faltan cuadros. El icono de película de la lista y la galería abre el cuadro elegido. Las flechas recorren la secuencia y la barra espaciadora activa o pausa la reproducción. Abrir versión lleva al lienzo el cuadro seleccionado.
+
+El lector de tensores recupera audio mono o estéreo en bloques de 8192 muestras. Usa la frecuencia nominal del modelo y estima la frecuencia a partir de la duración si difiere más del 3 %, siguiendo la lógica del CLI. Esto presupone que la pista cubre todo el clip. El formato portátil 4 conserva una única copia del WAV. La pista de salida no se convierte en referencia de inferencia. La exportación de una sola versión omite la pista compartida.
+
+Se comprobaron los índices fuera de orden, la duración, las muestras de ambos canales, la forma de onda, las referencias compartidas, huecos y duplicados. Se inspeccionaron las vistas de SwiftUI renderizadas fuera de pantalla con dos imágenes sintéticas y una pista de prueba. No se reprodujo ni codificó video. Falta comprobar el transporte interactivo, la sincronización y los proyectos reales del original.
