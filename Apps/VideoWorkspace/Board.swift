@@ -53,6 +53,9 @@ struct BoardGrid: View {
       var outside = Path(bounds)
       outside.addRoundedRect(in:frame,cornerSize:CGSize(width:7,height:7))
       context.fill(outside,with:.color(.black.opacity(0.084)),style:FillStyle(eoFill:true))
+    }.overlay(alignment:.top) {
+      LinearGradient(colors:[Color(white:0.88).opacity(0.96),Color(white:0.88).opacity(0.7),.clear],
+        startPoint:.top,endPoint:.bottom).frame(height:48)
     }.allowsHitTesting(false).accessibilityHidden(true)
   }
 }
@@ -164,7 +167,7 @@ extension Workspace {
       } else if !drawing {
         Button { importPhoto() } label: {
           Label(flow.image == nil ? "Pega o arrastra una imagen" : "Volver a localizar imagen",systemImage:"paperclip")
-            .font(.system(size:12,weight:.medium)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:165).padding(8).background(.regularMaterial,in:RoundedRectangle(cornerRadius:7))
+            .font(.system(size:12,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:165).padding(8).background(.regularMaterial,in:RoundedRectangle(cornerRadius:7))
             .overlay(RoundedRectangle(cornerRadius:7).stroke(.secondary,style: StrokeStyle(lineWidth:0.8,dash:[5,4])))
         }.buttonStyle(.plain).disabled(session.running)
       }
@@ -294,6 +297,8 @@ extension Workspace {
       }.frame(maxWidth:640).padding(.horizontal,min(37,max(12,(viewport.width-314)/2))).padding(.bottom,15)
     }
     .focusedSceneValue(\.canvasCommands,CanvasCommands(
+      navigate:session.transferring || session.browsing || session.peftOpen ? nil : { navigate($0) },
+      busy:session.running,
       scale:{ session.zoom = min(6,max(0.1,session.zoom*$0)) },
       fit:{ resetZoom($0) },copy:copyLocation,paste:pasteLocation,
       generate:session.canStart && !session.transferring && !session.browsing && !configurationOpen

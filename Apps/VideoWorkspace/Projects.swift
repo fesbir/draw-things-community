@@ -44,6 +44,7 @@ extension Workspace {
         }
       }
     }
+    Button("Mostrar flujos") { navigate(.flows) }
     Button("Guardar flujo") { session.save() }
   }
 

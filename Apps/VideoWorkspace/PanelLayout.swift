@@ -22,3 +22,33 @@ struct PanelLayout {
     else { open(side) }
   }
 }
+
+enum WorkspaceDestination: String, CaseIterable {
+  case projects = "Proyectos", settings = "Configuraciones", scripts = "Scripts", peft = "PEFT"
+  case flows = "Flujos", models = "Modelos", layers = "Capas", performance = "Rendimiento"
+  case tools = "Herramientas"
+
+  static let primary: [Self] = [.projects, .settings, .scripts, .peft]
+  static let library: [Self] = [.flows, .models, .layers]
+
+  var inspector: Int? {
+    switch self {
+    case .projects: return 0
+    case .settings: return 1
+    case .flows: return 2
+    case .scripts: return 4
+    default: return nil
+    }
+  }
+
+  var tool: Int? {
+    switch self {
+    case .tools: return 0
+    case .layers: return 1
+    case .performance: return 2
+    default: return nil
+    }
+  }
+
+  var requiresIdle: Bool { self == .models || self == .peft }
+}

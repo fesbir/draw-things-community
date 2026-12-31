@@ -8,7 +8,7 @@ extension Workspace {
       HStack(spacing:3) {
         Image(systemName:canvas ? "paintpalette.fill" : "text.bubble")
         if tools == canvas && viewport.width >= 362 { Text(title).lineLimit(1).minimumScaleFactor(0.78) }
-      }.font(.system(size:10,weight:.semibold)).padding(.horizontal,viewport.width >= 395 ? 8 : 6).frame(height:21)
+      }.font(.system(size:10,weight:.semibold)).padding(.horizontal,viewport.width >= 395 ? 5 : 4).frame(height:21)
         .background(tools == canvas ? Color.white : .clear,in:Capsule())
     }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityAddTraits(tools == canvas ? .isSelected : [])
   }
@@ -39,7 +39,7 @@ extension Workspace {
             path.addLine(to:CGPoint(x:8.5,y:10))
           }.stroke(style:StrokeStyle(lineWidth:1,lineCap:.round)).frame(width:15,height:16)
             .frame(width:26,height:27).contentShape(Rectangle())
-        }.buttonStyle(.plain).padding(.horizontal,viewport.width >= 395 ? 7 : 0).help("Herramientas de dibujo").accessibilityLabel("Herramientas de dibujo")
+        }.buttonStyle(.plain).padding(.horizontal,viewport.width >= 395 ? 6 : 0).help("Herramientas de dibujo").accessibilityLabel("Herramientas de dibujo")
           .foregroundStyle(brushOptions && brush != .erase && brush != .eraseSketch ? coral : Color(red:0.33,green:0.36,blue:0.41))
         icon("wand.and.stars","Seleccionar por color") {
           if selectingColor { endSelection() }

@@ -7,6 +7,8 @@ import AVKit
 
 struct CanvasCommands:FocusedValueKey {
   typealias Value = CanvasCommands
+  let navigate: ((WorkspaceDestination) -> Void)?
+  let busy: Bool
   let scale:(Double)->Void
   let fit:(Int)->Void
   let copy:()->Void
@@ -28,6 +30,13 @@ private struct CanvasMenu:Commands {
       Button("Generar") { canvas?.generate?() }.disabled(canvas?.generate == nil)
     }
     CommandGroup(after:.toolbar) {
+      Menu("Paneles") {
+        ForEach(Array(WorkspaceDestination.allCases.enumerated()),id: \.offset) { index, destination in
+          Button(destination.rawValue) { canvas?.navigate?(destination) }
+            .keyboardShortcut(KeyEquivalent(Character(String(index + 1))),modifiers:[.command,.option])
+            .disabled(canvas?.navigate == nil || (destination.requiresIdle && canvas?.busy == true))
+        }
+      }
       Divider()
       Group {
         Button("Ampliar") { canvas?.scale(1.25) }.keyboardShortcut("+")
@@ -165,19 +174,52 @@ struct Workspace: View {
     }.buttonStyle(.plain).help(help).accessibilityLabel(help)
   }
 
+  func navigate(_ destination: WorkspaceDestination, toggle: Bool = false) {
+    guard !session.transferring, !session.browsing, !session.peftOpen,
+      !destination.requiresIdle || !session.running else { return }
+    configurationOpen = false
+    if let index = destination.inspector {
+      if toggle && section == index { panels.toggle(.inspector) }
+      else { section = index; panels.open(.inspector) }
+    } else if let index = destination.tool {
+      right = index
+      panels.open(.tools)
+    } else if destination == .peft {
+      session.adapterTab = 2
+      session.peftOpen = true
+    } else if destination == .models {
+      session.search = ""
+      session.browsing = true
+    }
+  }
+
+  private var libraryMenu: some View {
+    let selected = section == 2 && panels.showsInspector
+    return Menu {
+      ForEach(WorkspaceDestination.library,id: \.self) { item in
+        Button { navigate(item) } label: {
+          Label(item.rawValue,systemImage:item == .flows ? "point.3.connected.trianglepath.dotted" :
+            item == .models ? "cube" : "square.stack.3d.up")
+        }.disabled(item.requiresIdle && session.running)
+      }
+    } label: {
+      Image(systemName:"archivebox").font(.system(size:15)).frame(width:26,height:27).contentShape(Rectangle())
+    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+      .frame(width:30,height:31)
+      .foregroundColor(selected ? coral : Color(red:0.33,green:0.36,blue:0.41))
+      .background(.black.opacity(0.02),in:RoundedRectangle(cornerRadius:6))
+      .overlay(RoundedRectangle(cornerRadius:6).stroke(selected ? coral : .black.opacity(0.22),lineWidth:0.7).allowsHitTesting(false))
+      .help("Flujos, modelos y capas").accessibilityLabel("Flujos, modelos y capas")
+  }
+
   var rail: some View {
     VStack(spacing: 0) {
       Spacer().frame(height: 32)
-      ForEach([0,1,4,5,2,3],id: \.self) { index in
-        let title = ["Proyectos","Configuraciones","Flujos","Modelos","Scripts","PEFT"][index]
-        Button {
-          if index == 5 { session.adapterTab = 2; session.peftOpen = true }
-          else if index == 3 { session.search = ""; session.browsing = true }
-          else if section == index { panels.toggle(.inspector) }
-          else { section = index; panels.open(.inspector) }
-        } label: {
+      ForEach(WorkspaceDestination.primary,id: \.self) { item in
+        let selected = item.inspector == section && panels.showsInspector
+        Button { navigate(item,toggle:true) } label: {
           VStack(spacing: 4) {
-            if index == 0 {
+            if item == .projects {
               Path { path in
                 path.addRect(CGRect(x:1,y:2,width:14,height:10))
                 path.move(to:CGPoint(x:0,y:2)); path.addLine(to:CGPoint(x:16,y:2))
@@ -187,30 +229,29 @@ struct Workspace: View {
                   path.move(to:CGPoint(x:x,y:10)); path.addLine(to:CGPoint(x:x,y:9-x/3))
                 }
               }.stroke(style:StrokeStyle(lineWidth:1,lineCap:.round)).frame(width:16,height:17)
-            } else if index == 1 { SettingsGlyph(tab:0) }
-            else if index == 4 {
+            } else if item == .settings { SettingsGlyph(tab:0) }
+            else if item == .scripts {
               ZStack(alignment:.bottomLeading) {
                 Image(systemName:"doc").font(.system(size:15))
                 Text("JS").font(.system(size:8,weight:.bold)).background(Color(white:0.93)).offset(x:-1)
               }.frame(height:17)
-            } else if index == 5 {
-              Image(systemName:"shoe").font(.system(size:14)).rotationEffect(.degrees(24)).frame(height:17)
             } else {
-              Image(systemName:index == 2 ? "point.3.connected.trianglepath.dotted" : "cube")
-                .font(.system(size:15)).frame(height:17)
+              Image(systemName:"shoe").font(.system(size:14)).rotationEffect(.degrees(24)).frame(height:17)
             }
-            Text(title).font(.system(size:10)).lineLimit(1).minimumScaleFactor(0.82).frame(width:72)
+            Text(item.rawValue).font(.system(size:10)).lineLimit(1).minimumScaleFactor(0.85)
+              .frame(width:70)
           }.frame(width:78,height:52).contentShape(Rectangle())
             .overlay(alignment: .trailing) {
-              if section == index && panels.showsInspector { Rectangle().fill(coral).frame(width: 3) }
+              if selected { Rectangle().fill(coral).frame(width: 3) }
             }
-        }.foregroundColor(section == index && panels.showsInspector ? coral : Color(red:0.33,green:0.36,blue:0.41)).padding(.bottom,7)
-          .disabled((index == 3 || index == 5) && session.running)
+        }.foregroundColor(selected ? coral : Color(red:0.33,green:0.36,blue:0.41)).padding(.bottom,7)
+          .accessibilityLabel(item.rawValue).accessibilityAddTraits(selected ? .isSelected : [])
+          .disabled(item.requiresIdle && session.running)
       }
       Spacer()
       VStack(spacing:9) {
-        railControl("square.stack.3d.up","Capas") { right = 1; panels.open(.tools) }
-        railControl("cpu","Rendimiento") { right = 2; panels.open(.tools) }
+        libraryMenu
+        railControl("cpu","Rendimiento") { navigate(.performance) }
         railControl("sidebar.right","Mostrar u ocultar herramientas") { panels.toggle(.tools) }
       }
     }.buttonStyle(.plain).padding(.bottom,16).background(Color(white:0.93))

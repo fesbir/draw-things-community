@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.71 | Diferencias pendientes |
+| Área | Video Workspace 0.72 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -107,7 +107,7 @@ Las pruebas de archivos incluyen una configuración de 362 cuadros en una rama d
 
 ## Capas, navegación y entrega · 0.23
 
-La barra de 78 puntos usa filas de 52 puntos, indicador coral y tres botones inferiores enmarcados. Las pestañas de configuración muestran iconos vectoriales. Desde la versión 0.32, Flujos y Modelos se sitúan a continuación de Scripts y PEFT. El menú del proyecto conserva Guardar flujo. Compartir abre la hoja de macOS con la imagen compuesta o el resultado visible. Se verificó con un trazo sintético y se canceló sin compartir.
+La barra de 78 puntos usa filas de 52 puntos, indicador coral y tres botones inferiores enmarcados. Las pestañas de configuración muestran iconos vectoriales. Entre las versiones 0.32 y 0.71, Flujos y Modelos aparecían a continuación de Scripts y PEFT. En 0.72 pasan al menú inferior. El menú del proyecto conserva Guardar flujo. Compartir abre la hoja de macOS con la imagen compuesta o el resultado visible. Se verificó con un trazo sintético y se canceló sin compartir.
 
 Capas permite ocultar y quitar la base, los trazos o la máscara de forma independiente. La base y los trazos tienen opacidad continua. Pintar en un plano oculto lo vuelve visible. Los cambios se conservan en el historial. Se verificaron el canal alfa del PNG, la exclusión de la máscara desactivada y la restauración de la opacidad. La máscara afecta a la inferencia de imagen y no se imprime sobre el PNG.
 
@@ -177,7 +177,7 @@ Se comprobaron los archivos de vocabulario, los tamaños de los tensores y el re
 
 ## 0.32 · PEFT
 
-La barra sitúa PEFT debajo de Scripts, como en la ventana original inspeccionada. Flujos y Modelos conservan acceso directo. El inspector nuevo conecta el entrenamiento local LoRA del motor con carpetas de imágenes y descripciones, ajustes reutilizables, selección de modelos, progreso y control de memoria. El panel distingue la validación sin pesos del inicio explícito del entrenamiento. Se comprueba la identidad, la fecha y el tamaño de los archivos antes de iniciar el proceso. No se calcula un hash del contenido del conjunto de entrenamiento.
+La barra sitúa PEFT debajo de Scripts, como en la ventana original inspeccionada. Flujos y Modelos tienen atajos de teclado desde 0.72. El inspector nuevo conecta el entrenamiento local LoRA del motor con carpetas de imágenes y descripciones, ajustes reutilizables, selección de modelos, progreso y control de memoria. El panel distingue la validación sin pesos del inicio explícito del entrenamiento. Se comprueba la identidad, la fecha y el tamaño de los archivos antes de iniciar el proceso. No se calcula un hash del contenido del conjunto de entrenamiento.
 
 La validación sin escritura pasó con un conjunto sintético, incluidas comprobaciones de imágenes duplicadas o ilegibles, presencia de descripciones, archivos ausentes, resolución, rango y versiones incompatibles. Una prueba de la sesión SwiftUI verificó que el botón de entrenamiento siguiera deshabilitado sin pesos y que cambiar los parámetros invalidara la revisión.
 
@@ -510,3 +510,13 @@ La tarjeta Referencias permite elegir por separado el inicio del movimiento y de
 Los tiempos se conservan en el flujo y en paquetes de proyecto de formato 12 cuando hay desplazamientos. Los archivos antiguos empiezan en cero. El motor lee el video desde el instante seleccionado y busca la muestra de audio antes de remuestrear. La sustitución opcional de la pista final utiliza el mismo inicio de audio. Se rechazan inicios fuera de la pista antes de generar.
 
 Se comprobó la tarjeta SwiftUI a 270 puntos con duraciones de prueba, la reapertura del proyecto y la lectura de dos clips locales. A 24 fps se compararon los tres canales de cada píxel de un tensor de 16 × 16 a 0,25 s con el cuadro de índice 6. En PCM a 32 kHz se verificó que el pulso de la muestra 9000 pasa a la 1000. La sincronía de la inferencia conjunta, el montaje final y la precisión de búsqueda en audio comprimido quedan pendientes.
+
+## Barra lateral y navegación por teclado · 0.72
+
+Computer Use confirmó las cuatro entradas principales de Draw Things y el estado seleccionado de Configuraciones. La barra usa ese orden y permite plegar el inspector pulsando la sección activa. La etiqueta Configuraciones se ajusta en una línea para evitar dividir la palabra. La cuadrícula se atenúa bajo la parte superior de la ventana.
+
+El primer botón inferior abre Flujos, Modelos y Capas. El menú del proyecto también abre Flujos. En Visualización → Paneles, las teclas ⌘⌥1 a ⌘⌥9 abren Proyectos, Configuraciones, Scripts, PEFT, Flujos, Modelos, Capas, Rendimiento y Herramientas, en ese orden. Son accesos propios de Video Workspace. El atajo abre el panel incluso cuando está seleccionado. PEFT y Modelos se inhabilitan durante una ejecución.
+
+El botón de rendimiento y el de visibilidad de herramientas conservan sus funciones. La cuenta y los servicios de red del original siguen pendientes.
+
+Se revisaron las vistas SwiftUI en 1024 × 768 y 760 × 580. A 760 puntos se invocó la navegación en una vista alojada fuera de pantalla y se comprobó el panel visible después de abrir Capas, Configuraciones, Rendimiento, Proyectos, Scripts, Herramientas y Flujos. Falta probar la entrega de las combinaciones de teclas desde el menú del sistema en una ventana activa.

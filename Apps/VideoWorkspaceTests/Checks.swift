@@ -68,6 +68,14 @@ import Metal
       precondition(draft.mode == .voice && draft.frames == 93)
       print("Reference compatibility checks OK")
     }
+    let destinations = WorkspaceDestination.allCases
+    precondition(destinations.count == 9 && Set(destinations).count == 9)
+    precondition(WorkspaceDestination.primary == [.projects,.settings,.scripts,.peft])
+    precondition(WorkspaceDestination.library == [.flows,.models,.layers])
+    precondition(destinations.compactMap(\.inspector) == [0,1,4,2])
+    precondition(destinations.compactMap(\.tool) == [1,2,0])
+    precondition(destinations.filter(\.requiresIdle) == [.peft,.models])
+    print("Panel destinations OK")
     var layout = PanelLayout()
     for width in [1024,987,986,760,987,1440] {
       layout.width = CGFloat(width)
