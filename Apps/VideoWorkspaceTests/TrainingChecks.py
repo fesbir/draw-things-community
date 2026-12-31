@@ -43,7 +43,12 @@ with tempfile.TemporaryDirectory() as folder:
     (images / "one.png").write_bytes(png)
     (images / "two.png").write_bytes(png)
     (images / "one.txt").write_text("sample")
+    schedule = dict(minimum=0, restarts=200, noise=0.05, shift=1, start=0, end=1, length=512)
     review = check()
+    configured = check(schedule=schedule)
+    assert configured["plan"]["schedule"] == schedule
+    for change in [dict(minimum=0.002), dict(restarts=0), dict(start=1), dict(end=-1), dict(length=513)]:
+        check(False, schedule={**schedule, **change})
     assert review["images"] == 2 and review["captions"] == 1 and review["missing"]
     (images / "two.txt").write_text("another example")
     updated = check(aspect=False, orthogonal=True, streamed=True, memory="minimal")

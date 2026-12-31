@@ -127,9 +127,6 @@ struct ModelLibrary: View {
   @ViewState private var expanded: String?
   @ViewState private var pending: CatalogModel?
   @ViewState private var confirmImport = false
-  @ViewState private var address = ""
-  @ViewState private var digest = ""
-  @ViewState private var remoteOpen = false
   @ViewState private var newestFirst = true
   private let accent = Color(red:0.99,green:0.37,blue:0.3)
 
@@ -333,72 +330,11 @@ struct ModelLibrary: View {
     }.padding(.vertical,3)
   }
 
-  func fileField(_ title: String,_ file: Binding<URL?>) -> some View {
-    HStack {
-      Button {
-        let panel = NSOpenPanel()
-        panel.title = title
-        panel.allowedContentTypes = ["safetensors","ckpt","bin","pt","pth"].compactMap { UTType(filenameExtension:$0) }
-        if panel.runModal() == .OK { file.wrappedValue = panel.url }
-      } label: {
-        HStack {
-          Text(file.wrappedValue?.lastPathComponent ?? title).lineLimit(1).truncationMode(.middle)
-          Spacer()
-          Image(systemName:"folder")
-        }.contentShape(Rectangle())
-      }.buttonStyle(.plain)
-      if file.wrappedValue != nil {
-        Button { file.wrappedValue = nil } label: { Image(systemName:"xmark.circle") }.buttonStyle(.plain)
-      }
-    }.well()
-  }
-
-  private func downloadFromURL() {
-    do {
-      let transfer = try ModelTransfer(address:address,digest:digest)
-      let panel = NSSavePanel()
-      panel.title = "Descargar desde \(transfer.url.host ?? "HTTPS")"
-      panel.message = "Guarda los pesos originales en una carpeta de tu elección. La descarga puede ocupar varios GB."
-      panel.prompt = "Descargar"
-      panel.nameFieldStringValue = transfer.filename
-      if let type = UTType(filenameExtension:"safetensors") { panel.allowedContentTypes = [type] }
-      guard panel.runModal() == .OK, let url = panel.url else { return }
-      guard !FileManager.default.fileExists(atPath:url.path) else { throw ModelTransferError.exists }
-      operations.fetch(transfer,to:url)
-      address = ""
-      digest = ""
-      remoteOpen = false
-    } catch { operations.message = error.localizedDescription }
-  }
-
-  var importSource: some View {
-    Card("Archivo descargado","Elige un checkpoint local de confianza o descarga un SafeTensors. Analizar detecta la arquitectura sin convertir los pesos.") {
-      fileField("Seleccionar archivo…",$operations.plan.source)
-      DisclosureGroup("Descargar desde URL",isExpanded:$remoteOpen) {
-        VStack(alignment:.leading,spacing:8) {
-          TextField("https://…/modelo.safetensors",text:$address)
-            .disableAutocorrection(true).textFieldStyle(.roundedBorder).accessibilityLabel("URL HTTPS")
-          TextField("SHA-256 de referencia (opcional)",text:$digest)
-            .disableAutocorrection(true).textFieldStyle(.roundedBorder).accessibilityLabel("SHA-256 de referencia")
-          Text("Usa un enlace directo de confianza. Si el autor publica una huella, introdúcela para verificar el contenido. La URL no se guarda en el flujo.")
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-          Button("Elegir destino y descargar…") { downloadFromURL() }.disabled(address.isEmpty)
-        }.padding(.vertical,8)
-      }.well()
-      if let receipt = operations.receipt, receipt.file == operations.plan.source {
-        VStack(alignment:.leading,spacing:3) {
-          Text("SHA-256 al descargar · " + ByteCountFormatter.string(fromByteCount:receipt.bytes,countStyle:.file))
-          Text(receipt.digest).font(.system(size:10,design:.monospaced)).textSelection(.enabled)
-        }.font(.caption).padding(.vertical,5).well()
-      }
-    }
-  }
-
   var importer: some View {
     VStack {
       ScrollView {
         VStack(alignment:.leading,spacing:12) {
-          importSource
+          ImportSource(operations:operations)
           Card("Nombre del Modelo","Este nombre aparecerá en la lista de modelos.") {
             TextField("Nombre del modelo",text:$operations.plan.name).textFieldStyle(.plain).well()
           }
@@ -439,4 +375,74 @@ struct ModelLibrary: View {
       if value == nil { operations.plan.secondEncoder = nil }
     }
   }
+}
+
+private func fileField(_ title: String,_ file: Binding<URL?>) -> some View {
+    HStack {
+      Button {
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.allowedContentTypes = ["safetensors","ckpt","bin","pt","pth"].compactMap { UTType(filenameExtension:$0) }
+        if panel.runModal() == .OK { file.wrappedValue = panel.url }
+      } label: {
+        HStack {
+          Text(file.wrappedValue?.lastPathComponent ?? title).lineLimit(1).truncationMode(.middle)
+          Spacer()
+          Image(systemName:"folder")
+        }.contentShape(Rectangle())
+      }.buttonStyle(.plain)
+      if file.wrappedValue != nil {
+        Button { file.wrappedValue = nil } label: { Image(systemName:"xmark.circle") }.buttonStyle(.plain)
+      }
+    }.well()
+  }
+
+
+struct ImportSource:View {
+  @ObservedObject var operations:ModelOperations
+  var adapter = false
+  @ViewState private var address = ""
+  @ViewState private var digest = ""
+  @ViewState private var remoteOpen = false
+  private func downloadFromURL() {
+    do {
+      let transfer = try ModelTransfer(address:address,digest:digest)
+      let panel = NSSavePanel()
+      panel.title = "Descargar desde \(transfer.url.host ?? "HTTPS")"
+      panel.message = "Guarda los pesos originales en una carpeta de tu elección. La descarga puede ocupar varios GB."
+      panel.prompt = "Descargar"
+      panel.nameFieldStringValue = transfer.filename
+      if let type = UTType(filenameExtension:"safetensors") { panel.allowedContentTypes = [type] }
+      guard panel.runModal() == .OK, let url = panel.url else { return }
+      guard !FileManager.default.fileExists(atPath:url.path) else { throw ModelTransferError.exists }
+      operations.fetch(transfer,to:url)
+      address = ""
+      digest = ""
+      remoteOpen = false
+    } catch { operations.message = error.localizedDescription }
+  }
+
+  var body: some View {
+    Card("Archivo descargado",adapter ? "Elige un adaptador de confianza en este Mac o descarga un archivo SafeTensors desde una dirección HTTPS." : "Elige un checkpoint local de confianza o descarga un SafeTensors. Analizar detecta la arquitectura sin convertir los pesos.") {
+      fileField("Seleccionar archivo…",$operations.plan.source)
+      DisclosureGroup("Descargar desde URL",isExpanded:$remoteOpen) {
+        VStack(alignment:.leading,spacing:8) {
+          TextField("https://…/modelo.safetensors",text:$address)
+            .disableAutocorrection(true).textFieldStyle(.roundedBorder).accessibilityLabel("URL HTTPS")
+          TextField("SHA-256 de referencia (opcional)",text:$digest)
+            .disableAutocorrection(true).textFieldStyle(.roundedBorder).accessibilityLabel("SHA-256 de referencia")
+          Text("Usa un enlace directo de confianza. Si el autor publica una huella, introdúcela para verificar el contenido. La URL no se guarda en el flujo.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+          Button("Elegir destino y descargar…") { downloadFromURL() }.disabled(address.isEmpty)
+        }.padding(.vertical,8)
+      }.well()
+      if let receipt = operations.receipt, receipt.file == operations.plan.source {
+        VStack(alignment:.leading,spacing:3) {
+          Text("SHA-256 al descargar · " + ByteCountFormatter.string(fromByteCount:receipt.bytes,countStyle:.file))
+          Text(receipt.digest).font(.system(size:10,design:.monospaced)).textSelection(.enabled)
+        }.font(.caption).padding(.vertical,5).well()
+      }
+    }
+  }
+
 }

@@ -211,14 +211,19 @@ El codificador BLIP2 del fork requiere dimensiones de 364 × 364. Se usan las me
 
 ## PEFT y entrenamiento LoRA
 
-Selecciona un modelo base compatible y una carpeta con imágenes. Las descripciones son archivos de texto UTF-8 con el mismo nombre base. No se leen subcarpetas ni archivos ocultos. Guardar conserva los parámetros y la ruta local en las preferencias de la aplicación. Duplicar crea una copia editable. Restablecer vuelve a los valores iniciales sin borrar ajustes guardados.
+Abre PEFT desde la barra lateral. Modelos LoRA permite revisar los adaptadores instalados y descargar los oficiales con confirmación. Importar utiliza ModelOp en un proceso separado. Puedes seleccionar un archivo local de confianza, descargar un SafeTensors por HTTPS o indicar la versión cuando la detección automática no sea suficiente. Los archivos se guardan con un identificador nuevo. Si la carpeta está compartida con otras aplicaciones, también podrán ver los adaptadores añadidos.
+
+En Entrenamiento, selecciona un modelo base compatible y una carpeta con imágenes. Las descripciones son archivos de texto UTF-8 con el mismo nombre base. No se leen subcarpetas ni archivos ocultos. Guardar conserva los parámetros y la ruta local en las preferencias de la aplicación. Duplicar crea una copia editable. Restablecer vuelve a los valores iniciales sin borrar ajustes guardados.
 
 Validar ejecuta train lora con --dry-run, --offline y --no-download-missing en un proceso independiente. Se pueden revisar conjuntos sin pesos instalados. Para entrenar se requieren todos los componentes y confirmación explícita. Un cambio en los datos o los parámetros requiere validar otra vez. La aplicación no descarga automáticamente los modelos que falten.
 
-Durante el entrenamiento, la fila de estado inferior permite solicitar la cancelación y Rendimiento muestra las mediciones del proceso. El entrenador escribe adaptadores con prefijo único en la carpeta de modelos y los registra en el catálogo LoRA. Para reanudar, elige un adaptador compatible cuyo nombre termine en _N_lora_f32.ckpt y establece un total de pasos mayor que N. La compatibilidad se filtra por arquitectura. El ajuste Guardar cada admite cero para guardar solo al final.
+Crear permite elegir varias imágenes y una carpeta de destino. Se crea una subcarpeta con copias numeradas y descripciones independientes. Fijo utiliza el texto indicado para todas las copias. Automático lee el .txt de cada imagen y usa el texto indicado cuando falta la descripción. Abrir carpeta existente utiliza directamente los archivos y no los modifica.
+
+Durante el entrenamiento puedes solicitar la cancelación en la tarjeta de validación. El entrenador escribe adaptadores con prefijo único en la carpeta de modelos y los registra en el catálogo LoRA. Para reanudar, elige un adaptador compatible cuyo nombre termine en _N_lora_f32.ckpt y establece un total de pasos mayor que N. La compatibilidad se filtra por arquitectura. El ajuste Guardar cada admite cero para guardar solo al final.
 
 La prueba sintética no inicia entrenamiento ni requiere modelos.
 
+    python3 Apps/VideoWorkspaceTests/AdapterChecks.py "Video Workspace.app/Contents/MacOS/VideoWorkspace"
     python3 Apps/VideoWorkspaceTests/TrainingChecks.py "Video Workspace.app/Contents/MacOS/VideoWorkspace"
 
 ## Resultados en el historial

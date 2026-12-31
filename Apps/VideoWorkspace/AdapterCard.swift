@@ -149,6 +149,11 @@ private struct AdapterPicker: View {
 
   private func manage(_ file: String = "") {
     open = false
+    if !control && file.isEmpty {
+      session.adapterTab = 0
+      session.peftOpen = true
+      return
+    }
     session.search = file
     session.libraryFilter = control ? 5 : 4
     session.browsing = true

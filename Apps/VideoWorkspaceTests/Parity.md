@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.35 | Diferencias pendientes |
+| Área | Video Workspace 0.36 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
@@ -103,7 +103,7 @@ Las pruebas de archivos incluyen una configuración de 362 cuadros en una rama d
 
 ## Capas, navegación y entrega · 0.23
 
-La barra de 78 puntos usa filas de 52 puntos, indicador coral y tres botones inferiores enmarcados. Las pestañas de configuración muestran iconos vectoriales. Flujos y Modelos siguen ocupando las posiciones de Scripts y PEFT. El menú del proyecto conserva Guardar flujo. Compartir abre la hoja de macOS con la imagen compuesta o el resultado visible. Se verificó con un trazo sintético y se canceló sin compartir.
+La barra de 78 puntos usa filas de 52 puntos, indicador coral y tres botones inferiores enmarcados. Las pestañas de configuración muestran iconos vectoriales. Desde la versión 0.32, Flujos y Modelos se sitúan a continuación de Scripts y PEFT. El menú del proyecto conserva Guardar flujo. Compartir abre la hoja de macOS con la imagen compuesta o el resultado visible. Se verificó con un trazo sintético y se canceló sin compartir.
 
 Capas permite ocultar y quitar la base, los trazos o la máscara de forma independiente. La base y los trazos tienen opacidad continua. Pintar en un plano oculto lo vuelve visible. Los cambios se conservan en el historial. Se verificaron el canal alfa del PNG, la exclusión de la máscara desactivada y la restauración de la opacidad. La máscara afecta a la inferencia de imagen y no se imprime sobre el PNG.
 
@@ -177,7 +177,7 @@ La barra sitúa PEFT debajo de Scripts, como en la ventana original inspeccionad
 
 La validación sin escritura pasó con un conjunto sintético, incluidas comprobaciones de imágenes duplicadas o ilegibles, presencia de descripciones, archivos ausentes, resolución, rango y versiones incompatibles. Una prueba de la sesión SwiftUI verificó que el botón de entrenamiento siguiera deshabilitado sin pesos y que cambiar los parámetros invalidara la revisión.
 
-Se revisó el renderizado fuera de pantalla de la barra y las tarjetas. La sección PEFT abierta en Draw Things sigue pendiente de inspección interactiva. No se entrenaron adaptadores, no se probó una reanudación real y no se verificaron escritura de checkpoints ni cancelación durante el cálculo.
+Se revisó el renderizado fuera de pantalla de la barra y las tarjetas. La sección PEFT se inspeccionó posteriormente para la versión 0.36. No se entrenaron adaptadores, no se probó una reanudación real y no se verificaron escritura de checkpoints ni cancelación durante el cálculo.
 
 ## Ventanas de la versión 0.33
 
@@ -197,6 +197,14 @@ Flujos permite encolar versiones, consultar las semillas pendientes, ordenar los
 
 Computer Use confirmó la cola vacía y la imposibilidad de añadir un flujo sin modelo. Una compilación de pruebas aislada con una función de prueba en lugar del motor verificó dos lotes, rechazo de una confirmación obsoleta, pausa, reapertura, error, reintento y finalización. Los tests de archivos comprueban recuperación del resultado confirmado, integridad y orden sin inferencia.
 
-## Comparación PEFT pendiente de implementar
+## Comparación PEFT con la aplicación original
 
 Computer Use mostró en el original una hoja de 820 × 615 puntos. La columna de hiperparámetros mide 287 puntos. A la derecha aparecen el conjunto de datos, autocompletado fijo o automático, texto inicial «a photograph» y selección de imágenes. Hay tres pestañas inferiores para modelos LoRA, importación y entrenamiento. Valores observados con modelo desactivado: dimensión 32, escala 1, tasa 0–0,0004, reinicios cada 200 pasos, 512 × 512, 2000 pasos, guardado cada 250, calentamiento 20, acumulación 4, ruido 0,05, desplazamiento 1 y longitud máxima 512. Hay opciones de capas, EMA, entrenamiento ortonormal, memoria equilibrada, pesos en caché y TensorBoard. Se cerró la hoja sin cambiar ajustes ni entrenar.
+
+## 0.36 · Modelos LoRA, Importar y Entrenamiento
+
+Computer Use confirmó las tres pestañas en ambas aplicaciones y el regreso al lienzo básico sin cambiar el proyecto. Se reprodujeron las hojas de 447 × 493 puntos para el catálogo y la importación, y de 820 × 615 para el entrenamiento. Los controles de inicio e importación permanecen desactivados hasta que se cumplen sus requisitos. El menú Administrar de LoRA también abre el catálogo.
+
+La importación usa el conversor de ModelOp en un proceso separado. Se comprobó con un adaptador sintético v1, en modo automático y manual, manteniendo entradas anteriores del catálogo. Los archivos dañados, nombres repetidos y escalas no válidas se rechazan. El menú tiene 31 familias del motor. El original ofrece además Stable Video Diffusion, que el conversor incluido no admite. No se comprobó una conversión por arquitectura.
+
+El selector local mostró un adaptador en la carpeta de la copia de prueba frente a dos en el original. El fork ofrece localizar, copiar la palabra de activación y verificar pesos. Falta el control de eliminación del original. El modo automático de datos reutiliza archivos de texto locales. Falta la descripción automática mediante un intérprete visual. Los ajustes incorporan límites de aprendizaje, reinicios, ruido, desplazamiento, intervalo de difusión y longitud de texto. Quedan pendientes el selector visual de tamaños de entrenamiento, capas entrenables, EMA, TensorBoard y la verificación con entrenamiento real.

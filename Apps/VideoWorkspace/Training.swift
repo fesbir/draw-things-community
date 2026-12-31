@@ -4,28 +4,48 @@ import ImageIO
 import DrawThingsCLILib
 import WorkspaceTelemetry
 
+struct TrainingSchedule:Codable,Equatable {
+  var minimum = 0.0
+  var restarts = 200
+  var noise = 0.05
+  var shift = 1.0
+  var start = 0.0
+  var end = 1.0
+  var length = 512
+  func valid(rate:Double) -> Bool {
+    (0...rate).contains(minimum) && (1...1000000).contains(restarts) && (0...1).contains(noise)
+      && (0.01...100).contains(shift) && (0...1).contains(start) && (0...1).contains(end)
+      && start < end && (1...512).contains(length)
+  }
+}
+
 struct TrainingPlan: Codable, Equatable, Identifiable {
   var id = UUID()
   var model = ""
   var dataset: URL?
-  var name = "Mi LoRA"
+  var name = "LoRA-001"
   var trigger = ""
-  var steps = 200
-  var rank = 16
-  var rate = 0.0001
+  var steps = 2000
+  var rank = 32
+  var rate = 0.0004
   var scale = 1.0
   var width = 512
   var height = 512
   var aspect = true
-  var accumulation = 1
-  var warmup = 0
-  var saveEvery = 0
+  var accumulation = 4
+  var warmup = 20
+  var saveEvery = 250
   var seed = 42
   var memory = "balanced"
   var streamed = false
   var orthogonal = false
   var dropout = 0.0
   var resume: String?
+  var schedule: TrainingSchedule? = TrainingSchedule()
+  var timing:TrainingSchedule {
+    get { schedule ?? TrainingSchedule() }
+    set { schedule = newValue }
+  }
 
   // Only families with a training implementation, not merely a tokenizer.
   static func supports(_ model:DrawThingsCLI.WorkspaceModel) -> Bool {
@@ -41,16 +61,28 @@ struct TrainingPlan: Codable, Equatable, Identifiable {
     (0...steps).contains(warmup) && (0...steps).contains(saveEvery) && (0...1).contains(dropout) &&
     (0.00000001...1).contains(rate) && (0.0001...128).contains(scale) && UInt32(exactly:seed) != nil &&
     [width,height].allSatisfy { (64...4096).contains($0) && $0 % 64 == 0 } &&
-    ["minimal","balanced","speed","turbo"].contains(memory)
+    schedule?.valid(rate:rate) != false && ["minimal","balanced","speed","turbo"].contains(memory)
   }
 
   func arguments(directory:URL,output:String,check:Bool) throws -> [String] {
     guard valid, let dataset else { throw TrainingError("Revisa el modelo, las imágenes y los parámetros.") }
-    let config = try JSONEncoder().encode(["trigger_word":trigger])
+    var fields:[String:Any] = ["trigger_word":trigger]
+    var learning = String(rate)
+    if let schedule {
+      learning = String(schedule.minimum) + ":" + learning
+      fields["steps_between_restarts"] = schedule.restarts
+      fields["noise_offset"] = schedule.noise
+      fields["shift"] = schedule.shift
+      fields["resolution_dependent_shift"] = false
+      fields["denoising_start"] = schedule.start
+      fields["denoising_end"] = schedule.end
+      fields["max_text_length"] = schedule.length
+    }
+    let config = try JSONSerialization.data(withJSONObject:fields)
     var args = ["train","lora","--offline","--no-download-missing",
       "--model",model,"--models-dir",directory.path,"--dataset",dataset.path,
       "--output",output,"--name="+name,"--steps",String(steps),"--rank",String(rank),
-      "--learning-rate",String(rate),"--scale",String(scale),"--width",String(width),"--height",String(height),
+      "--learning-rate",learning,"--scale",String(scale),"--width",String(width),"--height",String(height),
       "--gradient-accumulation",String(accumulation),"--warmup-steps",String(warmup),
       "--save-every",String(saveEvery),"--seed",String(seed),"--caption-dropout",String(dropout),
       "--memory-saver",memory,"--weights-memory",streamed ? "justInTime" : "cached",
@@ -106,7 +138,7 @@ struct TrainingReview: Codable, Equatable {
     let urls = try fm.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil,options:.skipsHiddenFiles)
     var names = Set<String>(), labelled = 0
     for url in urls.sorted(by:{ $0.lastPathComponent < $1.lastPathComponent }) {
-      guard ["png","jpg","jpeg","webp","heic","heif","avif","bmp","tif","tiff"].contains(url.pathExtension.lowercased()) else { continue }
+      guard TrainingDataset.supports(url) else { continue }
       let stem = url.deletingPathExtension().lastPathComponent
       guard names.insert(stem.lowercased()).inserted else { throw TrainingError("Hay imágenes con el mismo nombre base.") }
       try stamp(url)
@@ -208,7 +240,7 @@ struct TrainingRequest: Codable {
 
 extension Session {
   var canCheckTraining: Bool {
-    training.valid && service == nil && !analyzing && !running && !analysisDownloads.busy &&
+    training.valid && !preparingDataset && service == nil && !analyzing && !running && !analysisDownloads.busy &&
       !effectDownloads.busy && models.contains { $0.file == training.model && TrainingPlan.supports($0) }
   }
   var canTrain: Bool {
@@ -302,5 +334,40 @@ extension Session {
       status = "LoRA guardada"
     } else { status = failure.isEmpty ? "No se completó la operación de entrenamiento." : failure }
     trainingMessage = status
+  }
+}
+
+enum TrainingDataset {
+  static func supports(_ url:URL) -> Bool { ["png","jpg","jpeg","webp","heic","heif","avif","bmp","tif","tiff"].contains(url.pathExtension.lowercased()) }
+  static func preview(_ url:URL) -> CGImage? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL,nil) else { return nil }
+    return CGImageSourceCreateThumbnailAtIndex(source,0,[
+      kCGImageSourceCreateThumbnailFromImageAlways:true,
+      kCGImageSourceCreateThumbnailWithTransform:true,
+      kCGImageSourceThumbnailMaxPixelSize:180] as CFDictionary)
+  }
+  static func create(_ files:[URL],in parent:URL,automatic:Bool,caption:String) throws -> URL {
+    guard !files.isEmpty, parent.isFileURL else { throw TrainingError("Selecciona imágenes locales.") }
+    let fm = FileManager.default
+    let folder = parent.appendingPathComponent("LoRA-" + UUID().uuidString.prefix(8))
+    try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+    do {
+      for (index,file) in files.enumerated() {
+        try ProjectArchive.check(file)
+        guard supports(file), preview(file) != nil else { throw TrainingError("Imagen incompatible · " + file.lastPathComponent) }
+        let stem = String(format:"%06d",index+1)
+        let target = folder.appendingPathComponent(stem)
+        try fm.copyItem(at:file,to:target.appendingPathExtension(file.pathExtension))
+        var text = caption
+        let sidecar = file.deletingPathExtension().appendingPathExtension("txt")
+        if automatic && fm.fileExists(atPath:sidecar.path) {
+          try ProjectArchive.check(sidecar)
+          let existing = try String(contentsOf:sidecar,encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
+          if !existing.isEmpty { text = existing }
+        }
+        try Data(text.utf8).write(to:target.appendingPathExtension("txt"),options:.withoutOverwriting)
+      }
+      return folder
+    } catch { try? fm.removeItem(at:folder); throw error }
   }
 }

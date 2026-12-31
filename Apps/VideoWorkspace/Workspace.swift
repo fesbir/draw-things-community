@@ -117,7 +117,8 @@ struct Workspace: View {
       ForEach([0,1,4,5,2,3],id: \.self) { index in
         let title = ["Proyectos","Configuraciones","Flujos","Modelos","Scripts","PEFT"][index]
         Button {
-          if index == 3 { session.search = ""; session.browsing = true }
+          if index == 5 { session.adapterTab = 2; session.peftOpen = true }
+          else if index == 3 { session.search = ""; session.browsing = true }
           else if section == index { panels.toggle(.inspector) }
           else { section = index; panels.open(.inspector) }
         } label: {
@@ -140,7 +141,7 @@ struct Workspace: View {
               if section == index && panels.showsInspector { Rectangle().fill(coral).frame(width: 3) }
             }
         }.foregroundColor(section == index && panels.showsInspector ? coral : Color(red:0.33,green:0.36,blue:0.41)).padding(.bottom,7)
-          .disabled(index == 3 && session.running)
+          .disabled((index == 3 || index == 5) && session.running)
       }
       Spacer()
       VStack(spacing:9) {
@@ -222,6 +223,12 @@ struct Workspace: View {
         Button("Cancelar",role:.cancel) {}
         Button("Mover a la papelera",role:.destructive) { session.removeProject(item) }
       } message: { item in Text("Podrás restaurar «" + item.name + "» y sus versiones en Proyectos. Los medios originales se conservarán.") }
+      .sheet(isPresented:$session.peftOpen,onDismiss:{
+        if session.showModelsAfterTraining {
+          session.showModelsAfterTraining = false
+          session.browsing = true
+        }
+      }) { AdapterWorkspace(session:session,tab:$session.adapterTab) }
       .sheet(isPresented:$historyGallery) {
         RevisionGallery(session:session,filter:$historyFilter)
       }

@@ -4,7 +4,7 @@ struct TrainingPanel: View {
   @ObservedObject var session:Session
   @AppStorage("WorkspaceLoRAPlans") private var saved = Data()
   @ViewState private var confirm = false
-  @ViewState private var advanced = false
+  @Environment(\.dismiss) private var dismiss
   @ViewState private var remove = false
   private var plan:TrainingPlan { session.training }
   private var plans:[TrainingPlan] { (try? JSONDecoder().decode([TrainingPlan].self,from:saved)) ?? [] }
@@ -39,51 +39,92 @@ struct TrainingPanel: View {
     }
   }
 
-  var body: some View {
-    Card("Entrenamiento LoRA","Ajusta un adaptador a partir de imágenes locales. El modelo base conserva sus pesos originales.") {
-      TextField("Nombre del adaptador",text:$session.training.name).textFieldStyle(.plain).well()
-      HStack {
-        Menu("Mis ajustes") {
-          ForEach(plans) { item in Button(item.name) { session.training = item } }
-          if plans.contains(where:{ $0.id == plan.id }) {
-            Divider()
-            Button("Quitar de Mis ajustes…",role:.destructive) { remove = true }
-          }
-        }.disabled(plans.isEmpty)
-        Button("Guardar") { save() }.disabled(plan.name.isEmpty)
-        Button("Duplicar") {
-          var copy = plan
-          copy.id = UUID()
-          copy.name += " · copia"
-          session.training = copy
+  private var busy:Bool { session.trainingWorker != nil || session.preparingDataset }
+
+  var body:some View {
+    HStack(spacing:0) {
+      VStack(spacing:0) {
+        HStack {
+          Text("Hiperparámetros").font(.system(size:14,weight:.semibold))
+          Spacer()
+          Menu {
+            Button("Guardar ajustes") { save() }.disabled(plan.name.isEmpty)
+            Button("Duplicar ajustes") {
+              var copy = plan
+              copy.id = UUID()
+              copy.name += " · copia"
+              session.training = copy
+            }
+            ForEach(plans) { item in Button(item.name) { session.training = item } }
+            if plans.contains(where:{ $0.id == plan.id }) {
+              Divider()
+              Button("Quitar de Mis ajustes…",role:.destructive) { remove = true }
+            }
+          } label: { Image(systemName:"ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Opciones de entrenamiento")
+        }.padding(.horizontal,18).frame(height:40)
+        Divider()
+        ScrollView {
+          VStack(spacing:10) { modelCards; parameters; moreParameters }.padding(10)
         }
-      }.controlSize(.small).well()
-        .alert("¿Quitar estos ajustes guardados?",isPresented:$remove) {
-          Button("Cancelar",role:.cancel) {}
-          Button("Quitar",role:.destructive) {
-            if let data = try? JSONEncoder().encode(plans.filter { $0.id != plan.id }) { saved = data }
-          }
-        } message: { Text("Se conservan las imágenes y los adaptadores.") }
-      if session.trainingWorker != nil || session.trainedFile != nil {
-        Text(session.trainingMessage).font(.caption).textSelection(.enabled).padding(.horizontal,6)
+        HStack {
+          Button("Restablecer") { session.training = TrainingPlan() }
+          Spacer()
+          Button { confirm = true } label: {
+            Label("Iniciar Entrenamiento",systemImage:"play.circle").font(.system(size:12,weight:.semibold))
+              .foregroundStyle(.white).frame(height:31).padding(.horizontal,8).background(Color(white:0.16),in:RoundedRectangle(cornerRadius:6))
+          }.buttonStyle(.plain).disabled(!session.canTrain).opacity(session.canTrain ? 1 : 0.55)
+        }.padding(10)
+      }.frame(width:287).disabled(busy)
+      Divider()
+      VStack(spacing:0) {
+        HStack {
+          Text("Conjunto de Datos").font(.system(size:14,weight:.semibold))
+          Spacer()
+          Button { dismiss() } label: { Image(systemName:"xmark").font(.title3) }
+            .buttonStyle(.plain).keyboardShortcut(.cancelAction).disabled(busy).accessibilityLabel("Cerrar")
+        }.padding(.horizontal,18).frame(height:40)
+        Divider()
+        ScrollView {
+          VStack(spacing:18) {
+            TrainingDatasetPanel(session:session).disabled(busy)
+            if plan.dataset != nil || !session.trainingMessage.isEmpty { review }
+          }.padding(18)
+        }
       }
-      if let file = session.trainedFile {
-        Button("Mostrar adaptador") {
-          NSWorkspace.shared.activateFileViewerSelecting([session.flow.models.appendingPathComponent(file)])
-        }.well()
+    }.alert("¿Quitar estos ajustes guardados?",isPresented:$remove) {
+      Button("Cancelar",role:.cancel) {}
+      Button("Quitar",role:.destructive) {
+        if let data = try? JSONEncoder().encode(plans.filter { $0.id != plan.id }) { saved = data }
       }
-      if session.trainingWorker != nil {
-        ProgressView(value:Double(session.trainingStep),total:Double(max(1,plan.steps)))
-      }
+    } message: { Text("Se conservan las imágenes y los adaptadores.") }
+    .alert("Entrenar adaptador local",isPresented:$confirm) {
+      Button("Cancelar",role:.cancel) {}
+      Button("Entrenar") { session.launchTraining(check:false) }
+    } message: {
+      Text("\(plan.name) · \(plan.steps) pasos · \(plan.width) × \(plan.height)\n\(plan.model)\n\(plan.dataset?.path ?? "")\n\nSe utilizará la GPU y se guardarán adaptadores nuevos en \(session.flow.models.path).")
     }
-    Card("Modelo base","Se muestran las familias compatibles con el entrenador. Puedes validar los datos antes de instalar los componentes.") {
+  }
+
+  @ViewBuilder private var modelCards:some View {
+    Card("Modelo Base","Un adaptador LoRA aprende cambios en un modelo base. Elige un modelo cercano al estilo que buscas para reducir los pasos de entrenamiento. Puedes validar las imágenes antes de instalar los pesos.") {
       let models = eligible
-      Picker("Modelo",selection:Binding(get:{ plan.model },set:{ session.training.model = $0; session.training.resume = nil })) {
-        Text("Seleccionar modelo…").tag("")
+      Menu {
+        Button("Desactivado") { session.training.model = ""; session.training.resume = nil }
         ForEach(models,id:\.file) { item in
-          Label(item.name,systemImage:session.components.bytes[item.file] == nil ? "icloud.and.arrow.down" : "internaldrive").tag(item.file)
+          Button {
+            session.training.model = item.file
+            session.training.resume = nil
+          } label: {
+            Label(item.name,systemImage:session.components.bytes[item.file] == nil ? "icloud.and.arrow.down" : "internaldrive")
+          }
         }
-      }.labelsHidden().well()
+      } label: {
+        Text(models.first(where:{ $0.file == plan.model })?.name ?? "Desactivado").lineLimit(1)
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+        .padding(.trailing,16).well().overlay(alignment:.trailing) {
+          Image(systemName:"chevron.down").font(.caption).padding(.trailing,9).allowsHitTesting(false)
+        }
       if let base = models.first(where:{ $0.file == plan.model }) {
         let points = session.models.filter { $0.kind == "lora" && $0.version == base.version &&
           $0.file.hasSuffix("_lora_f32.ckpt") && session.components.bytes[$0.file] != nil }
@@ -95,77 +136,96 @@ struct TrainingPanel: View {
         }
       }
     }
-    Card("Conjunto de datos","Elige una carpeta de imágenes. Cada descripción se lee del archivo .txt del mismo nombre. Las subcarpetas se omiten.") {
-      Button {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        if panel.runModal() == .OK { session.training.dataset = panel.url }
-      } label: {
-        HStack {
-          Text(plan.dataset?.lastPathComponent ?? "Seleccionar carpeta…").lineLimit(1)
-          Spacer()
-          Image(systemName:"folder")
-        }.well()
-      }.buttonStyle(.plain)
-      TextField("Palabra de activación",text:$session.training.trigger).textFieldStyle(.plain).well()
+    Card("Nombre de Salida LoRA","Este nombre identifica el adaptador en la lista de modelos LoRA. Cada punto de control añade su número de paso. Guarda los ajustes en el menú superior para recuperar en otra sesión la carpeta de imágenes, las descripciones y los hiperparámetros de entrenamiento.") {
+      TextField("Ingresa un nombre…",text:$session.training.name).textFieldStyle(.plain).well()
     }
-    Card("Parámetros","El rango controla la capacidad del adaptador. Usa dimensiones en múltiplos de 64 y una tasa de aprendizaje positiva.") {
-      integer("Pasos",\.steps)
-      integer("Rango",\.rank)
-      decimal("Aprendizaje",\.rate)
-      decimal("Escala",\.scale)
+    Card("Palabra de activación","Usa una palabra poco frecuente para identificar el concepto aprendido. Se guardará junto al adaptador para poder incluirla en tus descripciones.") {
+      TextField("Ingresa palabras de activación…",text:$session.training.trigger).textFieldStyle(.plain).well()
+    }
+  }
+
+  @ViewBuilder private var parameters:some View {
+    Card("Dimensión de la Red","El rango determina la capacidad del adaptador. Los valores altos requieren más datos y memoria.") { integer("Rango",\.rank) }
+    Card("Escala de la Red","Ajusta la influencia inicial del adaptador en el entrenamiento.") { decimal("Escala",\.scale) }
+    Card("Tasa de Aprendizaje","La tasa varía entre los dos límites durante cada ciclo. Para mantenerla constante, usa dos límites iguales.") {
+      decimal("Límite superior",\.rate)
+      if plan.schedule != nil {
+        decimal("Límite inferior",\.timing.minimum)
+        integer("Pasos entre reinicios",\.timing.restarts)
+      } else { Button("Configurar intervalos") { session.training.schedule = TrainingSchedule() }.well() }
+    }
+    Card("Tamaño de Imagen","Usa múltiplos de 64 entre 64 y 4096 píxeles.") {
       integer("Ancho",\.width)
       integer("Alto",\.height)
-      Toggle("Respetar proporciones",isOn:$session.training.aspect).toggleStyle(.switch).well()
-      DisclosureGroup("Avanzado",isExpanded:$advanced) {
-        VStack(spacing:7) {
-          integer("Semilla",\.seed)
-          integer("Acumulación",\.accumulation)
-          integer("Calentamiento",\.warmup)
-          integer("Guardar cada",\.saveEvery)
-          Text("Cero guarda solo el adaptador final.").font(.caption)
-          decimal("Omitir textos",\.dropout)
-          Toggle("Inicio ortonormal",isOn:$session.training.orthogonal).toggleStyle(.switch).well()
-          Picker("Memoria",selection:$session.training.memory) {
-            Text("Mínima").tag("minimal")
-            Text("Equilibrada").tag("balanced")
-            Text("Velocidad").tag("speed")
-            Text("Turbo").tag("turbo")
-          }.well()
-          Toggle("Cargar pesos a demanda",isOn:$session.training.streamed).toggleStyle(.switch).well()
-        }.padding(.top,6)
-      }.padding(.horizontal,6)
     }
-    Card("Validar y entrenar","Comprueba las imágenes y los ajustes sin descargar pesos. El entrenamiento requiere los componentes locales.") {
+    Card("Relación de aspecto y Multi-escala","Agrupa las imágenes según su proporción para reducir el recorte al preparar los datos.") {
+      Toggle("Respetar proporciones",isOn:$session.training.aspect).toggleStyle(.switch).well()
+    }
+    Card("Semilla","La semilla inicial controla el generador aleatorio del entrenamiento.") { integer("Semilla",\.seed) }
+  }
+
+  @ViewBuilder private var moreParameters:some View {
+    Card("Pasos de Entrenamiento","Elige la duración y cada cuántos pasos guardar un adaptador. Cero guarda solo la versión final.") {
+      integer("Pasos",\.steps)
+      integer("Guardar cada",\.saveEvery)
+      integer("Calentamiento",\.warmup)
+      integer("Acumulación",\.accumulation)
+    }
+    if plan.schedule != nil {
+      Card("Programa de Reducción de Ruido","Define el tramo del proceso de difusión entre 0 y 1. El inicio debe ser menor que el final.") {
+        decimal("Compensación",\.timing.noise)
+        decimal("Desplazamiento",\.timing.shift)
+        decimal("Inicio",\.timing.start)
+        decimal("Fin",\.timing.end)
+        integer("Longitud del texto",\.timing.length)
+      }
+    }
+    Card("Tasa de Abandono de Descripción","Fracción de ejemplos que se entrenan sin su descripción, entre 0 y 1.") {
+      decimal("Omitir textos",\.dropout)
+    }
+    Card("LoRA Ortonormal Fijo Abajo","Inicializa la matriz de proyección descendente con una base ortonormal.") {
+      Toggle("Habilitar",isOn:$session.training.orthogonal).toggleStyle(.switch).well()
+    }
+    Card("Ahorro de memoria","Elige el equilibrio entre memoria y velocidad de entrenamiento.") {
+      Picker("Memoria",selection:$session.training.memory) {
+        Text("Mínimo").tag("minimal")
+        Text("Equilibrado").tag("balanced")
+        Text("Velocidad").tag("speed")
+        Text("Turbo").tag("turbo")
+      }.well()
+      Picker("Gestión de Memoria de Pesos",selection:$session.training.streamed) {
+        Text("En caché").tag(false)
+        Text("Just-in-Time").tag(true)
+      }.labelsHidden().pickerStyle(.segmented).well()
+    }
+  }
+
+  private var review:some View {
+    Card("Validar y entrenar","Valida los datos antes de entrenar. Se requieren pesos locales y una confirmación adicional.") {
       if let review = session.trainingReview, review.directory == session.flow.models {
-        let images = review.images == 1 ? "1 imagen" : "\(review.images) imágenes"
-        let captions = review.captions == 1 ? "1 descripción" : "\(review.captions) descripciones"
-        Text(images + " · " + captions).well()
+        Text("\(review.images) " + (review.images == 1 ? "imagen" : "imágenes") + " · \(review.captions) con descripción").well()
         if !review.missing.isEmpty {
           Text(review.missing.joined(separator:"\n")).font(.caption).textSelection(.enabled)
           Button("Abrir en Modelos") {
             session.libraryFilter = 0
             session.search = plan.model
-            session.browsing = true
+            session.showModelsAfterTraining = true
+            dismiss()
           }.well()
         }
       }
-      if !session.trainingMessage.isEmpty && session.trainingWorker == nil && session.trainedFile == nil {
-        Text(session.trainingMessage).font(.caption).textSelection(.enabled)
+      if !session.trainingMessage.isEmpty { Text(session.trainingMessage).font(.caption).textSelection(.enabled) }
+      if let file = session.trainedFile {
+        Button("Mostrar adaptador") { NSWorkspace.shared.activateFileViewerSelecting([session.flow.models.appendingPathComponent(file)]) }.well()
       }
-      if !plan.valid { Text("Revisa el modelo, la carpeta y los valores numéricos.").font(.caption) }
-      if session.service != nil { Text("Detén el servidor para entrenar.").font(.caption) }
-      HStack {
-        Button("Validar") { session.launchTraining(check:true) }.disabled(!session.canCheckTraining)
-        Spacer()
-        Button("Entrenar LoRA…") { confirm = true }.buttonStyle(.borderedProminent).disabled(!session.canTrain)
-      }.well()
-    }.alert("Entrenar adaptador local",isPresented:$confirm) {
-      Button("Cancelar",role:.cancel) {}
-      Button("Entrenar") { session.launchTraining(check:false) }
-    } message: {
-      Text("\(plan.name) · \(plan.steps) pasos · \(plan.width) × \(plan.height)\n\(plan.model)\n\(plan.dataset?.path ?? "")\n\nSe utilizará la GPU y se guardarán adaptadores nuevos en \(session.flow.models.path).")
+      if session.trainingWorker != nil {
+        ProgressView(value:Double(session.trainingStep),total:Double(max(1,plan.steps)))
+        Button("Cancelar",role:.destructive) { session.stop() }
+      } else {
+        if !plan.valid { Text("Revisa el modelo, la carpeta y los valores numéricos.").font(.caption) }
+        if session.service != nil { Text("Detén el servidor para entrenar.").font(.caption) }
+        Button("Validar") { session.launchTraining(check:true) }.disabled(busy || !session.canCheckTraining).well()
+      }
     }
   }
 }

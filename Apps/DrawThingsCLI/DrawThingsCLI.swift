@@ -6645,3 +6645,37 @@ extension DrawThingsCLI {
   }
 }
 #endif
+
+#if os(macOS)
+extension DrawThingsCLI {
+  private static var adapterFamilies:[ModelVersion] {
+    [.v1,.v2,.sdxlBase,.sdxlRefiner,.ssd1b,.sd3,.sd3Large,.pixart,.flux1,.hunyuanVideo,
+     .wan21_1_3b,.wan22_5b,.wan21_14b,.hiDreamI1,.qwenImage,.zImage,.flux2,.flux2_9b,
+     .flux2_4b,.ltx2,.ltx2_3,.cosmos2_5_2b,.cosmos2_5_2_9b,.ernieImage,.ideogram4,
+     .krea2,.minimaxH3,.minimaxH3Image,.qwenImage2_1,.flux3_5b,.mossImage]
+  }
+  public static var adapterChoices:[(code:String,title:String)] {
+    adapterFamilies.map { ($0.rawValue,ModelZoo.humanReadableNameForVersion($0)) }
+  }
+
+  // Conversion is run only in the isolated importer process.
+  public static func convertAdapter(source:URL,folder:URL,filename:String,name:String,
+    trigger:String,family:String,scale:Double) throws -> Data {
+    let forced = adapterFamilies.first { $0.rawValue == family }
+    guard family.isEmpty || forced != nil else { throw ValidationError("Arquitectura no compatible.") }
+    let saved = ModelZoo.externalUrls
+    defer { ModelZoo.externalUrls = saved }
+    ModelZoo.externalUrls = [folder]
+    let (version,_,_,loHa) = try ModelOp.LoRAImporter.import(downloadedFile:source.path,
+      name:name,filename:filename,scaleFactor:scale,forceVersion:forced,progress:{ _ in })
+    let path = folder.appendingPathComponent(filename).path
+    var count = 0
+    DynamicGraph().openStore(path,flags:.readOnly) { store in count = store.keys.count }
+    guard count > 0 else { throw ValidationError("El conversor no encontró pesos compatibles.") }
+    let spec = LoRAZoo.Specification(name:name,file:filename,prefix:trigger,version:version,isLoHa:loHa)
+    let encoder = JSONEncoder()
+    encoder.keyEncodingStrategy = .convertToSnakeCase
+    return try encoder.encode(spec)
+  }
+}
+#endif

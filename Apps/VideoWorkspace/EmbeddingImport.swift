@@ -22,7 +22,7 @@ struct EmbeddingEntry: Codable, Identifiable {
   }
 }
 
-struct EmbeddingImport: Codable {
+struct EmbeddingImport: Codable, LocalImportRequest {
   let directory: URL
   let source: URL
   let name: String
@@ -106,12 +106,18 @@ struct EmbeddingImport: Codable {
     return entry
   }
 
-  func execute() async throws -> String {
+  func execute() async throws -> String { try await execute(command:"--workspace-embedding") }
+}
+
+protocol LocalImportRequest: Encodable {}
+
+extension LocalImportRequest {
+  func execute(command:String) async throws -> String {
     let request = try JSONEncoder().encode(self)
     return try await Task.detached(priority:.utility) {
       let child = Process(), input = Pipe(), output = Pipe()
       child.executableURL = Bundle.main.executableURL
-      child.arguments = ["--workspace-embedding"]
+      child.arguments = [command]
       child.standardInput = input
       child.standardOutput = output
       child.standardError = FileHandle.nullDevice
@@ -123,7 +129,7 @@ struct EmbeddingImport: Codable {
       child.waitUntilExit()
       let text = String(decoding:data,as:UTF8.self)
       guard child.terminationStatus == 0 else {
-        throw Self.failure(text.isEmpty ? "El importador no pudo leer esta incrustación." : text)
+        throw EmbeddingImport.failure(text.isEmpty ? "El importador no pudo leer el archivo." : text)
       }
       return text
     }.value
