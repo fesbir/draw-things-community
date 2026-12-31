@@ -247,3 +247,7 @@ En Entrenamiento, elige el modelo base y una resolución independiente del lienz
 En PEFT → Entrenamiento → Automático, selecciona Solo archivos .txt para reutilizar textos y aplicar una frase predeterminada donde falten. También puedes elegir un intérprete local. Si necesita componentes, confirma la descarga antes de crear el conjunto. Al pulsar Crear se copian las imágenes seleccionadas y se procesan en orden. El intérprete solo recibe las copias sin texto útil. Cancelar descarta el conjunto en preparación. Abrir carpeta existente nunca inicia análisis.
 
 Pulsa una miniatura para revisar el texto. Solo puedes guardar correcciones en el último conjunto creado durante la sesión. Guardar invalida la validación anterior. Comprueba los textos antes de entrenar, ya que un intérprete puede inventar detalles.
+
+### Encuadre del lienzo
+
+En la ventana del lienzo, ⌘− reduce, ⌘+ amplía y ⌘0 vuelve al encuadre automático y centra el área de generación. El menú de visualización ofrece también Ajustar al ancho, Rellenar y copiar o pegar la ubicación. El selector del porcentaje mantiene los niveles fijos y los incrementos finos.

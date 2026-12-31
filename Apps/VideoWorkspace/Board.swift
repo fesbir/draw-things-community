@@ -2,18 +2,34 @@ import SwiftUI
 import AVKit
 import UniformTypeIdentifiers
 
+struct GenerationBounds:PreferenceKey {
+  static var defaultValue:Anchor<CGRect>? { nil }
+  static func reduce(value:inout Anchor<CGRect>?,nextValue:()->Anchor<CGRect>?) {
+    value = nextValue() ?? value
+  }
+}
+
 struct BoardGrid: View {
+  let frame:CGRect
+  let pixelWidth:Int
   var body: some View {
     Canvas { context, size in
-      context.fill(Path(CGRect(origin: .zero,size: size)),with:.color(Color(white: 0.952)))
+      let grid = CanvasGrid(frame:frame,pixelWidth:pixelWidth)
+      let bounds = CGRect(origin:.zero,size:size)
+      let step = grid.cell
+      context.fill(Path(bounds),with:.color(Color(red:0.956,green:0.96,blue:0.967)))
       var squares = Path()
-      for y in stride(from: CGFloat.zero,to: size.height,by: 24) {
-        for x in stride(from: CGFloat(Int(y/24)%2)*24,to: size.width,by: 48) {
-          squares.addRect(CGRect(x: x,y: y,width: 24,height: 24))
+      for (row,y) in stride(from:grid.start.y,to:size.height,by:step).enumerated() {
+        let first = grid.start.x + (row.isMultiple(of:2) ? 0 : step)
+        for x in stride(from:first,to:size.width,by:2*step) {
+          squares.addRect(CGRect(x:x,y:y,width:step,height:step))
         }
       }
-      context.fill(squares,with:.color(Color(red: 0.854,green: 0.863,blue: 0.876)))
-    }
+      context.fill(squares,with:.color(Color(red:0.863,green:0.867,blue:0.881)),style:FillStyle(antialiased:false))
+      var outside = Path(bounds)
+      outside.addRoundedRect(in:frame,cornerSize:CGSize(width:7,height:7))
+      context.fill(outside,with:.color(.black.opacity(0.084)),style:FillStyle(eoFill:true))
+    }.allowsHitTesting(false).accessibilityHidden(true)
   }
 }
 
@@ -76,7 +92,7 @@ extension Workspace {
       x:canvasPan.width,y:canvasPan.height).frame(flow,viewport:size)
     let width = frame.width, height = frame.height
     return ZStack {
-      BoardGrid()
+      Color.clear
       if session.showingResult, let still = session.resultImage {
         Image(nsImage: still).resizable().scaledToFit()
       } else if session.showingResult, let player = session.player {
@@ -102,14 +118,18 @@ extension Workspace {
       }
     }.frame(width:width,height:height)
       .overlay(alignment:.topLeading) {
-        HStack(spacing:2) {
-          Image(systemName:"square.dashed.inset.filled")
-          Text("Área de generación")
-        }.font(.system(size:10,weight:.medium)).lineLimit(1)
+        if let offset = CanvasLocation.badgeOffset(
+          frame:frame.offsetBy(dx:drag.width,dy:drag.height),viewport:size) {
+          HStack(spacing:2) {
+            Image(systemName:"square.dashed.inset.filled")
+            Text("Área de generación")
+          }.font(.system(size:10,weight:.medium)).lineLimit(1)
           .padding(.horizontal,3).frame(height:14).foregroundStyle(.white)
-          .background(Color(white:0.16),in:RoundedRectangle(cornerRadius:3)).padding(4).allowsHitTesting(false)
+          .background(Color(white:0.16),in:RoundedRectangle(cornerRadius:3)).padding(4).offset(offset).allowsHitTesting(false)
+        }
       }.clipShape(RoundedRectangle(cornerRadius:7))
       .overlay(RoundedRectangle(cornerRadius:7).stroke(.black.opacity(0.34),lineWidth:0.7))
+      .anchorPreference(key:GenerationBounds.self,value:.bounds) { $0 }
       .position(x:frame.midX+drag.width,y:frame.midY+drag.height)
   }
 
@@ -142,8 +162,6 @@ extension Workspace {
         Button("Ajustar al ancho") { resetZoom(1) }
         Button("Rellenar") { resetZoom(2) }
         Button("Ajustar al área") { resetZoom(0) }
-        Button("Reducir") { session.zoom = max(0.1,session.zoom/1.25) }.keyboardShortcut("-")
-        Button("Ampliar") { session.zoom = min(6,session.zoom*1.25) }.keyboardShortcut("+")
         Divider()
         ForEach([-10,-5,-3,-1,1,3,5,10],id:\.self) { tick in
           let delta = Double(tick)/60
@@ -162,13 +180,19 @@ extension Workspace {
         Button("Copiar ubicación del lienzo") { copyLocation() }
         Button("Pegar ubicación del lienzo") { pasteLocation() }
       } label: {
-        HStack(spacing:3) {
-          Image(systemName:"magnifyingglass").font(.system(size:10)).opacity(0.55)
-          Text(session.zoom.formatted(.percent.precision(.fractionLength(0...2)))).font(.system(size:12,weight:.medium))
-          Image(systemName:"chevron.down").font(.system(size:9))
+        Text(session.zoom.formatted(.percent.precision(.fractionLength(0...2))))
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+        .frame(width:session.zoom == session.zoom.rounded() ? 74 : 92,height:25)
+        .opacity(0.02)
+        .overlay {
+          HStack(spacing:3) {
+            Image(systemName:"magnifyingglass").font(.system(size:10)).opacity(0.55)
+            Text(session.zoom.formatted(.percent.precision(.fractionLength(0...2))))
+              .font(.system(size:12,weight:.medium)).lineLimit(1).minimumScaleFactor(0.8)
+            Image(systemName:"chevron.down").font(.system(size:9))
+          }.foregroundStyle(.white).allowsHitTesting(false).accessibilityHidden(true)
         }
-      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(.horizontal,7).frame(height:25)
-        .tint(.white).foregroundStyle(.white).background(Color(red:0.14,green:0.16,blue:0.2),in:Capsule())
+        .background(Color(red:0.14,green:0.16,blue:0.2),in:Capsule())
     }
   }
 
@@ -194,6 +218,9 @@ extension Workspace {
         promptPanel
       }.frame(maxWidth:640).padding(.horizontal,min(37,max(12,(viewport.width-314)/2))).padding(.bottom,15)
     }
+    .focusedSceneValue(\.canvasCommands,CanvasCommands(
+      scale:{ session.zoom = min(6,max(0.1,session.zoom*$0)) },
+      fit:{ resetZoom($0) },copy:copyLocation,paste:pasteLocation))
     .modifier(PhotoSelection(presented:$pickingPhoto) { importData($0,as:photoDestination) })
     .task(id:flow.maskImage) {
       maskPreview = nil

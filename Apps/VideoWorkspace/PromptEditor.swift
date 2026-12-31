@@ -87,7 +87,21 @@ struct Timeline: View {
       Slider(value:Binding(get:{ Double(preview ?? index) },set:{ preview = Int($0.rounded()) }),
         in:0...Double(max(1,count-1)),step:1,onEditingChanged:{ changing in
           if !changing, let target = preview { preview = nil; move(target) }
-        }).tint(.blue).disabled(count < 2).accessibilityLabel(title)
+        }).disabled(count < 2).accessibilityLabel(title)
+        .opacity(0.02)
+        .overlay {
+          GeometryReader { area in
+            let ratio = min(1,max(0,Double(preview ?? index)/Double(max(1,count-1))))
+            let x = max(0,area.size.width-14)*ratio
+            ZStack(alignment:.leading) {
+              Capsule().fill(.black.opacity(0.085)).frame(height:4.5)
+              if count > 1 { Capsule().fill(Color.accentColor).frame(width:x+7,height:4.5) }
+              Circle().fill(count > 1 ? Color.white : Color(white:0.95)).frame(width:13,height:13)
+                .overlay(Circle().stroke(.black.opacity(0.075),lineWidth:0.5))
+                .shadow(color:.black.opacity(0.19),radius:1,y:1).offset(x:x)
+            }.frame(height:area.size.height)
+          }.allowsHitTesting(false).accessibilityHidden(true)
+        }
         .accessibilityAdjustableAction { move(index + ($0 == .increment ? 1 : -1)) }
         .overlay(alignment:.bottom) {
           if let preview {

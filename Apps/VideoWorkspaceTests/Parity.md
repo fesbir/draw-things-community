@@ -6,9 +6,9 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.38 | Diferencias pendientes |
+| Área | Video Workspace 0.39 | Diferencias pendientes |
 | --- | --- | --- |
-| Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
+| Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
@@ -222,3 +222,9 @@ Computer Use mostró que Automático en la referencia desactiva el campo fijo e 
 Al crear un conjunto, los textos existentes tienen prioridad. Las descripciones que faltan se calculan una por una en procesos locales independientes. Se pueden revisar y corregir en la última copia de la sesión. Guardar invalida la validación previa. Se probaron con entradas sintéticas los textos vacíos, la precedencia, la cancelación, el fallo del intérprete y el rechazo de cambios externos o fuera de la copia. La edición se revisó mediante un renderizado de SwiftUI con datos de prueba.
 
 Se comprobó por separado la inferencia local con los pesos verificados de Moondream 1. Con una imagen uniforme y un círculo rojo en fondo blanco devolvió descripciones de personas inexistentes. Al desactivar Flash Attention se obtuvo exactamente el mismo texto para el círculo. El paquete conserva la selección de aceleración del motor. El texto requiere revisión manual. Queda pendiente la prueba completa de un conjunto con el motor real y la comparación con fotografías de referencia.
+
+## 0.39 · Cuadrícula, encuadre y controles inferiores
+
+La comparación con Computer Use a 1024 × 768 puntos mostró un lienzo de 512 × 512 encajado en un cuadrado de 373 puntos, con 16 celdas por lado. La cuadrícula del fork usaba dos orígenes independientes y celdas fijas de 24 puntos. Ahora se dibuja una sola vez desde los límites del área de generación. Se conserva la fase durante el arrastre y el cambio de escala. El rótulo se ajusta al borde visible y se oculta si no cabe.
+
+Se verificaron 35 combinaciones de escala y desplazamiento, el recorte por ambos ejes y la salida completa del área visible. Computer Use confirmó Rellenar sin recortar el rótulo y los atajos de reducción, ampliación y ajuste al área con lecturas de 80 %, 100 % y 125 %. Se revisaron la lupa, el desplegable, la separación de herramientas y el deslizador de historial en reposo. El menú de escala conserva ocho incrementos finos. No se confirmó por interacción la selección de +8,33 %. Los umbrales de 12 y 48 puntos para cambiar la densidad de cuadrícula son una decisión del fork pendiente de contraste en otras resoluciones.

@@ -660,6 +660,26 @@ import Metal
     square.imageSize = ImageSize(512,512)
     let ref = CanvasLocation.frame(square,viewport:CGSize(width:403,height:519),fit:0,zoom:1,offset:.zero)
     precondition(ref.width == 373 && ref.minY+55 == 128)
+    let visibleSize = CGSize(width:403,height:519)
+    precondition(CanvasLocation.badgeOffset(frame:ref,viewport:visibleSize) == .zero)
+    let fill = CanvasLocation.frame(square,viewport:visibleSize,fit:2,zoom:1,offset:.zero)
+    precondition(CanvasLocation.badgeOffset(frame:fill,viewport:visibleSize) == CGSize(width:45,height:0))
+    precondition(CanvasLocation.badgeOffset(frame:fill.offsetBy(dx:0,dy:-200),viewport:visibleSize) == CGSize(width:45,height:187))
+    precondition(CanvasLocation.badgeOffset(frame:ref.offsetBy(dx:400,dy:0),viewport:visibleSize) == nil)
+    let grid = CanvasGrid(frame:ref,pixelWidth:512)
+    precondition(grid.cell == 23.3125 && grid.cell*16 == ref.width)
+    for zoom in [0.1,0.5,1,1.25,2,4,6] {
+      for pan in [-100.0,-0.5,0,0.25,100] {
+        let moved = CanvasLocation(fit:0,zoom:zoom,x:pan,y:-pan).frame(square,viewport:viewport)
+        let pattern = CanvasGrid(frame:moved,pixelWidth:512)
+        precondition((12...48).contains(pattern.cell))
+        for (offset,first) in [(moved.minX,pattern.start.x),(moved.minY,pattern.start.y)] {
+          let periods = (offset-first)/(2*pattern.cell)
+          precondition(first <= 0 && first > -2*pattern.cell && abs(periods-periods.rounded()) < 1e-8)
+        }
+      }
+    }
+    print("Canvas grid aligned at 512, seven zoom levels and five pan offsets")
     let copy = try JSONDecoder().decode(CanvasLocation.self,from:JSONEncoder().encode(location))
     precondition(location == copy && copy.valid && !CanvasLocation(fit:3,zoom:1,x:0,y:0).valid)
     print("Imported masks, mask erasing, viewport crop and canvas location OK")

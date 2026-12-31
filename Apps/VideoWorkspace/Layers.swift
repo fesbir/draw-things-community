@@ -99,6 +99,27 @@ enum MaskError: LocalizedError {
   var errorDescription: String? { "La máscara está vacía. Pinta una zona o quita la máscara." }
 }
 
+// Align both sides of the generation boundary to the same canvas-space lattice.
+struct CanvasGrid {
+  let cell:CGFloat
+  let start:CGPoint
+
+  init(frame:CGRect,pixelWidth:Int) {
+    var step = 32 * frame.width / CGFloat(max(1,pixelWidth))
+    if !step.isFinite || step <= 0 { step = 24 }
+    // Keep the pattern readable at extreme zoom levels and bound drawing cost.
+    while step < 12 { step *= 2 }
+    while step > 48 { step /= 2 }
+    cell = step
+    func origin(_ position:CGFloat) -> CGFloat {
+      guard position.isFinite else { return 0 }
+      let offset = position.truncatingRemainder(dividingBy:2*step)
+      return offset > 0 ? offset-2*step : offset
+    }
+    start = CGPoint(x:origin(frame.minX),y:origin(frame.minY))
+  }
+}
+
 // Positions are expressed in canvas fractions, independent of window size.
 struct CanvasLocation: Codable, Equatable {
   let fit: Int
@@ -112,6 +133,12 @@ struct CanvasLocation: Codable, Equatable {
     let centered = Self.frame(flow,viewport:viewport,fit:fit,zoom:zoom,offset:.zero)
     return centered.offsetBy(dx:centered.width*x,dy:centered.height*y)
   }
+  static func badgeOffset(frame:CGRect,viewport:CGSize) -> CGSize? {
+    let visible = frame.intersection(CGRect(origin:.zero,size:viewport))
+    guard visible.width >= 124, visible.height >= 24 else { return nil }
+    return CGSize(width:visible.minX-frame.minX,height:visible.minY-frame.minY)
+  }
+
   func panned(_ translation: CGSize, in frame: CGRect) -> CGSize {
     guard frame.width > 0, frame.height > 0 else { return .zero }
     return CGSize(width:min(100,max(-100,x+translation.width/frame.width)),

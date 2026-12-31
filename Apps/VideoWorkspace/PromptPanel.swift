@@ -17,6 +17,7 @@ extension Workspace {
     HStack(spacing:4) {
       if tools {
         icon("eraser","Goma de borrar") { toggleBrush(.erase) }
+          .padding(.leading,viewport.width >= 395 ? 5 : 0)
           .foregroundStyle(brushOptions && brush == .erase ? coral : .primary)
           .contextMenu {
             Button("Limpiar referencias del lienzo") { session.setImage(nil) }.disabled(!flow.hasReference)
@@ -34,7 +35,7 @@ extension Workspace {
             path.addLine(to:CGPoint(x:8.5,y:10))
           }.stroke(style:StrokeStyle(lineWidth:1,lineCap:.round)).frame(width:15,height:16)
             .frame(width:26,height:27).contentShape(Rectangle())
-        }.buttonStyle(.plain).help("Herramientas de dibujo").accessibilityLabel("Herramientas de dibujo")
+        }.buttonStyle(.plain).padding(.horizontal,viewport.width >= 395 ? 7 : 0).help("Herramientas de dibujo").accessibilityLabel("Herramientas de dibujo")
           .foregroundStyle(brushOptions && brush != .erase ? coral : Color(red:0.33,green:0.36,blue:0.41))
         icon("wand.and.stars","Seleccionar por color") {
           if selectingColor { endSelection() }
@@ -184,7 +185,7 @@ extension Workspace {
           Divider()
           if brushOptions { brushStrip }
           if selectingColor { selectionStrip }
-          HistorySlider(session:session).disabled(session.running).opacity(session.branch.count < 2 ? 0.35 : 1)
+          HistorySlider(session:session).disabled(session.running)
         } else {
           PromptEditor(session:session,negative:$negative,height:min(maximumEditorHeight,max(negative ? 96 : 52,editorHeight+resizing)),
             history:$textHistory).id(flow.id).disabled(session.running)

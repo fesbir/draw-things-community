@@ -5,6 +5,40 @@ import Charts
 import UniformTypeIdentifiers
 import AVKit
 
+struct CanvasCommands:FocusedValueKey {
+  typealias Value = CanvasCommands
+  let scale:(Double)->Void
+  let fit:(Int)->Void
+  let copy:()->Void
+  let paste:()->Void
+}
+
+extension FocusedValues {
+  var canvasCommands:CanvasCommands? {
+    get { self[CanvasCommands.self] }
+    set { self[CanvasCommands.self] = newValue }
+  }
+}
+
+private struct CanvasMenu:Commands {
+  @FocusedValue(\.canvasCommands) var canvas
+  var body:some Commands {
+    CommandGroup(after:.toolbar) {
+      Divider()
+      Group {
+        Button("Ampliar") { canvas?.scale(1.25) }.keyboardShortcut("+")
+        Button("Reducir") { canvas?.scale(0.8) }.keyboardShortcut("-")
+        Button("Ajustar al área") { canvas?.fit(0) }.keyboardShortcut("0")
+        Button("Ajustar al ancho") { canvas?.fit(1) }
+        Button("Rellenar") { canvas?.fit(2) }
+        Divider()
+        Button("Copiar ubicación del lienzo") { canvas?.copy() }
+        Button("Pegar ubicación del lienzo") { canvas?.paste() }
+      }.disabled(canvas == nil)
+    }
+  }
+}
+
 struct VideoWorkspace: App {
   @StateObject private var session = Session()
   var body: some Scene {
@@ -21,6 +55,7 @@ struct VideoWorkspace: App {
           NSApp.activate(ignoringOtherApps: true)
         }
     }.windowStyle(.hiddenTitleBar).defaultSize(width: 1024, height: 768)
+      .commands { CanvasMenu() }
   }
 }
 
@@ -168,10 +203,13 @@ struct Workspace: View {
             .shadow(color: .black.opacity(0.08), radius: 7)
         }
         ZStack {
-          BoardGrid().overlay(Color.black.opacity(0.085))
           HStack(spacing: 0) {
             canvas
             if panels.showsTools { sidePanel.frame(width: 236).padding([.vertical,.trailing],15) }
+          }
+        }.backgroundPreferenceValue(GenerationBounds.self) { anchor in
+          GeometryReader { area in
+            if let anchor { BoardGrid(frame:area[anchor],pixelWidth:flow.width) }
           }
         }.clipped()
       }.overlay(alignment:.topLeading) {
