@@ -506,6 +506,7 @@ let package = Package(
     .target(
       name: "DrawThingsCLILib",
       dependencies: [
+        "LLM",
         "AudioConverter",
         "BinaryResources",
         "ConfigurationZoo",

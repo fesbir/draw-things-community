@@ -7,6 +7,7 @@ import DrawThingsCLILib
 @main enum WorkspaceEntry {
   @MainActor static func main() {
     let args = Array(CommandLine.arguments.dropFirst())
+    if args == ["--workspace-analysis"] { exit(AnalysisRequest.run()) }
     if args.first == "--workspace-import" {
       let options = Array(args.dropFirst())
       guard options.prefix(2).elementsEqual(["models","import"]),
@@ -80,8 +81,8 @@ extension DrawThingsCLI.WorkspaceModel {
           return nil
         } catch { return error.localizedDescription }
       }.value
-      session.reload(directory,restoring:true)
-      let missing = session.components.missing(model.components)
+      if session.flow.models == directory { session.reload(directory,restoring:true) }
+      let missing = ComponentIndex(directory:directory,files:Set(model.components)).missing(model.components)
       message = !cancellable ? "Descarga cancelada" : failure ??
         (missing.isEmpty ? "Descarga completa" : "Faltan archivos en la carpeta elegida. Revisa los componentes.")
       busy = false

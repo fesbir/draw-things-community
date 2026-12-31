@@ -19,7 +19,7 @@ extension Workspace {
           if right == 2 { monitor }
           else if right == 1 { layers.disabled(session.running) }
           else {
-            references.disabled(session.running)
+            AnalysisCards(session:session)
             versions.disabled(session.running)
           }
         }.padding(.horizontal,10).padding(.bottom,12)

@@ -198,7 +198,7 @@ extension Workspace {
         } else {
           Button { session.showingResult = false; session.start() } label: {
             Label(flow.mode == .still ? "Generar imagen" : "Generar video",systemImage:"sparkles")
-          }.buttonStyle(.borderedProminent).tint(coral).disabled(!flow.ready || !session.installed.contains(flow.checkpoint) || !session.missingComponents.isEmpty)
+          }.buttonStyle(.borderedProminent).tint(coral).disabled(session.analyzing || !flow.ready || !session.installed.contains(flow.checkpoint) || !session.missingComponents.isEmpty)
         }
       }.padding(.horizontal,14).frame(height:40)
     }.padding(.bottom,3).background(.white,in:RoundedRectangle(cornerRadius:24))

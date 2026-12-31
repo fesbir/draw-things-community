@@ -107,6 +107,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var showingResult = false
   @Published var flow = Workflow()
   @Published var saved: [Workflow] = []
+  let analysisDownloads = ModelOperations()
+  @Published var analyzing = false
   @Published var running = false
   @Published var status = "Listo"
   @Published var samples: [Sample] = []
@@ -184,7 +186,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   }
 
   func start() {
-    guard !running, installed.contains(flow.checkpoint), flow.ready, missingComponents.isEmpty else { return }
+    guard !running, !analyzing, installed.contains(flow.checkpoint), flow.ready, missingComponents.isEmpty else { return }
     running = true
     stopped = false
     output = nil

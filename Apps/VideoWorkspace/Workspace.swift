@@ -183,17 +183,20 @@ struct Workspace: View {
 
 struct Card<Content: View>: View {
   let title: String
+  let symbol: String?
   let note: String
   let content: Content
   @ViewState private var expanded = true
-  init(_ title: String, _ note: String, @ViewBuilder content: () -> Content) {
+  init(_ title: String, _ note: String, symbol: String? = nil, @ViewBuilder content: () -> Content) {
     self.title = title
+    self.symbol = symbol
     self.note = note
     self.content = content()
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 11) {
       HStack {
+        if let symbol { Image(systemName:symbol) }
         Text(title).font(.system(size: 13, weight: .semibold))
         Spacer()
         Button { expanded.toggle() } label: { Image(systemName: expanded ? "info.circle.fill" : "info.circle") }

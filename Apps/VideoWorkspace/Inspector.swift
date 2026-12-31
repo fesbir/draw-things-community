@@ -240,7 +240,7 @@ extension Workspace {
         }.padding(7)
       }
       sizeCard
-      if !session.monitoring || right != 0 { references }
+      references
       Card("Muestreo","La semilla fija el ruido inicial. Más pasos aumentan el tiempo de generación.") {
         HStack {
           Text("Semilla")

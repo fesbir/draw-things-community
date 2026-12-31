@@ -2006,20 +2006,7 @@ private func createLocalImageGenerator(queue: DispatchQueue) throws -> (String, 
       "<|lyrics_start|>": 151672, "<|lyrics_end|>": 151673,
       "<|caption_start|>": 151674, "<|caption_end|>": 151675,
     ], unknownToken: "<|endoftext|>", startToken: "<|endoftext|>", endToken: "<|endoftext|>")
-  let tokenizerQwen35 = TiktokenTokenizer(
-    vocabulary: BinaryResources.vocab_qwen3_5_json, merges: BinaryResources.merges_qwen3_5_txt,
-    specialTokens: [
-      "<|endoftext|>": 248044, "<|im_start|>": 248045, "<|im_end|>": 248046,
-      "<|object_ref_start|>": 248047, "<|object_ref_end|>": 248048, "<|box_start|>": 248049,
-      "<|box_end|>": 248050, "<|quad_start|>": 248051, "<|quad_end|>": 248052,
-      "<|vision_start|>": 248053, "<|vision_end|>": 248054, "<|vision_pad|>": 248055,
-      "<|image_pad|>": 248056, "<|video_pad|>": 248057, "<tool_call>": 248058,
-      "</tool_call>": 248059, "<|fim_prefix|>": 248060, "<|fim_middle|>": 248061,
-      "<|fim_suffix|>": 248062, "<|fim_pad|>": 248063, "<|repo_name|>": 248064,
-      "<|file_sep|>": 248065, "<tool_response>": 248066, "</tool_response>": 248067,
-      "<think>": 248068, "</think>": 248069,
-    ], unknownToken: "<|endoftext|>", startToken: "<|endoftext|>", endToken: "<|endoftext|>",
-    pretokenizer: .qwen3_5)
+  let tokenizerQwen35 = makeQwen35Tokenizer()
   let tokenizerMistral3 = TiktokenTokenizer(
     vocabulary: BinaryResources.vocab_mistral3_json, merges: BinaryResources.merges_mistral3_txt,
     specialTokens: [
@@ -6343,7 +6330,9 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
       // A custom specification may shadow a built-in file identifier. Do not
       // request any custom dependency names from the distribution server.
       let expected: [String]
-      if model.kind == "lora", let spec = LoRAZoo.builtinSpecifications.first(where:{ $0.file == model.file }) {
+      if model.kind == "analysis", let entry = analysisModels.first(where:{ $0.file == model.file }) {
+        expected = entry.components
+      } else if model.kind == "lora", let spec = LoRAZoo.builtinSpecifications.first(where:{ $0.file == model.file }) {
         expected = LoRAZoo.filesToDownload(spec).map(\.file)
       } else if model.kind == "control", let spec = ControlNetZoo.builtinSpecifications.first(where:{ $0.file == model.file }) {
         expected = ControlNetZoo.filesToDownload(spec).map(\.file)
@@ -6359,4 +6348,79 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
       try ModelDownloader.ensureFiles(context:context,model.components,modelsDirectory:directory,downloadMissing:true)
     }
   }
+#endif
+
+private func makeQwen35Tokenizer() -> TiktokenTokenizer {
+  TiktokenTokenizer(
+    vocabulary: BinaryResources.vocab_qwen3_5_json, merges: BinaryResources.merges_qwen3_5_txt,
+    specialTokens: [
+      "<|endoftext|>": 248044, "<|im_start|>": 248045, "<|im_end|>": 248046,
+      "<|object_ref_start|>": 248047, "<|object_ref_end|>": 248048, "<|box_start|>": 248049,
+      "<|box_end|>": 248050, "<|quad_start|>": 248051, "<|quad_end|>": 248052,
+      "<|vision_start|>": 248053, "<|vision_end|>": 248054, "<|vision_pad|>": 248055,
+      "<|image_pad|>": 248056, "<|video_pad|>": 248057, "<tool_call>": 248058,
+      "</tool_call>": 248059, "<|fim_prefix|>": 248060, "<|fim_middle|>": 248061,
+      "<|fim_suffix|>": 248062, "<|fim_pad|>": 248063, "<|repo_name|>": 248064,
+      "<|file_sep|>": 248065, "<tool_response>": 248066, "</tool_response>": 248067,
+      "<think>": 248068, "</think>": 248069,
+    ], unknownToken: "<|endoftext|>", startToken: "<|endoftext|>", endToken: "<|endoftext|>",
+    pretokenizer: .qwen3_5)
+}
+
+#if os(macOS)
+import CryptoKit
+import LLM
+
+extension DrawThingsCLI {
+  public static let analysisModels = [
+    WorkspaceModel(file:"qwen_3.5_4b_i8x.ckpt",name:"Qwen 3.5 4B",kind:"analysis",family:"Qwen",
+      version:"4B",components:["qwen_3.5_4b_i8x.ckpt"],builtin:true,prefix:""),
+    WorkspaceModel(file:"clip_vit_l14_vision_model_f16.ckpt",name:"CLIP ViT-L/14",kind:"analysis",
+      family:"CLIP",version:"L/14",components:["clip_vit_l14_f16.ckpt","clip_vit_l14_vision_model_f16.ckpt"],
+      builtin:true,prefix:"")
+  ]
+
+  public static func analyzeImage(directory: URL, image: URL, prompt: String?) throws -> String {
+    let model = analysisModels[prompt == nil ? 0 : 1]
+    let paths = try model.components.map { name -> String in
+      let url = directory.appendingPathComponent(name)
+      let handle = try FileHandle(forReadingFrom:url)
+      defer { try? handle.close() }
+      var hash = SHA256()
+      while let data = try handle.read(upToCount:4 << 20), !data.isEmpty { hash.update(data:data) }
+      let expected = EverythingZoo.fileSHA256ForModelDownloaded(name)
+        ?? TextGenerationZoo.fileSHA256ForModelDownloaded(name)
+      guard hash.finalize().map({ String(format:"%02x",$0) }).joined() == expected else {
+        throw ValidationError("Comprueba la integridad de " + name)
+      }
+      return url.path
+    }
+    let size = try inputImageSize(path:image.path)
+    let input = try loadInputImageTensor(path:image.path,imageWidth:size.width,imageHeight:size.height)
+    let graph = DynamicGraph()
+    if let prompt {
+      let tokenizer = TextualInversionAttentionCLIPTokenizer(vocabulary:BinaryResources.vocab_json,
+        merges:BinaryResources.merges_txt,textualInversions:[])
+      let clip = CLIPModelWithProjection<FloatType>(filePaths:paths,tokenizer:tokenizer)
+      guard let cosine = clip.encode(graph.variable(input),texts:[prompt]).first, cosine.isFinite else {
+        throw ValidationError("No se pudo calcular la similitud.")
+      }
+      return String(format:"%.1f / 100",100 * min(1,max(0,cosine)))
+    }
+    let tokenizer = makeQwen35Tokenizer()
+    let (patches,grid) = Qwen3_5VisionPreprocess(input)
+    var ids: [Int32] = [248045] + tokenizer.tokenize(text:"user\n").0 + [248053]
+    ids += Array(repeating:248056,count:Qwen3_5VisionTokenCount(gridThw:grid))
+    ids += [248054] + tokenizer.tokenize(text:"Describe this image as a concise visual prompt. Include subject, composition, lighting, colors and style. Return only the prompt.").0
+    ids += [248046] + tokenizer.tokenize(text:"\n").0 + [248045]
+    ids += tokenizer.tokenize(text:"assistant\n<think>\n\n</think>\n\n").0
+    let qwen = Qwen3_5TextGeneration<FloatType>(filePath:paths[0],configuration:.qwen3_5_4B,tieEmbedding:true)
+    let result = try qwen.generateMultimodal(graph:graph,promptTokenIds:ids,
+      tokenTypeIds:ids.map { $0 == 248056 ? 1 : 0 },imagePatches:patches,imageGridThw:[grid],
+      maxTokens:256,partialHandler:{ _ in true })
+    let text = tokenizer.decode(result.filter { $0 < 248044 }).trimmingCharacters(in:.whitespacesAndNewlines)
+    guard !text.isEmpty else { throw ValidationError("El intérprete no devolvió texto.") }
+    return text
+  }
+}
 #endif
