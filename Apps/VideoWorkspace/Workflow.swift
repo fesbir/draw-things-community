@@ -224,6 +224,34 @@ struct Workflow: Codable, Identifiable, Equatable {
     var angle: Double?
     var x: Double?
     var y: Double?
+    // Explicit size in canvas units for a native tensor. Nil preserves aspect fit.
+    var nativeExtent: CGSize?
+    var name:String?
+    var title:String { name ?? url.lastPathComponent }
+
+    var validGeometry:Bool {
+      guard (scale ?? 1) > 0, (scale ?? 1) <= 100, abs(angle ?? 0) <= 36000,
+        abs(x ?? 0) <= 1000, abs(y ?? 0) <= 1000 else { return false }
+      guard let extent = nativeExtent else { return true }
+      return extent.width > 0 && extent.height > 0 && extent.width <= 1000 && extent.height <= 1000
+    }
+
+    func displaySize(in canvas:CGSize,source:CGSize) -> CGSize {
+      if let extent = nativeExtent {
+        return CGSize(width:canvas.width*extent.width,height:canvas.height*extent.height)
+      }
+      guard source.width > 0, source.height > 0 else { return .zero }
+      let fit = min(canvas.width/source.width,canvas.height/source.height)
+      return CGSize(width:source.width*fit,height:source.height*fit)
+    }
+
+    func moved(by delta:CGSize,in canvas:CGSize) -> Self {
+      guard canvas.width > 0, canvas.height > 0 else { return self }
+      var layer = self
+      layer.x = min(1000,max(-1000,(x ?? 0) + delta.width/canvas.width))
+      layer.y = min(1000,max(-1000,(y ?? 0) + delta.height/canvas.height))
+      return layer
+    }
   }
   static let turboFile = "minimax_h3_ref2v_turbo_8step_v1.1_768p_bf16_externa_lora_f16.ckpt"
   static let samplers = ["DPM++ 2M Karras", "Euler a", "DDIM", "PLMS", "DPM++ SDE Karras",

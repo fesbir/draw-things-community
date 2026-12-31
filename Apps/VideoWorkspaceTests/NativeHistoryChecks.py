@@ -10,7 +10,7 @@ from pathlib import Path
 import flatbuffers
 
 
-def node(line, time, seed, image):
+def node(line, time, seed, image, positioned=False):
     b = flatbuffers.Builder(1024)
     model = b.CreateString("sample.ckpt")
     prompt = b.CreateString("direct")
@@ -33,7 +33,11 @@ def node(line, time, seed, image):
     b.PrependFloat32Slot(7, 0.75, 0)
     b.PrependUOffsetTRelativeSlot(8, model, 0)
     b.PrependInt64Slot(9, 0 if line else image, 0)
-    b.PrependInt32Slot(40, 1 if line else 0, 0)
+    b.PrependInt32Slot(40, (2 if positioned else 1) if line else 0, 0)
+    if positioned and line:
+        b.PrependInt32Slot(42, 32, 0)
+        b.PrependInt32Slot(43, 16, 0)
+        b.PrependInt32Slot(44, 240, 120)
     b.PrependInt64Slot(11, 1750000000000000 + seed, 0)
     b.PrependInt64Slot(12, 1, -1)
     b.PrependInt64Slot(13, 0, -1)
@@ -96,6 +100,28 @@ def fixture(source):
     db.close()
 
 
+def place_layers(source):
+    db = sqlite3.connect(source)
+    db.execute("UPDATE tensorhistorynode SET p=? WHERE __pk0=1", (node(1, 1, 1503, 12345, True),))
+    db.execute("DELETE FROM tensordata")
+    for index, (x, y, width, height) in enumerate([(16, 48, 160, 192), (176, 208, 192, 256)]):
+        b = flatbuffers.Builder(256)
+        b.StartObject(15)
+        b.PrependInt64Slot(0, 1, 0)
+        b.PrependInt64Slot(1, 1, 0)
+        b.PrependInt64Slot(2, index, 0)
+        for slot, value in enumerate([x, y, width, height, 240], start=3):
+            b.PrependInt32Slot(slot, value, 0)
+        b.PrependInt64Slot(8, 12345 + index, 0)
+        b.PrependInt64Slot(9, 98765, 0)
+        b.Finish(b.EndObject())
+        db.execute("INSERT INTO tensordata VALUES(1,1,?,?)", (index, b.Output()))
+    pixels = struct.pack("<eee", -1, 0, 1) * (128 * 128)
+    db.execute("INSERT INTO tensors SELECT 'tensor_history_12346',type,format,datatype,dim,? FROM tensors WHERE name='tensor_history_12345'", (pixels,))
+    db.commit()
+    db.close()
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -129,6 +155,18 @@ if __name__ == "__main__":
         assert (root / "Test.vwproject" / flow["maskImage"]).is_file()
         png = (root / "Test.vwproject" / flow["image"]).read_bytes()
         assert png[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", png[16:24]) == (128, 128)
+        place_layers(source)
+        positioned = run("Layers.vwproject", True)
+        assert positioned["format"] == 3
+        entry = next(e for e in positioned["entries"] if e["id"] == positioned["active"])
+        layers = entry["flow"]["layers"]
+        assert len(layers) == 2 and layers[0]["nativeExtent"] == [0.3125, 0.25]
+        assert [item["name"] for item in layers] == ["Capa 1", "Capa 2"]
+        assert layers[0]["x"] == -0.40625 and layers[1]["x"] == 0.25
+        assert entry["output"] not in [layer["url"] for layer in layers]
+        for filename in [entry["output"], entry["flow"]["maskImage"]]:
+            data = (root / "Layers.vwproject" / filename).read_bytes()
+            assert struct.unpack(">II", data[16:24]) == (512, 768)
         wal = root / "Studio.sqlite3-wal"
         wal.touch()
         run("Active", False)

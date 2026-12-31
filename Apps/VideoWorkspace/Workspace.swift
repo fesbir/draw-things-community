@@ -106,6 +106,8 @@ struct Workspace: View {
   @ViewState var pickingPhoto = false
   @ViewState var fit = 0
   @ViewState var canvasPan = CGSize.zero
+  @ViewState var movingLayer:UUID?
+  @GestureState var layerDrag = CGSize.zero
   @GestureState var drag = CGSize.zero
   @GestureState var magnify = 1.0
   @ViewState var historyFilter = RevisionFilter.edits

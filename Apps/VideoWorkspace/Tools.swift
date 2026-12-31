@@ -85,15 +85,32 @@ extension Workspace {
       ForEach((flow.layers ?? []).reversed().map { $0 }) { layer in
         VStack {
           HStack {
-            LayerPreview(layer:layer).frame(width:28,height:28).clipped()
-            Text(layer.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+            LayerPreview(layer:Workflow.Layer(url:layer.url)).frame(width:28,height:28).clipped()
+            Text(layer.title).lineLimit(1).truncationMode(.middle).help(layer.url.lastPathComponent)
+            Spacer(minLength:0)
+            let active = movingLayer == layer.id
+            icon("arrow.up.and.down.and.arrow.left.and.right",active ? "Terminar de mover capa" : "Mover capa en el lienzo") {
+              endSelection()
+              brushOptions = false
+              brush = .move
+              session.showingResult = false
+              movingLayer = active ? nil : layer.id
+            }.foregroundStyle(active ? coral : Color.secondary)
+              .accessibilityAddTraits(active ? .isSelected : [])
+              .disabled(!layer.visible || layer.opacity <= 0)
           }
           HStack {
-            icon(layer.visible ? "eye" : "eye.slash","Visibilidad") { edit(layer) { $0.visible.toggle() }; session.record(action:"Visibilidad") }
+            icon(layer.visible ? "eye" : "eye.slash","Visibilidad") {
+              if movingLayer == layer.id { movingLayer = nil }
+              edit(layer) { $0.visible.toggle() }
+              session.record(action:"Visibilidad")
+            }
             Slider(value: Binding(get: { layer.opacity },set: { value in edit(layer) { $0.opacity = value } }),
               in:0...1,onEditingChanged: { if !$0 { session.record(action:"Opacidad") } })
             icon("trash","Quitar capa") {
-              session.record()
+              guard session.preserveChanges() else { return }
+              if movingLayer == layer.id { movingLayer = nil }
+              session.showingResult = false
               session.flow.layers?.removeAll { $0.id == layer.id }
               session.record(action:"Capa retirada")
             }
@@ -109,12 +126,13 @@ extension Workspace {
               icon("plus.square.on.square","Duplicar capa") {
                 var copy = layer
                 copy.id = UUID()
+                copy.name = layer.title + " · copia"
                 session.flow.layers?.append(copy)
                 session.showingResult = false
                 session.record(action:"Capa duplicada")
               }
               icon("arrow.counterclockwise","Restablecer posición y tamaño") {
-                edit(layer) { $0.x = nil; $0.y = nil; $0.angle = nil; $0.scale = nil }
+                edit(layer) { $0.x = nil; $0.y = nil; $0.angle = nil; $0.scale = nil; $0.nativeExtent = nil }
                 session.record(action:"Transformación restablecida")
               }
             }
@@ -186,7 +204,7 @@ extension Workspace {
           .monospacedDigit()
       }.font(.caption)
       Slider(value:Binding(get:{ value },set:{ next in edit(layer) { $0[keyPath:key] = next } }),
-        in:range,onEditingChanged:{ active in if !active { session.record(action:"Transformación") } })
+        in:min(range.lowerBound,value)...max(range.upperBound,value),onEditingChanged:{ active in if !active { session.record(action:"Transformación") } })
     }
   }
 

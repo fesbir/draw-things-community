@@ -35,17 +35,26 @@ struct BoardGrid: View {
 
 struct LayerPreview: View {
   let layer: Workflow.Layer
+  var selected = false
   @ViewState private var image: NSImage?
   var body: some View {
     Group {
       if let image {
         GeometryReader { box in
-          Image(nsImage:image).resizable().scaledToFit()
-            .frame(width:box.size.width,height:box.size.height)
+          let extent = layer.displaySize(in:box.size,source:image.size)
+          Image(nsImage:image).resizable()
+            .frame(width:extent.width,height:extent.height)
+            .overlay {
+              if selected {
+                Rectangle().stroke(.white,lineWidth:2)
+                Rectangle().stroke(Color.accentColor,style:StrokeStyle(lineWidth:1,dash:[5,3]))
+              }
+            }
             .scaleEffect(layer.scale ?? 1)
             .rotationEffect(.degrees(layer.angle ?? 0))
             .offset(x:(layer.x ?? 0)*box.size.width,y:(layer.y ?? 0)*box.size.height)
             .opacity(layer.opacity)
+            .position(x:box.size.width/2,y:box.size.height/2)
         }
       }
       else { Text("Referencia no disponible") }
@@ -88,6 +97,12 @@ extension Workspace {
       .shadow(color:.black.opacity(0.1),radius:6,y:3)
   }
 
+  var dragTarget:Workflow.Layer? {
+    guard let movingLayer, panels.showsTools, right == 1, !session.running, !session.showingResult,
+      !drawing, !selectingColor else { return nil }
+    return flow.layers?.first { $0.id == movingLayer && $0.visible && $0.opacity > 0 }
+  }
+
   func region(_ size: CGSize) -> some View {
     let frame = CanvasLocation(fit:fit,zoom:min(6,max(0.1,session.zoom*magnify)),
       x:canvasPan.width,y:canvasPan.height).frame(flow,viewport:size)
@@ -101,7 +116,10 @@ extension Workspace {
       } else if flow.hasReference {
         if flow.hasBase, let image = session.image { Image(nsImage:image).resizable().scaledToFit().opacity(flow[.base].opacity) }
         else if flow.hasBase { Button("Volver a localizar imagen") { if let url = flow.image { relink(url) } }.disabled(session.running) }
-        ForEach((flow.layers ?? []).filter(\.visible)) { layer in LayerPreview(layer:layer) }
+        ForEach((flow.layers ?? []).filter(\.visible)) { layer in
+          let selected = layer.id == dragTarget?.id
+          LayerPreview(layer:selected ? layer.moved(by:layerDrag,in:frame.size) : layer,selected:selected)
+        }
       } else if !drawing && (flow.contains(.base) || flow.contains(.paint) || flow.layers?.isEmpty == false) {
         Button("Mostrar capas") { right = 1; panels.open(.tools) }
       } else if !drawing {
@@ -205,8 +223,20 @@ extension Workspace {
           .onAppear { viewport = area.size }
           .onChange(of:area.size) { viewport = $0 }
       }.contentShape(Rectangle())
-        .simultaneousGesture(DragGesture().updating($drag) { value,state,_ in if !drawing && !selectingColor { state = value.translation } }
-          .onEnded { value in guard !drawing && !selectingColor else { return }; canvasPan = canvasLocation.panned(value.translation,in:boardFrame(viewport)) })
+        .simultaneousGesture(DragGesture()
+          .updating($drag) { value,state,_ in
+            if !drawing && !selectingColor && dragTarget == nil { state = value.translation }
+          }.updating($layerDrag) { value,state,_ in
+            if dragTarget != nil { state = value.translation }
+          }.onEnded { value in
+            guard !drawing && !selectingColor else { return }
+            let frame = boardFrame(viewport)
+            if let target = dragTarget {
+              guard session.preserveChanges() else { return }
+              edit(target) { $0 = target.moved(by:value.translation,in:frame.size) }
+              session.record(action:"Mover capa")
+            } else { canvasPan = canvasLocation.panned(value.translation,in:frame) }
+          })
         .simultaneousGesture(MagnificationGesture().updating($magnify) { value,state,_ in state = value }
           .onEnded { session.zoom = min(6,max(0.1,session.zoom*$0)) })
         .dropDestination(for:URL.self) { urls,_ in
@@ -237,7 +267,12 @@ extension Workspace {
       }
       if !Task.isCancelled { strokeClips = cache }
     }
-    .onChange(of:session.canvasEpoch) { _ in endSelection() }
+    .onChange(of:session.canvasEpoch) { _ in endSelection(); movingLayer = nil }
+    .onChange(of:right) { _ in movingLayer = nil }
+    .onChange(of:panels.showsTools) { visible in if !visible { movingLayer = nil } }
+    .onChange(of:drawing || selectingColor || session.running || session.showingResult) { active in
+      if active { movingLayer = nil }
+    }
     .onChange(of:flow.imageSize) { _ in endSelection() }
     .task(id:flow.maskImage) {
       maskPreview = nil

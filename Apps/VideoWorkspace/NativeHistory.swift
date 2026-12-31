@@ -225,17 +225,25 @@ struct NativeHistory:Codable,LocalImportRequest {
       entries.append(Revision(flow:w,action:"Texto importado"))
     }
     struct Key:Hashable { let lineage:Int64; let time:Int64 }
-    var layers = [Key:[Int64]](), maskIds = [Key:[Int64]]()
+    struct Plane {
+      let id:Int64
+      let mask:Int64
+      let placement:TensorPlacement?
+    }
+    var layers = [Key:[Plane]]()
+    var ids = Set<Int64>(), maskSet = Set<Int64>()
     for item in try db.rows("tensordata","ORDER BY __pk0, __pk1, __pk2") {
       let key = try Key(lineage:item.long(0),time:item.long(1))
-      let id = try item.long(8)
-      if id > 0 { layers[key,default:[]].append(id) }
-      let mask = try item.long(9)
-      if mask > 0 { maskIds[key,default:[]].append(mask) }
-      if try item.number(3) != 0 || item.number(4) != 0 { warnings.insert("desplazamientos") }
+      let placement = try TensorPlacement(
+        origin:CGPoint(x:Int(item.value(3,Int32(0))),y:Int(item.value(4,Int32(0)))),
+        pixels:CGSize(width:Int(item.value(5,Int32(0))),height:Int(item.value(6,Int32(0)))),
+        scale:item.value(7,Int32(120)))
+      let plane = try Plane(id:item.long(8),mask:item.long(9),placement:placement)
+      layers[key,default:[]].append(plane)
+      if plane.id > 0 { ids.insert(plane.id) }
+      if plane.mask > 0 { maskSet.insert(plane.mask) }
+      for slot in 10...14 where try item.long(slot) > 0 { warnings.insert("mapas auxiliares") }
     }
-    var ids = Set(layers.values.flatMap { $0 })
-    var maskSet = Set(maskIds.values.flatMap { $0 })
     for row in rows {
       ids.insert(try row.long(9))
       maskSet.insert(try row.long(10))
@@ -270,28 +278,56 @@ struct NativeHistory:Codable,LocalImportRequest {
       if edit > 0 && pair == nil && positive == nil { warnings.insert("ediciones de texto") }
       let key = Key(lineage:line,time:time)
       let main = try row.long(9)
-      let sources = layers[key] ?? (main > 0 ? [main] : [])
-      let files = sources.compactMap { images[$0] }
-      if files.count < sources.count { warnings.insert("imágenes ausentes") }
       let mask = try row.long(10)
-      let selections = maskIds[key] ?? (mask > 0 ? [mask] : [])
-      if selections.count == 1, let id = selections.first, let url = masks[id], files.count == 1 {
+      let sources = layers[key] ?? [Plane(id:main,mask:mask,placement:nil)]
+      let offset = try CGPoint(x:Int(row.value(42,Int32(0))),y:Int(row.value(43,Int32(0))))
+      let zoom = try row.value(44,Int32(120))
+      let unit = CGRect(x:0,y:0,width:1,height:1)
+      var planes = [Workflow.Layer](), selections = [(URL,CGRect)]()
+      var incomplete = false
+      for (index,source) in sources.enumerated() {
+        let name = "Capa " + String(index+1)
+        let rect = try source.placement?.rect(canvas:w.imageSize,offset:offset,zoom:zoom)
+        if let url = images[source.id] {
+          if let rect {
+            planes.append(Workflow.Layer(url:url,x:rect.midX-0.5,y:rect.midY-0.5,nativeExtent:rect.size,name:name))
+          } else if planes.isEmpty && w.image == nil { w.image = url }
+          else { planes.append(Workflow.Layer(url:url,name:name)) }
+        } else if source.id > 0 {
+          incomplete = true
+          warnings.insert("imágenes ausentes")
+        }
+        if let url = masks[source.mask] { selections.append((url,rect ?? unit)) }
+        else if source.mask > 0 { warnings.insert("máscaras") }
+      }
+      if !planes.isEmpty { w.layers = planes }
+      if selections.count == 1, selections[0].1 == unit { w.maskImage = selections[0].0 }
+      else if !selections.isEmpty {
+        let url = folder.appendingPathComponent(UUID().uuidString + ".png")
+        try TensorPlacement.mask(selections,canvas:w.imageSize).write(to:url)
         w.maskImage = url
-      } else if !selections.isEmpty { warnings.insert("máscaras") }
-      if try row.number(40) > 0 && layers[key] == nil { warnings.insert("capas sin imagen") }
+      }
+      if try row.number(40) > sources.count || (row.number(40) > 0 && layers[key] == nil) {
+        incomplete = true
+        warnings.insert("capas ausentes")
+      }
       if try row.long(100,-1) >= 0 { warnings.insert("montaje de video y audio") }
       if try row.number(58) > 0 { warnings.insert("tablero de referencias") }
       let generated = try row.byte(23,1) != 0
       let actions = ["Edición","Generación","Imagen importada","Pincel","Máscara","Boceto","Referencias","Profundidad","Lienzo borrado"]
       let reason = try row.number(108)
       let action = actions.indices.contains(reason) && reason > 0 ? actions[reason] : (generated ? "Generación" : "Edición")
-      w.image = files.first
-      if files.count > 1 {
-        w.layers = files.dropFirst().map { Workflow.Layer(url:$0) }
-        warnings.insert("posición de capas")
+      var result:URL?
+      if generated && !incomplete && w.hasReference {
+        if planes.isEmpty { result = w.image }
+        else {
+          let url = folder.appendingPathComponent(UUID().uuidString + ".png")
+          try autoreleasepool { try TensorPlacement.render(w).write(to:url) }
+          result = url
+        }
       }
       let parent = parents[Key(lineage:line,time:time-1)] ?? latest[time-1]
-      var entry = Revision(flow:w,output:generated ? files.first : nil,parent:parent,action:action)
+      var entry = Revision(flow:w,output:result,parent:parent,action:action)
       let stamp = try row.long(11)
       if stamp > 0 { entry.date = Date(timeIntervalSince1970:Double(stamp)/1_000_000) }
       parents[key] = entry.id

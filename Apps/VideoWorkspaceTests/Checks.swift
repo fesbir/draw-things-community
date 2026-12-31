@@ -643,6 +643,45 @@ import Metal
       for x in 0..<2 { matte.setColor(color,atX:x,y:y) }
     }
     let png = matte.representation(using:.png,properties:[:])!
+    do {
+      let canvas = ImageSize(512,768)
+      let placement = TensorPlacement(origin:CGPoint(x:16,y:48),pixels:CGSize(width:160,height:192),scale:240)
+      let rect = try placement.rect(canvas:canvas,offset:CGPoint(x:32,y:16),zoom:240)!
+      precondition(rect.minX == -0.0625 && rect.maxX == 0.25 && rect.height == 0.25)
+      let layer = Workflow.Layer(url:second,x:rect.midX-0.5,y:rect.midY-0.5,nativeExtent:rect.size)
+      var positioned = Workflow.emptyCanvas()
+      positioned.imageSize = canvas
+      positioned.layers = [layer]
+      let firstImage = NSBitmapImageRep(data:try composite(positioned))!
+      precondition(firstImage.colorAt(x:20,y:80)!.blueComponent > 0.9)
+      precondition(firstImage.colorAt(x:140,y:80)!.alphaComponent < 0.01)
+      precondition(firstImage.colorAt(x:20,y:260)!.alphaComponent < 0.01)
+      let worker = NSBitmapImageRep(data:try TensorPlacement.render(positioned))!
+      precondition(worker.colorAt(x:20,y:80)!.blueComponent > 0.9)
+      precondition(worker.colorAt(x:140,y:80)!.alphaComponent < 0.01)
+      precondition(worker.colorAt(x:20,y:260)!.alphaComponent < 0.01)
+      let translated = layer.moved(by:CGSize(width:128,height:96),in:CGSize(width:256,height:384))
+      positioned.layers = [translated]
+      let shifted = NSBitmapImageRep(data:try composite(positioned))!
+      precondition(shifted.colorAt(x:20,y:80)!.alphaComponent < 0.01)
+      precondition(shifted.colorAt(x:240,y:270)!.blueComponent > 0.9)
+      let input = dir.appendingPathComponent("half.png")
+      try png.write(to:input)
+      let mask = dir.appendingPathComponent("aligned.png")
+      try TensorPlacement.mask([(input,rect),(input,rect.offsetBy(dx:0.5,dy:0.25))],canvas:canvas).write(to:mask)
+      positioned.maskImage = mask
+      let selection = try canvasMask(positioned)!
+      precondition(selection.bytes[80*512+20] == 2 && selection.bytes[180*512+20] == 3)
+      precondition(selection.bytes[270*512+240] == 2 && selection.bytes[270*512+20] == 3)
+      let revision = Revision(flow:positioned)
+      let path = dir.appendingPathComponent("positioned.vwproject")
+      try ProjectArchive(active:revision.id,entries:[revision]).export(to:path)
+      let loaded = try ProjectArchive.load(from:path,models:dir,store:RevisionStore(folder:dir.appendingPathComponent("Positioned")))
+      precondition(loaded.format == 3 && loaded.entries[0].flow.layers?.first?.nativeExtent == rect.size)
+      let saved = NSBitmapImageRep(data:try composite(loaded.entries[0].flow))!
+      precondition(saved.colorAt(x:240,y:270)!.blueComponent > 0.9)
+      print("Native layer clipping, signed offset, zoom, mask union, dragging and format 3 OK")
+    }
     let top = try ColorSelection(png:png,point:CGPoint(x:0.1,y:0.1),tolerance:0)
     precondition(top.count == 2 && Array(top.mask) == [255,255,0,0])
     let topLayer = NSBitmapImageRep(data:try top.png(asMask:false))!

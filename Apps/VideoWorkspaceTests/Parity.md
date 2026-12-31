@@ -6,10 +6,10 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.45 | Diferencias pendientes |
+| Área | Video Workspace 0.46 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
-| Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, máscaras complejas, posición de capas y pistas de video y audio |
+| Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, máscaras complejas, calibración de coordenadas y pistas de video y audio |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
@@ -274,3 +274,11 @@ El selector Cargar proyecto admite la carpeta portátil y una copia SQLite conso
 Se usaron los esquemas tensor_history.fbs, tensor_data.fbs y text_history.fbs del repositorio. La prueba de macOS abrió dos bases sintéticas. En la primera, la galería mostró tres versiones y la rama activa dos. La miniatura recuperó el color del tensor y al abrir la raíz se recuperaron los textos positivo y negativo. La segunda usó TensorData y una máscara binaria de valores 2 y 3. El panel Capas mostró la imagen y la máscara por separado. Los dos archivos mantuvieron su SHA-256 tras la importación.
 
 La reconstrucción de padres entre linajes es aproximada. Se selecciona la revisión más reciente del linaje mayor. No se reproduce el cursor guardado, cada ajuste avanzado ni el montaje audiovisual. Las imágenes se convierten a PNG de 8 bits. No se ha verificado un archivo exportado por la interfaz original. La exportación sigue siendo .vwproject.
+
+## 0.46 · Posición y escala de capas
+
+La tabla TensorData separa cada plano de imagen y máscara. El lector toma la posición con signo menos el desplazamiento del área de generación, aplica el zoom y normaliza el resultado por ancho y alto. El tamaño se calcula con el cociente entre el zoom del área y la escala del tensor. Esta interpretación está probada con datos sintéticos y pendiente de contraste con proyectos reales. Las imágenes conservan los píxeles fuera del recorte. Las máscaras binarias se colocan en el lienzo y se combinan por unión. Al mover una capa posteriormente, la máscara de generación sigue en el lienzo.
+
+En Capas, las cuatro flechas activan el desplazamiento de una imagen sobre el lienzo. El contorno identifica el plano activo. Al soltar, se registra la transformación. Los proyectos con tamaños de capa explícitos se guardan en el formato portátil 3 para que los lectores anteriores no pierdan la geometría al abrirlos. Se mantienen los formatos 1 y 2 para proyectos sin esos tamaños.
+
+Se verificaron por píxeles desplazamientos con signo, recorte, escala, traslación, unión de máscaras y reapertura. El renderizado SwiftUI fuera de pantalla mostró la misma composición en la galería y en el lienzo. La pantalla se bloqueó durante la prueba con Computer Use. Quedan pendientes el arrastre interactivo y la comparación con originales con varias capas.

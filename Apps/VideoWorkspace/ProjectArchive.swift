@@ -75,6 +75,9 @@ struct ProjectArchive: Codable {
     var archive = self
     // Older readers ignore unknown stroke fields, which would remove the clipping boundary.
     archive.format = entries.contains { !$0.flow.clipFiles().isEmpty } ? 2 : 1
+    if entries.contains(where:{ $0.flow.layers?.contains(where:{ $0.nativeExtent != nil }) == true }) {
+      archive.format = 3
+    }
     for i in archive.entries.indices {
       archive.entries[i].flow.models = URL(string:"models")!
       try archive.entries[i].flow.mapMedia(portable)
@@ -96,7 +99,7 @@ struct ProjectArchive: Codable {
       bytes <= limit else { throw CocoaError(.fileReadTooLarge) }
     var archive = try JSONDecoder().decode(Self.self,from:Data(contentsOf:manifest))
     let ids = Set(archive.entries.map(\.id))
-    guard (1...2).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
+    guard (1...3).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
       Set(archive.entries.map(\.flow.id)).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
     let project = UUID()
     let newIDs = Dictionary(uniqueKeysWithValues:ids.map { ($0,UUID()) })
@@ -129,7 +132,7 @@ struct ProjectArchive: Codable {
         Workflow.seedRange.contains(flow.seed), Workflow.samplers.indices.contains(flow.sampler ?? 0),
         files.allSatisfy({ $0.hasSuffix(".ckpt") && !$0.hasPrefix(".") && ($0 as NSString).lastPathComponent == $0 }),
         Workflow.Plane.allCases.allSatisfy({ (0...1).contains(flow[$0].opacity) }),
-        (flow.layers ?? []).allSatisfy({ (0...1).contains($0.opacity) }),
+        (flow.layers ?? []).allSatisfy({ (0...1).contains($0.opacity) && $0.validGeometry }),
         Set((flow.layers ?? []).map(\.id)).count == (flow.layers ?? []).count,
         (flow.strokes ?? []).allSatisfy({ (0...4).contains($0.width) && $0.points.allSatisfy { abs($0.x) < 100 && abs($0.y) < 100 } })
       else { throw CocoaError(.fileReadCorruptFile) }

@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 
 // Render only when exporting or preparing inference. The original files stay untouched.
 func composite(_ flow: Workflow) throws -> Data {
@@ -15,8 +16,9 @@ func composite(_ flow: Workflow) throws -> Data {
   for layer in base + (flow.layers ?? []) where layer.visible && layer.opacity > 0 {
     guard let image = NSImage(contentsOf: layer.url), image.size.width > 0, image.size.height > 0
     else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: layer.url.path]) }
-    let scale = min(size.width / image.size.width, size.height / image.size.height)
-    let w = scale * image.size.width, h = scale * image.size.height
+    guard layer.validGeometry else { throw CocoaError(.fileReadCorruptFile) }
+    let extent = layer.displaySize(in:size,source:image.size)
+    let w = extent.width, h = extent.height
     let cg = context.cgContext
     cg.saveGState()
     cg.translateBy(x:(0.5 + (layer.x ?? 0))*size.width,y:(0.5 - (layer.y ?? 0))*size.height)
@@ -299,5 +301,84 @@ struct ColorSelection {
     guard let result = NSBitmapImageRep(cgImage:try image(asMask:asMask)).representation(using:.png,properties:[:])
     else { throw CocoaError(.fileWriteUnknown) }
     return result
+  }
+}
+
+
+// TensorData stores signed origins and pixel extents. Keep the source PNG whole,
+// including the part outside the generation area, so moving a layer reveals it.
+struct TensorPlacement {
+  let origin:CGPoint
+  let pixels:CGSize
+  let scale:Int32
+
+  func rect(canvas:ImageSize,offset:CGPoint,zoom:Int32) throws -> CGRect? {
+    guard pixels != .zero else { return nil }
+    guard canvas.valid, pixels.width > 0, pixels.height > 0, zoom > 0, scale >= 0 else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    let factor = CGFloat(zoom)/120
+    let ratio = CGFloat(zoom)/CGFloat(scale == 0 ? 120 : scale)
+    let rect = CGRect(x:(origin.x-offset.x)*factor/CGFloat(canvas.width),
+      y:(origin.y-offset.y)*factor/CGFloat(canvas.height),
+      width:pixels.width*ratio/CGFloat(canvas.width),height:pixels.height*ratio/CGFloat(canvas.height))
+    guard rect.width <= 1000, rect.height <= 1000,
+      abs(rect.midX-0.5) <= 1000, abs(rect.midY-0.5) <= 1000 else { throw CocoaError(.fileReadCorruptFile) }
+    return rect
+  }
+
+  // The import worker runs without a window server. Decoding through NSImage
+  // can initialize AppKit and abort before the file is read.
+  private static func decode(_ url:URL) throws -> CGImage {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
+      let image = CGImageSourceCreateImageAtIndex(source,0,nil) else { throw CocoaError(.fileReadCorruptFile) }
+    return image
+  }
+
+  private static func png(_ context:CGContext) throws -> Data {
+    let data = NSMutableData()
+    guard let image = context.makeImage(),
+      let target = CGImageDestinationCreateWithData(data,"public.png" as CFString,1,nil) else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    CGImageDestinationAddImage(target,image,nil)
+    guard CGImageDestinationFinalize(target) else { throw CocoaError(.fileWriteUnknown) }
+    return data as Data
+  }
+
+  static func render(_ w:Workflow) throws -> Data {
+    guard w.imageSize.valid, let cg = CGContext(data:nil,width:w.width,height:w.height,bitsPerComponent:8,
+      bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { throw CocoaError(.fileWriteUnknown) }
+    let area = CGSize(width:w.width,height:w.height)
+    cg.interpolationQuality = .high
+    let base = w.image.map { [Workflow.Layer(url:$0)] } ?? []
+    for layer in base + (w.layers ?? []) {
+      guard layer.validGeometry else { throw CocoaError(.fileReadCorruptFile) }
+      let image = try decode(layer.url)
+      let extent = layer.displaySize(in:area,source:CGSize(width:image.width,height:image.height))
+      cg.draw(image,in:CGRect(x:(0.5+(layer.x ?? 0))*area.width-extent.width/2,
+        y:(0.5-(layer.y ?? 0))*area.height-extent.height/2,width:extent.width,height:extent.height))
+    }
+    return try png(cg)
+  }
+
+  static func mask(_ planes:[(URL,CGRect)],canvas:ImageSize) throws -> Data {
+    let w = canvas.width, h = canvas.height
+    guard canvas.valid, let context = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,
+      space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue) else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    context.interpolationQuality = .none
+    context.setShouldAntialias(false)
+    context.setFillColor(gray:0,alpha:1)
+    context.fill(CGRect(x:0,y:0,width:w,height:h))
+    context.setBlendMode(.lighten)
+    for (url,rect) in planes {
+      let target = CGRect(x:rect.minX*CGFloat(w),y:(1-rect.maxY)*CGFloat(h),
+        width:rect.width*CGFloat(w),height:rect.height*CGFloat(h))
+      context.draw(try decode(url),in:target)
+    }
+    return try png(context)
   }
 }
