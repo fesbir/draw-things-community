@@ -65,7 +65,7 @@ public struct AudioInput {
     return tensor
   }
 
-  public init(contentsOf path: String, sampleRate: Int) throws {
+  public init(contentsOf path: String, sampleRate: Int, startSeconds: Double = 0) throws {
     guard sampleRate > 0 else {
       throw AudioInputError.invalidSampleRate(sampleRate)
     }
@@ -74,6 +74,11 @@ public struct AudioInput {
       guard let file = try? AVAudioFile(forReading: url) else {
         throw AudioInputError.cannotOpenAudio(path)
       }
+      let offset = startSeconds * file.processingFormat.sampleRate
+      guard offset.isFinite, offset >= 0, offset < Double(file.length) else {
+        throw AudioInputError.cannotReadAudio(path)
+      }
+      if offset >= 1 { file.framePosition = AVAudioFramePosition(offset) }
       let channelCount = min(file.processingFormat.channelCount, 2)
       guard
         let outputFormat = AVAudioFormat(

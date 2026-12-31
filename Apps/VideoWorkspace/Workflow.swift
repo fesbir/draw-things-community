@@ -38,6 +38,12 @@ struct Workflow: Codable, Identifiable, Equatable {
   var image: URL?
   var video: URL?
   var audio: URL?
+  var motionStart: Double?
+  var audioStart: Double?
+  var hasOffsets: Bool { (motionStart ?? 0) != 0 || (audioStart ?? 0) != 0 }
+  var validOffsets: Bool {
+    [motionStart, audioStart].compactMap { $0 }.allSatisfy { $0.isFinite && $0 >= 0 }
+  }
   var models = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Models")
   var prompt = ""
   var negative = ""
@@ -358,7 +364,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     if mode == .still { strength = previousStrength }
   }
   var validParameters: Bool {
-    guard encoderPrompts?.valid != false, boardValid, pose?.valid != false, palette?.valid != false, (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
+    guard validOffsets, encoderPrompts?.valid != false, boardValid, pose?.valid != false, palette?.valid != false, (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
       Self.seedRange.contains(seed), (1...100).contains(steps),
       imageSize.valid else { return false }
     guard (0...30).contains(shift ?? 1), (0...1).contains(strength ?? 1), (0...50).contains(guidance ?? 1),

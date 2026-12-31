@@ -20,6 +20,20 @@ struct ReferenceMedia: Equatable, Sendable {
     var geometry: String?
     var issue: String?
 
+    func problem(for flow: Workflow) -> String? {
+      if let issue { return issue }
+      if !flow.validOffsets { return "El inicio debe ser positivo o cero." }
+      if let video, (flow.motionStart ?? 0) >= video { return "El inicio queda fuera del video." }
+      if let audio, (flow.audioStart ?? 0) >= audio { return "El inicio queda fuera del audio." }
+      return nil
+    }
+
+    func matchingFrames(for flow: Workflow, remaining: Double) -> Int? {
+      guard remaining > 0, let fps = flow.checkpoint.fps, fps.isFinite, fps > 0 else { return nil }
+      let target = remaining * fps
+      return flow.frameChoices.min { abs(Double($0) - target) < abs(Double($1) - target) }
+    }
+
     func notes(for flow: Workflow) -> [String] {
       var notes = [String]()
       let fps = flow.checkpoint.fps ?? 0
@@ -28,14 +42,16 @@ struct ReferenceMedia: Equatable, Sendable {
         value.formatted(.number.precision(.fractionLength(2))) + " s"
       }
       if let video {
+        let video = max(0,video - (flow.motionStart ?? 0))
         notes.append("Movimiento · " + (geometry ?? "") + seconds(video))
         if duration > video + 0.01 {
           notes.append("Se mantendrá el último cuadro hasta el final.")
         } else if duration > 0 && video > duration + 0.01 {
-          notes.append("Se usará el inicio del video.")
+          notes.append("El movimiento se recortará a la duración de la toma.")
         }
       }
       if let audio {
+        let audio = max(0,audio - (flow.audioStart ?? 0))
         notes.append("Audio · " + seconds(audio))
         if flow.soundtrack && duration > 0 {
           if audio + 0.01 < duration { notes.append("El MP4 terminará en silencio.") }
@@ -55,7 +71,11 @@ struct ReferenceMedia: Equatable, Sendable {
         report.video = try await duration(asset, .video)
         let generator = AVAssetImageGenerator(asset:asset)
         generator.appliesPreferredTrackTransform = true
-        let (frame, _) = try await generator.image(at:.zero)
+        guard let track = try await asset.loadTracks(withMediaType:.video).first else {
+          throw CocoaError(.fileReadCorruptFile)
+        }
+        let start = try await track.load(.timeRange).start
+        let (frame, _) = try await generator.image(at:start)
         report.geometry = "\(frame.width) × \(frame.height) · "
       }
       label = "audio"
@@ -71,7 +91,10 @@ struct ReferenceMedia: Equatable, Sendable {
           guard buffer.frameLength > 0 else { throw CocoaError(.fileReadCorruptFile) }
           report.audio = Double(reader.length) / format.sampleRate
         }
-        if mix { report.audio = try await duration(asset, .audio) }
+        if mix {
+          let length = try await duration(asset, .audio)
+          report.audio = min(report.audio ?? length, length)
+        }
       }
     } catch {
       report.issue = "No se pudo leer el \(label). Comprueba el archivo y su formato."

@@ -6,15 +6,15 @@
   import NNC
 
   extension ImageGeneratorUtils {
-    /// Sample from the start, center-crop to cover the canvas and hold the last frame.
+    /// Sample from a track-relative offset, center-crop to cover the canvas and hold the last frame.
     /// The generator expects an NHWC RGB tensor in -1...1.
     public static func videoTensor(
       from asset: AVAsset, imageWidth: Int, imageHeight: Int, framesPerSecond: Double,
-      numFrames: Int,
+      numFrames: Int, startSeconds: Double = 0,
       isCancelled: () -> Bool = { false }
     ) -> Tensor<FloatType>? {
       guard imageWidth > 0, imageHeight > 0, framesPerSecond.isFinite, framesPerSecond > 0,
-        numFrames > 0,
+        numFrames > 0, startSeconds.isFinite, startSeconds >= 0,
         let bitmap = CGContext(
           data: nil, width: imageWidth, height: imageHeight, bitsPerComponent: 8,
           bytesPerRow: imageWidth * 4, space: CGColorSpaceCreateDeviceRGB(),
@@ -27,15 +27,17 @@
       generator.appliesPreferredTrackTransform = true
       generator.requestedTimeToleranceBefore = .zero
       generator.requestedTimeToleranceAfter = .zero
-      let end =
-        asset.tracks(withMediaType: .video).first?.timeRange.end.seconds ?? asset.duration.seconds
+      let range = asset.tracks(withMediaType: .video).first?.timeRange
+      let start = (range?.start.seconds ?? 0) + startSeconds
+      let end = range?.end.seconds ?? asset.duration.seconds
+      guard start.isFinite, !end.isFinite || start < end else { return nil }
       var tensor = Tensor<FloatType>(.CPU, .NHWC(numFrames, imageHeight, imageWidth, 3))
       let pixels = imageWidth * imageHeight
       let success = tensor.withUnsafeMutableBytes { bytes -> Bool in
         let rgb = bytes.bindMemory(to: FloatType.self)
         for frame in 0..<numFrames {
           guard !isCancelled() else { return false }
-          let time = Double(frame) / framesPerSecond
+          let time = start + Double(frame) / framesPerSecond
           let offset = frame * pixels * 3
           let decoded = autoreleasepool { () -> Bool in
             guard frame == 0 || !end.isFinite || time < end,

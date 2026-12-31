@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.70 | Diferencias pendientes |
+| Área | Video Workspace 0.71 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -502,3 +502,11 @@ El deslizador muestra un menú de ramas cuando hay más de un final. Al elegir u
 Las pruebas de SQLite cubren el lienzo inicial implícito y el antecesor compartido. Con un almacén temporal y sesiones SwiftUI independientes se comprobó la reapertura de una rama de cuatro versiones, la recuperación del texto, rehacer, exportar y registrar un ajuste posterior. Se revisó la vista del árbol a 1024 × 768 y el deslizador a 760 × 580.
 
 Pendiente contrastar con ramas reales reasignadas por la aplicación original. Cuando falta una relación inequívoca se sigue infiriendo el padre por linaje y tiempo lógico.
+
+## Inicio del movimiento y del audio · 0.71
+
+La tarjeta Referencias permite elegir por separado el inicio del movimiento y del audio. La miniatura de movimiento se decodifica en memoria. Cambiar de archivo reinicia el inicio de esa pista. El botón de ajuste elige el número de cuadros admitido más próximo a la duración restante según los fps del modelo. Cada pista tiene su propio botón y ambos ajustan la misma duración de salida.
+
+Los tiempos se conservan en el flujo y en paquetes de proyecto de formato 12 cuando hay desplazamientos. Los archivos antiguos empiezan en cero. El motor lee el video desde el instante seleccionado y busca la muestra de audio antes de remuestrear. La sustitución opcional de la pista final utiliza el mismo inicio de audio. Se rechazan inicios fuera de la pista antes de generar.
+
+Se comprobó la tarjeta SwiftUI a 270 puntos con duraciones de prueba, la reapertura del proyecto y la lectura de dos clips locales. A 24 fps se compararon los tres canales de cada píxel de un tensor de 16 × 16 a 0,25 s con el cuadro de índice 6. En PCM a 32 kHz se verificó que el pulso de la muestra 9000 pasa a la 1000. La sincronía de la inferencia conjunta, el montaje final y la precisión de búsqueda en audio comprimido quedan pendientes.

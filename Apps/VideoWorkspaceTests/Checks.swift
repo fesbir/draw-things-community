@@ -1049,6 +1049,14 @@ import Metal
       precondition(restored.format == 11 && restored.entries[0].flow.packedMask == true)
       let final = try canvasMask(restored.entries[0].flow)!
       precondition(final.bytes == edited.bytes)
+      request.audioStart = 0.25
+      request.motionStart = 0.375
+      let timed = Revision(flow:request,initial:true)
+      let timedURL = dir.appendingPathComponent("Timing.vwproject")
+      try ProjectArchive(active:timed.id,entries:[timed]).export(to:timedURL)
+      let reopened = try ProjectArchive.load(from:timedURL,models:dir,store:RevisionStore(folder:dir.appendingPathComponent("TimingStore")))
+      precondition(reopened.format == 12 && reopened.entries[0].flow.audioStart == 0.25
+        && reopened.entries[0].flow.motionStart == 0.375)
       request.removePlane(.mask)
       precondition(request.packedMask == nil && !request.masked)
       print("Packed mask alpha, nearest resizing, placement, edits and format 11 OK")
@@ -1419,6 +1427,22 @@ import Metal
       let voiceOnly = await ReferenceMedia(refs).inspect()
       precondition(voiceOnly.issue == nil && voiceOnly.audio == 0.5 && voiceOnly.notes(for:refs).count == 1)
       refs.mode = .joint
+      refs.audioStart = 0.5
+      precondition(voiceOnly.problem(for:refs) != nil)
+      refs.audioStart = 0.25
+      refs.motionStart = 0.375
+      let timeline = ReferenceMedia.Report(video:3.4,audio:0.5)
+      precondition(timeline.problem(for:refs) == nil)
+      precondition(timeline.matchingFrames(for:refs,remaining:3.025) == 73)
+      precondition(timeline.matchingFrames(for:refs,remaining:0.25) == 22)
+      refs.motionStart = -1
+      precondition(!refs.validParameters && timeline.problem(for:refs) != nil)
+      refs.motionStart = 0.375
+      let saved = try JSONDecoder().decode(Workflow.self,from:JSONEncoder().encode(refs))
+      precondition(saved.audioStart == 0.25 && saved.motionStart == 0.375)
+      refs.motionStart = nil
+      refs.audioStart = nil
+      print("Media offsets OK")
       let wrongTrack = await ReferenceMedia(refs).inspect()
       precondition(wrongTrack.issue?.contains("video de movimiento") == true)
       refs.mode = .animate

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 extension Workspace {
@@ -124,9 +125,15 @@ extension Workspace {
           input("Imagen","photo",[.image],Binding(get: { flow.image },set: { session.setImage($0) })).well()
         }
         if flow.mode == .motion || flow.mode == .joint {
-          input("Video de movimiento","film",[.movie],$session.flow.video).well()
+          input("Video de movimiento","film",[.movie],Binding(get:{ flow.video },set:{
+            if session.flow.video != $0 { session.flow.motionStart = nil }
+            session.flow.video = $0
+          })).well()
         }
-        input(flow.mode == .voice || flow.mode == .joint ? "Voz o sonido" : "Pista opcional","waveform",[.audio],$session.flow.audio).well()
+        input(flow.mode == .voice || flow.mode == .joint ? "Voz o sonido" : "Pista opcional","waveform",[.audio],Binding(get:{ flow.audio },set:{
+          if session.flow.audio != $0 { session.flow.audioStart = nil }
+          session.flow.audio = $0
+        })).well()
         Toggle(isOn:$session.flow.soundtrack) {
           HStack { Text("Usar esta pista en el MP4"); Spacer() }
         }.toggleStyle(InspectorSwitch()).disabled(flow.audio == nil).well()
@@ -137,7 +144,7 @@ extension Workspace {
             flow.checkpoint.kind == "avatar" ? "LongCat puede incluir la voz de referencia en la salida." :
             "Se conservará el sonido que produzca el motor.").font(.caption).padding(.horizontal,6)
         }
-        ReferenceDetails(flow:flow)
+        ReferenceDetails(flow:$session.flow)
         let choices = flow.frameChoices
         Stepper("Cuadros    \(flow.frames)",onIncrement:{
           if let next = choices.first(where:{ $0 > flow.frames }) { session.flow.frames = next }
@@ -327,15 +334,15 @@ struct ParameterField: View {
 }
 
 private struct ReferenceDetails: View {
-  let flow: Workflow
+  @Binding var flow: Workflow
   @ViewState private var result: (ReferenceMedia, ReferenceMedia.Report)?
   var body: some View {
     let media = ReferenceMedia(flow)
     if media.voice != nil || media.motion != nil {
       VStack(alignment:.leading,spacing:3) {
         if let (key,report) = result, key == media {
-          ForEach(report.notes(for:flow),id: \.self) { Text($0) }
-          if let issue = report.issue {
+          ReferenceTiming(flow:$flow,report:report)
+          if let issue = report.problem(for:flow) {
             Label(issue,systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
           }
         } else {
@@ -347,5 +354,70 @@ private struct ReferenceDetails: View {
           if !Task.isCancelled { result = (media,report) }
         }
     }
+  }
+}
+
+struct ReferenceTiming: View {
+  @Binding var flow: Workflow
+  let report: ReferenceMedia.Report
+  @ViewState private var preview: CGImage?
+  private struct Position: Equatable {
+    let url: URL?
+    let seconds: Double
+  }
+
+  var body: some View {
+    VStack(alignment:.leading,spacing:6) {
+      if let length = report.video {
+        let position = Position(url:flow.video,seconds:flow.motionStart ?? 0)
+        if let preview {
+          Image(decorative:preview,scale:1).resizable().scaledToFit()
+            .frame(maxWidth:.infinity,maxHeight:86).clipShape(RoundedRectangle(cornerRadius:5))
+        }
+        timing("Movimiento",length,$flow.motionStart).task(id:position) {
+          preview = nil
+          guard let url = position.url, url.isFileURL, position.seconds < length else { return }
+          do {
+            try await Task.sleep(for:.milliseconds(160))
+            let asset = AVURLAsset(url:url)
+            guard let track = try await asset.loadTracks(withMediaType:.video).first else { return }
+            let start = try await track.load(.timeRange).start
+            let generator = AVAssetImageGenerator(asset:asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width:480,height:240)
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            let time = CMTimeAdd(start,CMTime(seconds:position.seconds,preferredTimescale:60000))
+            let (image,_) = try await generator.image(at:time)
+            if !Task.isCancelled { preview = image }
+          } catch { return }
+        }
+      }
+      if let length = report.audio { timing("Audio",length,$flow.audioStart) }
+      ForEach(report.notes(for:flow),id: \.self) { Text($0).fixedSize(horizontal:false,vertical:true) }
+    }.font(.caption).foregroundStyle(.secondary)
+  }
+
+  private func timing(_ label:String,_ length:Double,_ offset:Binding<Double?>) -> some View {
+    let start = offset.wrappedValue ?? 0
+    let limit = max(0,length - 0.001)
+    return VStack(spacing:3) {
+      HStack {
+        Text(label).fontWeight(.medium).foregroundStyle(.primary)
+        Spacer()
+        Text("Inicio \(start, specifier:"%.3f") s").monospacedDigit()
+        Button { offset.wrappedValue = nil } label: { Image(systemName:"arrow.counterclockwise") }
+          .buttonStyle(.plain).disabled(start == 0).help("Volver al inicio de la pista")
+      }
+      if limit > 0 {
+        Slider(value:Binding(get:{ min(start,limit) },set:{ offset.wrappedValue = $0 }),in:0...limit)
+          .controlSize(.small).accessibilityLabel("Inicio · " + label)
+      }
+      if let frames = report.matchingFrames(for:flow,remaining:length - start) {
+        Button("Ajustar a \(frames) cuadros") { flow.frames = frames }
+          .buttonStyle(.link).disabled(flow.frames == frames).frame(maxWidth:.infinity,alignment:.leading)
+          .help("Usar la duración compatible más cercana al tramo restante")
+      }
+    }.padding(7).background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:7))
   }
 }

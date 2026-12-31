@@ -131,6 +131,7 @@ struct ProjectArchive: Codable {
     if entries.contains(where:{ $0.flow.palette != nil }) { archive.format = 9 }
     if entries.contains(where:{ $0.flow.pose != nil }) { archive.format = 10 }
     if entries.contains(where:{ $0.flow.packedMask == true }) { archive.format = 11 }
+    if entries.contains(where:{ $0.flow.hasOffsets }) { archive.format = 12 }
     for i in archive.entries.indices {
       if var frame = archive.entries[i].clip {
         frame.audio = try frame.audio.map(portable)
@@ -156,7 +157,7 @@ struct ProjectArchive: Codable {
       bytes <= limit else { throw CocoaError(.fileReadTooLarge) }
     var archive = try JSONDecoder().decode(Self.self,from:Data(contentsOf:manifest))
     let ids = Set(archive.entries.map(\.id))
-    guard (1...11).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
+    guard (1...12).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
       Set(archive.entries.map(\.flow.id)).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
     let project = UUID()
     let newIDs = Dictionary(uniqueKeysWithValues:ids.map { ($0,UUID()) })
@@ -190,6 +191,9 @@ struct ProjectArchive: Codable {
     for i in archive.entries.indices {
       var entry = archive.entries[i]
       let flow = entry.flow
+      guard flow.validOffsets, !flow.hasOffsets || archive.format >= 12 else {
+        throw CocoaError(.fileReadCorruptFile)
+      }
       let files = (flow.modelDisabled ? [] : [flow.model]) + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys)
       if flow.packedMask == true {
         guard archive.format >= 11, let mask = flow.maskImage else { throw CocoaError(.fileReadCorruptFile) }

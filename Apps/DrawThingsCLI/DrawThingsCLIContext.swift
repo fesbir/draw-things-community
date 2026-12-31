@@ -49,6 +49,8 @@ public final class DrawThingsCLIContext {
   let canvasSketch:(width:Int,height:Int,bytes:[UInt8])?
   let poseRGBA:Data?
   let colorPalette:Data?
+  let motionStart: Double
+  let audioStart: Double
   let workspaceControls: Bool
   let controlImage: URL?
   let depthImage: URL?
@@ -64,6 +66,7 @@ public final class DrawThingsCLIContext {
     canvasSketch:(width:Int,height:Int,bytes:[UInt8])? = nil,
     poseRGBA:Data? = nil,
     colorPalette:Data? = nil,
+    motionStart: Double = 0, audioStart: Double = 0,
     workspaceControls: Bool = false, controlImage: URL? = nil, depthImage: URL? = nil,
     workspaceMoodboard: [(URL,Float)] = [],
     cancellationRequested: @escaping () -> Bool = { false },
@@ -77,6 +80,8 @@ public final class DrawThingsCLIContext {
     self.canvasSketch = canvasSketch
     self.poseRGBA = poseRGBA
     self.colorPalette = colorPalette
+    self.motionStart = motionStart
+    self.audioStart = audioStart
     self.workspaceControls = workspaceControls
     self.controlImage = controlImage
     self.depthImage = depthImage

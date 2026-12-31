@@ -4480,7 +4480,7 @@ extension DrawThingsCLI {
       }
 
       let imageSizes = try imagePaths.map(inputImageSize(path:))
-      let videoSize = try imageInput.video.map(inputVideoSize(path:))
+      let videoSize = try imageInput.video.map { try inputVideoSize(path:$0, startSeconds:context.motionStart) }
       let resolvedConfiguration = try createConfiguration(
         context: context, modelSpecification: modelSpecification, steps: sampling.steps,
         cfg: sampling.cfg,
@@ -4647,7 +4647,7 @@ extension DrawThingsCLI {
       let canvasImage =
         try imageInput.video.map {
           try loadInputVideoTensor(
-            path: $0, imageWidth: canvasWidth, imageHeight: canvasHeight,
+            path: $0, startSeconds: context.motionStart, imageWidth: canvasWidth, imageHeight: canvasHeight,
             framesPerSecond: ModelZoo.framesPerSecondForModel(modelSpecification.file),
             numFrames: max(Int(configuration.numFrames), 1))
         }
@@ -4748,7 +4748,8 @@ extension DrawThingsCLI {
         let videoFrames = max(Int(configuration.numFrames), 1)
         let audioInput = try AudioInput(
           contentsOf: audioPath,
-          sampleRate: ModelZoo.audioSampleRateForModel(configuration.model ?? ""))
+          sampleRate: ModelZoo.audioSampleRateForModel(configuration.model ?? ""),
+          startSeconds: context.audioStart)
         context.print("Loading audio: \(audioPath)")
         audio = audioInput.waveform
         if modelSpecification.version == .longcatVideoAvatar1_5 {
@@ -5707,7 +5708,7 @@ private func inputImageSize(path: String) throws -> (width: Int, height: Int) {
 }
 
 /// The size of a video's frames as they display, with the track's rotation applied.
-private func inputVideoSize(path: String) throws -> (width: Int, height: Int) {
+private func inputVideoSize(path: String, startSeconds: Double) throws -> (width: Int, height: Int) {
   let filePath = URL(fileURLWithPath: path).standardizedFileURL.path
   guard FileManager.default.fileExists(atPath: filePath) else {
     throw DrawThingsCLIError.invalidInputImagePath(filePath)
@@ -5715,7 +5716,9 @@ private func inputVideoSize(path: String) throws -> (width: Int, height: Int) {
   #if canImport(AVFoundation) && canImport(CoreMedia) && canImport(CoreVideo)
     let generator = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: filePath)))
     generator.appliesPreferredTrackTransform = true
-    guard let image = try? generator.copyCGImage(at: .zero, actualTime: nil) else {
+    let start = generator.asset.tracks(withMediaType:.video).first?.timeRange.start ?? .zero
+    let time = CMTimeAdd(start, CMTime(seconds:startSeconds, preferredTimescale:60_000))
+    guard let image = try? generator.copyCGImage(at: time, actualTime: nil) else {
       throw DrawThingsCLIError.invalidInputVideo(filePath)
     }
     return (image.width, image.height)
@@ -5725,10 +5728,10 @@ private func inputVideoSize(path: String) throws -> (width: Int, height: Int) {
 }
 
 /// The frames of a video as one `NHWC(numFrames, imageHeight, imageWidth, 3)` tensor in -1...1.
-/// Frames are taken from the start at `framesPerSecond`, scaled to cover the size and
+/// Frames are taken from the selected offset at `framesPerSecond`, scaled to cover the size and
 /// center-cropped. A video shorter than `numFrames` holds its last frame.
 private func loadInputVideoTensor(
-  path: String, imageWidth: Int, imageHeight: Int, framesPerSecond: Double, numFrames: Int
+  path: String, startSeconds: Double, imageWidth: Int, imageHeight: Int, framesPerSecond: Double, numFrames: Int
 ) throws -> Tensor<FloatType> {
   let filePath = URL(fileURLWithPath: path).standardizedFileURL.path
   guard FileManager.default.fileExists(atPath: filePath) else {
@@ -5739,7 +5742,7 @@ private func loadInputVideoTensor(
     guard
       let tensor = ImageGeneratorUtils.videoTensor(
         from: asset, imageWidth: imageWidth, imageHeight: imageHeight,
-        framesPerSecond: framesPerSecond, numFrames: numFrames)
+        framesPerSecond: framesPerSecond, numFrames: numFrames, startSeconds: startSeconds)
     else { throw DrawThingsCLIError.invalidInputVideo(filePath) }
     return tensor
   #else

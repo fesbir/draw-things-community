@@ -6,7 +6,7 @@ import Metal
 import SwiftUI
 import WorkspaceTelemetry
 
-private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async throws -> URL {
+private func replaceSound(_ clip: URL, with sound: URL, start: Double, in folder: URL) async throws -> URL {
   let picture = AVURLAsset(url: clip), audio = AVURLAsset(url: sound)
   let mix = AVMutableComposition()
   guard let v = try await picture.loadTracks(withMediaType: .video).first,
@@ -18,8 +18,11 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   let audioRange = try await a.load(.timeRange)
   try dest.insertTimeRange(videoRange, of: v, at: .zero)
   dest.preferredTransform = try await v.load(.preferredTransform)
-  try track.insertTimeRange(CMTimeRange(start: audioRange.start,
-    duration: CMTimeMinimum(videoRange.duration, audioRange.duration)), of: a, at: .zero)
+  let offset = CMTime(seconds:start,preferredTimescale:600_000)
+  let remaining = CMTimeSubtract(audioRange.duration,offset)
+  guard remaining.seconds > 0 else { throw CocoaError(.fileReadCorruptFile) }
+  try track.insertTimeRange(CMTimeRange(start: CMTimeAdd(audioRange.start,offset),
+    duration: CMTimeMinimum(videoRange.duration, remaining)), of: a, at: .zero)
   let url = folder.appendingPathComponent("Con-audio.mp4")
   guard let exporter = AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetHighestQuality)
   else { throw CocoaError(.fileWriteUnknown) }
@@ -649,7 +652,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     do {
       let report = await ReferenceMedia(request).inspect()
       guard !stopped else { return false }
-      if let issue = report.issue { status = issue; return false }
+      if let issue = report.problem(for:request) { status = issue; return false }
       let dir = fm.urls(for: .moviesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("VideoWorkspace").appendingPathComponent(UUID().uuidString)
       let url = dir.appendingPathComponent(request.mode == .still ? "Toma.png" : "Toma.mp4")
@@ -695,6 +698,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
           ? try request.pose?.raster(request.imageSize) : nil,
         colorPalette:request.hasPalette && usesGuide("color",request:request)
           ? request.palette?.resized(to:request.imageSize).rgb : nil,
+        motionStart: request.motionStart ?? 0, audioStart: request.audioStart ?? 0,
         workspaceControls: request.hasActiveControls,
         controlImage: request.hasActiveControls ? request.activeControlImage : nil,
         depthImage: request.hasActiveControls ? request.activeDepth : nil,
@@ -768,7 +772,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       output = url
       if request.mode != .still, request.soundtrack, let audio = request.audio {
         status = "Montando audio"
-        output = try await replaceSound(url, with: audio, in: dir)
+        output = try await replaceSound(url, with: audio, start: request.audioStart ?? 0, in: dir)
         clock.mark("audio")
       }
       guard record(output) else { return false }
