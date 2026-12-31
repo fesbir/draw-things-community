@@ -227,6 +227,10 @@ struct ConfigurationMenu: View {
       if let w = try? item.applying(to:session.flow,checkpoint:model,includeNegative:includeNegative) {
         Text("\(String(w.width)) × \(String(w.height))  ·  \(w.steps) pasos")
         if w.mode != .still { Text("\(w.frames) cuadros  ·  \(w.mode.rawValue)") }
+        if w.extras?.hiresFix == true, let first = w.firstPass {
+          Text("Primera pasada  " + first.label)
+          Text("Fuerza de la segunda pasada  " + (w.extras?.hiresFixStrength ?? 0.7).formatted(.percent))
+        }
         if let file = w.extras?.refinerModel {
           let name = session.refinement(w)?.name ?? file
           Text("Refinador · " + name).font(.caption).textSelection(.enabled)

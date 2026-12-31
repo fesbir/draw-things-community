@@ -254,6 +254,33 @@ import Metal
       precondition(draft.extras == EngineOptions(clipSkip:2))
       print("Refiner stage selection, engine arguments and JSON round trip OK")
     }
+    do {
+      var draft = Workflow.emptyCanvas()
+      draft.select(Checkpoint(file:"base.ckpt",name:"Base",kind:"image"))
+      draft.setRefiner("final.ckpt")
+      draft.imageSize = ImageSize(1280,768)
+      draft.setHighResolution(true)
+      precondition(draft.firstPass == ImageSize(640,384) && draft.passScale == "2")
+      draft.setFirstPass(ImageSize(1280,128))
+      precondition(draft.passScale == "2")
+      draft.imageSize = ImageSize(1152,768)
+      draft.setFirstPass(draft.suggestedPass(scale:1.5))
+      draft.extras?.hiresFixStrength = 0.625
+      draft.setHighResolution(false)
+      precondition(draft.extras?.hiresFix == false)
+      draft.setHighResolution(true)
+      let json = try Preset.exportSettings(draft)
+      let next = try Preset.exchange(json)[0].applying(to:draft,checkpoint:draft.checkpoint)
+      let settings = try next.engineSettings()
+      precondition(next.firstPass == ImageSize(768,512) && next.passScale == "1.5")
+      precondition(settings["hiresFix"] as? Bool == true && settings["hiresFixStrength"] as? Double == 0.625)
+      precondition(next.extras?.refinerModel == "final.ckpt")
+      draft.imageSize = ImageSize(128,128)
+      precondition(draft.passWarning != nil)
+      draft.setHighResolution(true)
+      precondition(draft.firstPass == ImageSize(64,64))
+      print("First pass sizing, strength and JSON round trip OK")
+    }
     var source = Workflow()
     source.prompt = "private text"
     source.image = dir.appendingPathComponent("private.png")

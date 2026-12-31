@@ -2708,6 +2708,18 @@ extension LocalImageGenerator {
     }
   }
 
+  // Guide tensors are NHWC. A first pass can have a different aspect ratio
+  // from the output, so a single uniform scale cannot be assumed.
+  static func resizeGuide<T: TensorNumeric>(
+    _ input: DynamicGraph.Tensor<T>, width: Int, height: Int
+  ) -> DynamicGraph.Tensor<T> {
+    let shape = input.shape
+    guard shape[1] != height || shape[2] != width else { return input }
+    return Upsample(
+      .bilinear, widthScale: Float(width) / Float(shape[2]),
+      heightScale: Float(height) / Float(shape[1]))(input)
+  }
+
   private func generateInjectedControls(
     graph: DynamicGraph, batchSize: Int, startHeight: Int, startWidth: Int,
     image: DynamicGraph.Tensor<FloatType>?,
@@ -3012,11 +3024,13 @@ extension LocalImageGenerator {
             return (model: controlModel, hints: hints)
           }
 
+          let pixels = Self.resizeGuide(
+            graph.variable(pose.toGPU(0)), width: startWidth * 8, height: startHeight * 8)
           let hints: [([DynamicGraph.Tensor<FloatType>], Float)] = controlModel.hint(
             batchSize: batchSize, startHeight: startHeight, startWidth: startWidth,
             image: image, graph: graph,
             inputs: [
-              (hint: graph.variable(pose.toGPU(0)), weight: 1)
+              (hint: pixels, weight: 1)
             ], cancellation: cancellation
           ).map { ($0, control.weight) }
           return (model: controlModel, hints: hints)
@@ -3357,8 +3371,10 @@ extension LocalImageGenerator {
             ).map { ($0, 1) }
             return (model: controlModel, hints: hints)
           }
-          let shape = pose.shape
-          let input = graph.variable(pose.toGPU(0)).reshaped(
+          let pixels = Self.resizeGuide(
+            graph.variable(pose.toGPU(0)), width: startWidth * 8, height: startHeight * 8)
+          let shape = pixels.shape
+          let input = pixels.reshaped(
             format: .NHWC, shape: [shape[0], startHeight, 8, startWidth, 8, 3]
           ).permuted(0, 1, 3, 5, 2, 4).copied().reshaped(
             .NHWC(shape[0], startHeight, startWidth, 64 * 3))
@@ -4843,33 +4859,13 @@ extension LocalImageGenerator {
         seedMode: configuration.seedMode, noiseScalingFactor: noiseScalingFactor)
       let depthImage = depth.map { graph.variable($0.toGPU(0)) }
       let firstPassDepthImage = depthImage.map {
-        let depthHeight = $0.shape[1]
-        let depthWidth = $0.shape[2]
-        guard
-          depthHeight != firstPassStartHeight * firstPassScaleFactor
-            || depthWidth != firstPassStartWidth * firstPassScaleFactor
-        else {
-          return $0
-        }
-        return Upsample(
-          .bilinear,
-          widthScale: Float(firstPassStartHeight * firstPassScaleFactor) / Float(depthHeight),
-          heightScale: Float(firstPassStartWidth * firstPassScaleFactor) / Float(depthWidth))($0)
+        Self.resizeGuide(
+          $0, width: firstPassStartWidth * firstPassScaleFactor, height: firstPassStartHeight * firstPassScaleFactor)
       }
       let customImage = custom.map { graph.variable($0.toGPU(0)) }
       let firstPassCustomImage = customImage.map {
-        let customHeight = $0.shape[1]
-        let customWidth = $0.shape[2]
-        guard
-          customHeight != firstPassStartHeight * firstPassScaleFactor
-            || customWidth != firstPassStartWidth * firstPassScaleFactor
-        else {
-          return $0
-        }
-        return Upsample(
-          .bilinear,
-          widthScale: Float(firstPassStartHeight * firstPassScaleFactor) / Float(customHeight),
-          heightScale: Float(firstPassStartWidth * firstPassScaleFactor) / Float(customWidth))($0)
+        Self.resizeGuide(
+          $0, width: firstPassStartWidth * firstPassScaleFactor, height: firstPassStartHeight * firstPassScaleFactor)
       }
       var firstPassImageCond = encodeImageCond(
         startHeight: firstPassStartHeight, startWidth: firstPassStartWidth, graph: graph,
@@ -5214,30 +5210,12 @@ extension LocalImageGenerator {
       }
       guard feedback(.secondPassImageEncoded, signposts, nil) else { return (nil, nil, 1) }
       let secondPassDepthImage = depthImage.map {
-        let depthHeight = $0.shape[1]
-        let depthWidth = $0.shape[2]
-        guard
-          depthHeight != startHeight * startScaleFactor
-            || depthWidth != startWidth * startScaleFactor
-        else {
-          return $0
-        }
-        return Upsample(
-          .bilinear, widthScale: Float(startHeight * startScaleFactor) / Float(depthHeight),
-          heightScale: Float(startWidth * startScaleFactor) / Float(depthWidth))($0)
+        Self.resizeGuide(
+          $0, width: startWidth * startScaleFactor, height: startHeight * startScaleFactor)
       }
       let secondPassCustomImage = customImage.map {
-        let customHeight = $0.shape[1]
-        let customWidth = $0.shape[2]
-        guard
-          customHeight != startHeight * startScaleFactor
-            || customWidth != startWidth * startScaleFactor
-        else {
-          return $0
-        }
-        return Upsample(
-          .bilinear, widthScale: Float(startHeight * startScaleFactor) / Float(customHeight),
-          heightScale: Float(startWidth * startScaleFactor) / Float(customWidth))($0)
+        Self.resizeGuide(
+          $0, width: startWidth * startScaleFactor, height: startHeight * startScaleFactor)
       }
       let secondPassImageCond = encodeImageCond(
         startHeight: startHeight, startWidth: startWidth, graph: graph,

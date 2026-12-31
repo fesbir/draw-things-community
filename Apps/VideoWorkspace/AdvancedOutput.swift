@@ -198,3 +198,64 @@ struct TileCard: View {
     }
   }
 }
+
+struct HighResolutionCard:View {
+  @ObservedObject var session:Session
+  private var flow:Workflow { session.flow }
+  private var enabled:Bool { flow.extras?.hiresFix == true }
+  private var amount:Binding<Double> {
+    Binding(get:{ flow.extras?.hiresFixStrength ?? 0.7 },set:{ session.flow.extras?.hiresFixStrength = $0 })
+  }
+
+  private func dimension(_ size:ImageSize, horizontal:Bool) -> some View {
+    let current = horizontal ? size.width : size.height
+    let limit = horizontal ? flow.width : flow.height
+    return Stepper((horizontal ? "Ancho   " : "Alto   ") + String(current) + " px",
+      value:Binding(get:{ current },set:{ value in
+        session.flow.setFirstPass(horizontal ? ImageSize(value,size.height) : ImageSize(size.width,value))
+      }),in:64...max(64,limit-64),step:64).well()
+  }
+
+  var body:some View {
+    Card("Corrección de alta resolución","La primera pasada establece la composición a menor tamaño. La segunda añade detalle al tamaño de salida. Una fuerza alta puede cambiar la composición.") {
+      Toggle(isOn:Binding(get:{ enabled },set:{ session.flow.setHighResolution($0) })) {
+        Text("Dos pasadas")
+      }.toggleStyle(InspectorSwitch()).well()
+      if enabled {
+        if let size = flow.firstPass, flow.firstPassFits(size) {
+          HStack {
+            Text("Primera pasada").font(.caption)
+            Spacer()
+            if flow.width % 192 == 0 && flow.height % 192 == 0 {
+              Button("1,5×") { session.flow.setFirstPass(flow.suggestedPass(scale:1.5)) }
+            }
+            if flow.width % 128 == 0 && flow.height % 128 == 0 {
+              Button("2×") { session.flow.setFirstPass(flow.suggestedPass()) }
+            }
+          }.controlSize(.small)
+          dimension(size,horizontal:true)
+          dimension(size,horizontal:false)
+          Text("Salida   " + flow.imageSize.label + " px").font(.caption).foregroundStyle(.secondary)
+          HStack {
+            Text("Fuerza de la segunda pasada").font(.caption)
+            Spacer()
+            ParameterField(title:"Fuerza de la segunda pasada",value:amount,range:0...1,percent:true)
+              .frame(width:54).textFieldStyle(.plain).multilineTextAlignment(.trailing).font(.caption)
+          }
+          CoralSlider(value:amount,range:0...1).accessibilityLabel("Fuerza de la segunda pasada")
+          if let scale = flow.passScale,
+            let file = session.models.first(where:{ $0.file == flow.model })?.latentUpscalers[scale] {
+            if session.components.bytes[file] != nil {
+              Text("Escalador latente " + scale + "× instalado").font(.caption)
+            } else {
+              Button("Revisar escalador latente " + scale + "×") { session.reviewRefiner(flow.model) }.help(file)
+            }
+          }
+        } else {
+          Button("Ajustar al tamaño de salida") { session.flow.setHighResolution(true) }
+        }
+        if let warning = flow.passWarning { Text(warning).font(.caption).foregroundStyle(.orange) }
+      }
+    }
+  }
+}

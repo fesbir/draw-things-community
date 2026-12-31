@@ -287,6 +287,14 @@ struct NativeHistory:Codable,LocalImportRequest {
     var extras = EngineOptions()
     extras.clipSkip = UInt16(exactly:try row.number(26,1))
     extras.hiresFix = try row.byte(16) != 0
+    let firstWidth = try row.pixels(17), firstHeight = try row.pixels(18)
+    if firstWidth > 0 || firstHeight > 0 {
+      guard (64...4096).contains(firstWidth), (64...4096).contains(firstHeight) else {
+        throw HistoryBuffer.invalid
+      }
+      extras.hiresFixWidth = UInt16(firstWidth)
+      extras.hiresFixHeight = UInt16(firstHeight)
+    }
     extras.hiresFixStrength = try row.real(19,0.7)
     extras.refinerModel = try row.string(45)
     extras.refinerStart = try row.real(55)

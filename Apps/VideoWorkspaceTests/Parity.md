@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.63 | Diferencias pendientes |
+| Área | Video Workspace 0.64 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -14,7 +14,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, máscaras complejas, calibración de coordenadas y sincronía audiovisual con clips reales |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Intercambio de JSON del motor y listas de ConfigurationZoo. Falta verificar el tipo privado del portapapeles de Draw Things |
-| Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
+| Salida avanzada | Dos pasadas con resolución inicial y fuerza editables, seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia y entradas, descarga con confirmación, descarga HTTPS de SafeTensors, análisis e importación local | Mezcla de modelos, verificación de archivos sin huella publicada y pruebas de descarga y conversión con modelos completos |
 | LoRA | Etapas Auto, Base y Refinador, catálogo local y oficial, conversión, copia entre catálogos y papelera recuperable | Copia de decodificadores transparentes con comprobación estructural. Falta probar pesos reales y salida alfa por familia |
 | Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
@@ -430,3 +430,11 @@ Avanzado y Todos muestran Refinador cuando se selecciona un modelo. El selector 
 El selector de LoRA considera el modelo principal, el refinador y la excepción de Kandinsky 2.1 con v1. Auto corresponde al modo all del motor. La tarjeta indica las etapas compatibles. Un LoRA conocido que no corresponde a ninguna etapa o está asignado a una incompatible impide iniciar la toma. Si faltan los metadatos de arquitectura de un LoRA local, queda sin confirmar. La vista previa de configuración indica el segundo modelo, el inicio y la etapa de los adaptadores.
 
 Se verificaron las vistas nativas con entradas SDXL del catálogo e índices de disponibilidad sintéticos. Se comprobaron la exclusión de una familia incompatible, el rechazo de componentes ausentes, el cambio de refinador y la desactivación. Las pruebas cubren el paso de parámetros al motor, intercambio JSON e importación de ramas sintéticas de historial. Falta contrastar la tarjeta con el original con modelo activo y verificar la transición durante una inferencia real.
+
+## Corrección de alta resolución · 0.64
+
+- Avanzado y Todos permiten ajustar las dimensiones iniciales en incrementos de 64 píxeles y la fuerza de la segunda pasada. Los atajos 1,5× y 2× aparecen cuando ambas dimensiones permiten la escala exacta. LTX muestra el estado del escalador latente correspondiente.
+- Si la salida se reduce por debajo del tamaño inicial, se ofrece recalcular la primera pasada. La máscara y una fuerza reducida pueden cambiar la ruta de inferencia.
+- La vista previa, el intercambio JSON y el lector de historial conservan los ajustes. La lectura del historial convierte bloques de 64 a píxeles.
+- Comprobación visual con SwiftUI a 1024 × 768 y tarjeta de 292 puntos. El original tenía el modelo desactivado, por lo que queda por comparar la tarjeta con un modelo activo.
+- Metal procesó guías sintéticas de uno y tres canales de 128 × 96 a 64 × 32, 192 × 128 y 128 × 96. Se comprobó la forma y una muestra constante. El backend de CPU de la operación de NNC no admite reducción. Queda por verificar la inferencia con modelos reales.

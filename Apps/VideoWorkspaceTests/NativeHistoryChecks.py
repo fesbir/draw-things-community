@@ -75,6 +75,10 @@ def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_lin
     b.PrependBoolSlot(23, bool(image), True)
     b.PrependUOffsetTRelativeSlot(30, adapters, 0)
     if refiner is not None:
+        b.PrependBoolSlot(16, True, False)
+        b.PrependUint16Slot(17, 4, 0)
+        b.PrependUint16Slot(18, 6, 0)
+        b.PrependFloat32Slot(19, 0.625, 0)
         b.PrependUOffsetTRelativeSlot(45, refiner, 0)
         b.PrependFloat32Slot(55, 0.625, 0)
     if line:
@@ -245,6 +249,9 @@ if __name__ == "__main__":
         assert flow["adapterModes"]["adapter.ckpt"] == "refiner"
         assert flow["extras"]["refinerModel"] == "refiner.ckpt" and flow["extras"]["refinerStart"] == 0.625
         assert entries[2]["flow"]["adapterModes"]["adapter.ckpt"] == "all"
+        assert flow["extras"]["hiresFix"] and flow["extras"]["hiresFixWidth"] == 256
+        assert flow["extras"]["hiresFixHeight"] == 384 and flow["extras"]["hiresFixStrength"] == 0.625
+        assert "hiresFixWidth" not in entries[2]["flow"]["extras"]
         assert "refinerModel" not in entries[2]["flow"]["extras"]
         print("Native refiner, start and isolated LoRA stages OK")
         assert flow["image"] == entries[1503]["output"]

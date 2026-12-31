@@ -69,3 +69,60 @@ extension Workflow {
     }
   }
 }
+
+extension Workflow {
+  var firstPass:ImageSize? {
+    guard let width = extras?.hiresFixWidth, let height = extras?.hiresFixHeight else { return nil }
+    return ImageSize(Int(width),Int(height))
+  }
+
+  func firstPassFits(_ size:ImageSize) -> Bool {
+    size.width >= 64 && size.height >= 64 && size.width < width && size.height < height
+      && size.width % 64 == 0 && size.height % 64 == 0
+  }
+
+  func suggestedPass(scale:Double = 2) -> ImageSize {
+    func dimension(_ pixels:Int) -> Int {
+      min(max(64,pixels-64),max(64,Int((Double(pixels)/scale/64).rounded())*64))
+    }
+    return ImageSize(dimension(width),dimension(height))
+  }
+
+  var passScale:String? {
+    guard let size = firstPass else { return nil }
+    if size.width*2 == width && size.height*2 == height { return "2" }
+    if size.width*3 == width*2 && size.height*3 == height*2 { return "1.5" }
+    return nil
+  }
+
+  mutating func setFirstPass(_ size:ImageSize) {
+    guard firstPassFits(size) else { return }
+    var options = extras ?? EngineOptions()
+    options.hiresFixWidth = UInt16(size.width)
+    options.hiresFixHeight = UInt16(size.height)
+    options.hiresFixStrength = options.hiresFixStrength ?? 0.7
+    options.hiresFix = true
+    extras = options
+  }
+
+  mutating func setHighResolution(_ enabled:Bool) {
+    if enabled {
+      if let size = firstPass, firstPassFits(size) { setFirstPass(size) }
+      else { setFirstPass(suggestedPass()) }
+    } else { extras?.hiresFix = false }
+  }
+
+  var passWarning:String? {
+    guard extras?.hiresFix == true else { return nil }
+    if masked && mode == .still { return "La máscara utiliza otra ruta del motor. La segunda pasada puede omitirse." }
+    if !fixedStrength && (strength ?? 1) < 1 {
+      return "Con fuerza inferior al 100 % el motor puede omitir la segunda pasada."
+    }
+    guard let firstPass, firstPassFits(firstPass) else {
+      return "Ambas dimensiones iniciales deben ser menores que las de salida."
+    }
+    if (extras?.hiresFixStrength ?? 0.7) >= 1 { return "Al 100 % el motor puede omitir la primera pasada." }
+    if (extras?.hiresFixStrength ?? 0.7) == 0 { return "Al 0 % no se añade ruido en la segunda pasada." }
+    return nil
+  }
+}
