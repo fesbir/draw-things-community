@@ -4,6 +4,7 @@ import DrawThingsCLILib
 import ImageGenerator
 import Metal
 import SwiftUI
+import WorkspaceTelemetry
 
 private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async throws -> URL {
   let picture = AVURLAsset(url: clip), audio = AVURLAsset(url: sound)
@@ -32,6 +33,16 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
 }
 
 @MainActor final class Session: ObservableObject {
+  @Published var training = TrainingPlan() {
+    didSet { if training != oldValue { trainingReview = nil; trainingMessage = ""; trainedFile = nil } }
+  }
+  @Published var trainingReview: TrainingReview?
+  @Published var trainingMessage = ""
+  @Published var trainingMetrics: ServiceMetrics?
+  @Published var trainingStep = 0
+  @Published var trainedFile: String?
+  @Published var trainingWorker: Process?
+  var trainingInput: FileHandle?
   @Published var service: WorkspaceService?
   @Published var serviceProtocol = ServiceProtocol.grpc
   @Published var servicePort = ServiceProtocol.grpc.defaultPort
@@ -270,6 +281,15 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   }
 
   func stop(_ message: String = "Cancelando…") {
+    if trainingWorker != nil {
+      if let trainingInput {
+        status = "Cancelando…"
+        trainingMessage = "Esperando a que el motor se detenga…"
+        try? trainingInput.close()
+        self.trainingInput = nil
+      }
+      return
+    }
     guard running, !stopped else { return }
     status = message
     stopped = true

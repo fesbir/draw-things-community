@@ -4,10 +4,12 @@ extension Workspace {
   var inspector: some View {
     VStack(spacing: 0) {
       HStack {
-        Text(section == 1 ? ["Configuración Básica","Configuración Avanzada","Todas las Configuraciones"][tab] : section == 0 ? "Proyectos" : section == 4 ? "Scripts" : "Flujos")
+        Text(section == 1 ? ["Configuración Básica","Configuración Avanzada","Todas las Configuraciones"][tab] : section == 0 ? "Proyectos" : section == 4 ? "Scripts" : section == 5 ? "PEFT" : "Flujos")
           .font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
         Spacer()
-        if section == 4 {
+        if section == 5 {
+          icon("arrow.counterclockwise","Restablecer ajustes de entrenamiento") { session.training = TrainingPlan() }
+        } else if section == 4 {
           icon("plus.square","Nuevo script") { scriptDraft = ScriptDraft() }
         } else if section == 0 {
           icon("arrow.down.right.circle","Importar proyecto…") { importProject() }
@@ -36,6 +38,7 @@ extension Workspace {
       ScrollView {
         VStack(spacing: 10) {
           if section == 0 { localLibrary }
+          if section == 5 { TrainingPanel(session:session) }
           if section == 4 { ScriptLibrary(session:session,draft:$scriptDraft) }
           if section == 2 { references; projects }
           if section == 1 {

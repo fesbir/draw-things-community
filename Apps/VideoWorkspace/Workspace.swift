@@ -12,7 +12,7 @@ struct VideoWorkspace: App {
       Workspace(session: session)
         .preferredColorScheme(.light)
         .frame(minWidth: 760, minHeight: 580)
-        .onDisappear { session.stopService() }
+        .onDisappear { session.stopService(); if session.trainingWorker != nil { session.stop() } }
         .onAppear {
           NSApp.setActivationPolicy(.regular)
           NSApp.activate(ignoringOtherApps: true)
@@ -111,8 +111,8 @@ struct Workspace: View {
   var rail: some View {
     VStack(spacing: 0) {
       Spacer().frame(height: 32)
-      ForEach([0,1,4,2,3],id: \.self) { index in
-        let title = ["Proyectos","Configuraciones","Flujos","Modelos","Scripts"][index]
+      ForEach([0,1,4,5,2,3],id: \.self) { index in
+        let title = ["Proyectos","Configuraciones","Flujos","Modelos","Scripts","PEFT"][index]
         Button {
           if index == 3 { session.search = ""; session.browsing = true }
           else if section == index { showLeft.toggle() }
@@ -120,8 +120,15 @@ struct Workspace: View {
         } label: {
           VStack(spacing: 4) {
             if index == 1 { SettingsGlyph(tab:0) }
-            else {
-              Image(systemName: ["rectangle.on.rectangle.angled","sun.max","point.3.connected.trianglepath.dotted","cube","doc.text"][index])
+            else if index == 4 {
+              ZStack(alignment:.bottomLeading) {
+                Image(systemName:"doc").font(.system(size:15))
+                Text("JS").font(.system(size:8,weight:.bold)).background(Color(white:0.93)).offset(x:-1)
+              }.frame(height:17)
+            } else if index == 5 {
+              Image(systemName:"shoe").font(.system(size:14)).rotationEffect(.degrees(24)).frame(height:17)
+            } else {
+              Image(systemName: ["rectangle.on.rectangle.angled","sun.max","point.3.connected.trianglepath.dotted","cube"][index])
                 .font(.system(size:15)).frame(height:17)
             }
             Text(title).font(.system(size:10)).lineLimit(2).multilineTextAlignment(.leading).frame(width:68)

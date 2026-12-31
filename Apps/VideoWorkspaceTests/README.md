@@ -208,3 +208,15 @@ Para habilitar BLIP2 y Moondream, prepara los tres archivos de tokenización en 
     python3 Apps/VideoWorkspaceTests/AnalysisChecks.py "Video Workspace.app/Contents/MacOS/VideoWorkspace"
 
 El codificador BLIP2 del fork requiere dimensiones de 364 × 364. Se usan las medias y desviaciones de [BLIP2](https://huggingface.co/Salesforce/blip2-opt-2.7b/raw/main/preprocessor_config.json). Moondream utiliza su propio preprocesador, con parches para la versión 20240520. Las pruebas contra el paquete ejercitan estos preprocesadores y la carga del vocabulario. La ruta de comprobación se detiene antes de la inferencia.
+
+## PEFT y entrenamiento LoRA
+
+Selecciona un modelo base compatible y una carpeta con imágenes. Las descripciones son archivos de texto UTF-8 con el mismo nombre base. No se leen subcarpetas ni archivos ocultos. Guardar conserva los parámetros y la ruta local en las preferencias de la aplicación. Duplicar crea una copia editable. Restablecer vuelve a los valores iniciales sin borrar ajustes guardados.
+
+Validar ejecuta train lora con --dry-run, --offline y --no-download-missing en un proceso independiente. Se pueden revisar conjuntos sin pesos instalados. Para entrenar se requieren todos los componentes y confirmación explícita. Un cambio en los datos o los parámetros requiere validar otra vez. La aplicación no descarga automáticamente los modelos que falten.
+
+Durante el entrenamiento, la fila de estado inferior permite solicitar la cancelación y Rendimiento muestra las mediciones del proceso. El entrenador escribe adaptadores con prefijo único en la carpeta de modelos y los registra en el catálogo LoRA. Para reanudar, elige un adaptador compatible cuyo nombre termine en _N_lora_f32.ckpt y establece un total de pasos mayor que N. La compatibilidad se filtra por arquitectura. El ajuste Guardar cada admite cero para guardar solo al final.
+
+La prueba sintética no inicia entrenamiento ni requiere modelos.
+
+    python3 Apps/VideoWorkspaceTests/TrainingChecks.py "Video Workspace.app/Contents/MacOS/VideoWorkspace"

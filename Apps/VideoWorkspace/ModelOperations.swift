@@ -8,6 +8,8 @@ import DrawThingsCLILib
   @MainActor static func main() {
     let args = Array(CommandLine.arguments.dropFirst())
     if args == ["--workspace-script"] { ScriptRunner.child() }
+    if args == ["--workspace-peft-check"] { TrainingRequest.run(check:true) }
+    if args == ["--workspace-peft-train"] { TrainingRequest.run(check:false) }
     if args.first == "--workspace-http" { HTTPService.start(args) }
     if args == ["--workspace-embedding"] { exit(EmbeddingImport.run()) }
     if args == ["--workspace-analysis-preflight"] { exit(AnalysisRequest.run(prepareOnly:true)) }

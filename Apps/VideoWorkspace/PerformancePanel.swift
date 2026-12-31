@@ -18,14 +18,15 @@ struct PerformancePanel: View {
   private func pressure(_ code:Int32?) -> String {
     switch code { case 1: return "Normal"; case 2: return "Amarilla"; case 4: return "Roja"; default: return "—" }
   }
-  private var active: [Sample] { session.running ? Array(session.samples.suffix(90)) : recent }
+  private var generating:Bool { session.running && session.trainingWorker == nil }
+  private var active: [Sample] { generating ? Array(session.samples.suffix(90)) : recent }
   private var live: some View {
     let points = active
     let s = points.last
     return VStack(spacing:10) {
       Card("GPU del Mac","Uso de todo el sistema, incluida la actividad de otras aplicaciones.",symbol:"chart.xyaxis.line") {
         HStack {
-          Text(session.running ? "Generando" : "En vivo")
+          Text(generating ? "Generando" : "En vivo")
           Spacer()
           Text(s?.gpu.map { "\($0) %" } ?? "—").font(.headline)
         }.well()
@@ -67,7 +68,17 @@ struct PerformancePanel: View {
           } else { Text("Esperando mediciones…").well() }
         }
       }
-      if !session.samples.isEmpty {
+      if let metrics = session.trainingMetrics {
+        Card("Entrenamiento LoRA","Memoria del proceso local de entrenamiento.") {
+          VStack(spacing:7) {
+            Text(session.trainingMessage).font(.caption)
+            LabeledContent("Metal",value:number(metrics.metal))
+            LabeledContent("Huella",value:number(metrics.footprint))
+            LabeledContent("RSS",value:number(metrics.rss))
+          }.padding(.vertical,8).well()
+        }
+      }
+      if !session.samples.isEmpty && session.trainingWorker == nil {
         Card(session.running ? "Toma en curso" : "Última toma","Máximos registrados cada segundo. Los intervalos se calculan entre avisos consecutivos de la misma pasada.") {
           VStack(spacing:7) {
             LabeledContent("Pico Metal",value:number(session.samples.compactMap(\.metal).max()))
@@ -84,9 +95,9 @@ struct PerformancePanel: View {
       if let folder = session.folder {
         Button("Ver toma y mediciones") { NSWorkspace.shared.open(folder) }.well()
       }
-    }.task(id:session.running) {
+    }.task(id:generating) {
       recent = []
-      guard !session.running else { return }
+      guard !generating else { return }
       var index = 0
       while !Task.isCancelled {
         let reading = await Sample.background(index,device:device)

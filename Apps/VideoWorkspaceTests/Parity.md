@@ -6,10 +6,10 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.31 | Diferencias pendientes |
+| Área | Video Workspace 0.32 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
-| Navegación | Proyectos, Configuraciones, Scripts, Flujos y Modelos | Faltan PEFT, cuenta y parte de los servicios de red |
+| Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, descarga HTTPS de SafeTensors, análisis e importación local | Mezcla de modelos, verificación de archivos sin huella publicada y pruebas de descarga y conversión con modelos completos |
@@ -170,3 +170,11 @@ Se ensayaron respuestas HTTP sintéticas, cancelaciones, errores de longitud, co
 El menú de Interrogar selecciona uno de cinco intérpretes y conserva la elección en las preferencias del panel. Se distinguen componentes locales y pendientes de descarga. CLIP tiene su propio identificador y no acepta un intérprete de subtítulos. El proceso de análisis valida los pesos y usa los codificadores y decodificadores de SwiftLLM.
 
 Se comprobaron los archivos de vocabulario, los tamaños de los tensores y el recorte vertical adicional de Moondream 2 de mayo sobre un PNG sintético. Las seis rutas rechazaron componentes inválidos. Se revisaron dos representaciones SwiftUI del inspector con y sin una selección alternativa. Falta comparar el menú desplegado con Computer Use. Las pruebas no midieron calidad de descripción ni rendimiento con pesos reales.
+
+## 0.32 · PEFT
+
+La barra sitúa PEFT debajo de Scripts, como en la ventana original inspeccionada. Flujos y Modelos conservan acceso directo. El inspector nuevo conecta el entrenamiento local LoRA del motor con carpetas de imágenes y descripciones, ajustes reutilizables, selección de modelos, progreso y control de memoria. El panel distingue la validación sin pesos del inicio explícito del entrenamiento. Se comprueba la identidad, la fecha y el tamaño de los archivos antes de iniciar el proceso. No se calcula un hash del contenido del conjunto de entrenamiento.
+
+La validación sin escritura pasó con un conjunto sintético, incluidas comprobaciones de imágenes duplicadas o ilegibles, presencia de descripciones, archivos ausentes, resolución, rango y versiones incompatibles. Una prueba de la sesión SwiftUI verificó que el botón de entrenamiento siguiera deshabilitado sin pesos y que cambiar los parámetros invalidara la revisión.
+
+Se revisó el renderizado fuera de pantalla de la barra y las tarjetas. La sección PEFT abierta en Draw Things sigue pendiente de inspección interactiva. No se entrenaron adaptadores, no se probó una reanudación real y no se verificaron escritura de checkpoints ni cancelación durante el cálculo.
