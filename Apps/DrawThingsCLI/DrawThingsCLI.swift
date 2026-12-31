@@ -6718,6 +6718,27 @@ extension DrawThingsCLI {
     adapterFamilies.map { ($0.rawValue,ModelZoo.humanReadableNameForVersion($0)) }
   }
 
+  public static func verifyLocalAdapter(_ url:URL,metadata:Data) throws {
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    let spec = try decoder.decode(LoRAZoo.Specification.self,from:metadata)
+    guard spec.file == url.lastPathComponent, spec.alternativeDecoder == nil else {
+      throw ValidationError("El archivo requiere un decodificador adicional o no coincide con su ficha.")
+    }
+    var valid = false
+    DynamicGraph().openStore(url.path,flags:.readOnly) { store in
+      let keys = Set(store.keys)
+      valid = keys.contains { key in
+        // Use the same paired keys as LoRALoader, including LoHa quartets.
+        let suffixes = spec.isLoHa == true ? ["__w1_a__", "__w1_b__", "__w2_a__", "__w2_b__"] : ["__down__", "__up__"]
+        guard key.hasSuffix(suffixes[0]) else { return false }
+        let stem = String(key.dropLast(suffixes[0].count))
+        return suffixes.dropFirst().allSatisfy { keys.contains(stem + $0) }
+      }
+    }
+    guard valid else { throw ValidationError("No se encontraron pesos LoRA compatibles.") }
+  }
+
   // Conversion is run only in the isolated importer process.
   public static func convertAdapter(source:URL,folder:URL,filename:String,name:String,
     trigger:String,family:String,scale:Double) throws -> Data {

@@ -34,6 +34,24 @@ private final class Fixture: URLProtocol {
     let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try fm.createDirectory(at:dir,withIntermediateDirectories:false)
     defer { try? fm.removeItem(at:dir) }
+    do {
+      let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      try fm.createDirectory(at:dir,withIntermediateDirectories:false)
+      defer { try? fm.removeItem(at:dir) }
+      let file = "test.ckpt"
+      let main = dir.appendingPathComponent(file), aux = dir.appendingPathComponent(file+"-tensordata")
+      try Data([1]).write(to:main)
+      try Data([2]).write(to:aux)
+      precondition((try? AdapterStorage.move("../"+file,in:dir,restore:false)) == nil)
+      try AdapterStorage.move(file,in:dir,restore:false)
+      precondition(AdapterStorage.items(dir) == [file] && !fm.fileExists(atPath:aux.path))
+      try fm.createSymbolicLink(at:main,withDestinationURL:aux)
+      precondition((try? AdapterStorage.move(file,in:dir,restore:true)) == nil)
+      try fm.removeItem(at:main)
+      try AdapterStorage.move(file,in:dir,restore:true)
+      let a = try Data(contentsOf:main), b = try Data(contentsOf:aux)
+      precondition(a == Data([1]) && b == Data([2]) && AdapterStorage.items(dir).isEmpty)
+    }
     let url = dir.appendingPathComponent("test.safetensors")
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [Fixture.self]

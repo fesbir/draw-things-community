@@ -6,13 +6,14 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.41 | Diferencias pendientes |
+| Área | Video Workspace 0.42 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, descarga HTTPS de SafeTensors, análisis e importación local | Mezcla de modelos, verificación de archivos sin huella publicada y pruebas de descarga y conversión con modelos completos |
+| LoRA | Catálogo local y oficial, conversión, copia entre catálogos y papelera recuperable | Faltan los decodificadores auxiliares y la verificación con pesos reales de cada familia |
 | Tamaño de Imagen | Resoluciones del motor, forma libre, carrusel de diez proporciones, tres escalas, ancho y alto editables | Calibrar escalas para cada familia y verificar límites del original |
 | Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor valida la combinación de entradas antes de la inferencia local de Control |
 | Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, borrar, deshacer, rehacer, seleccionar regiones contiguas por color, restringir trazos a la selección y enmascarar imágenes | Profundidad y validación de la edición regional con inferencia |
@@ -242,3 +243,11 @@ Se comprobó por accesibilidad la secuencia de foco positivo → negativo → po
 La ayuda de la varita en la aplicación de referencia indicó que se puede aplicar el borrador o el pincel solo a la selección. En la copia aislada del fork, Computer Use seleccionó 94.772 píxeles de un círculo de prueba y arrastró el pincel de fuera a fuera. El trazo quedó limitado al círculo en el lienzo y en la miniatura de historial. Se comprobó que al ocultar la superposición, deshacer, rehacer y pasar al borrador se conservaba el recuento. Deseleccionar quitó la restricción para los trazos futuros. Se revisó el panel en 1024 × 768 y 760 × 580.
 
 Los trazos comparten una imagen de recorte independiente de la máscara de generación. Se verificaron por píxel el dibujo, el borrado, la pintura y la eliminación de máscara, la exportación y la reimportación con recursos deduplicados. La composición falla si no se puede recuperar el recorte necesario. El archivo portátil usa la versión 2 cuando contiene recortes y la versión 1 en los demás casos. Falta contrastar con un proyecto de referencia desechable los gestos exactos y la visualización de los límites de la selección. No se hizo inferencia.
+
+## 0.42 · Administración local de LoRA
+
+Comparación en macOS con la ventana de 447 × 493 pt del original. Se ajustaron la jerarquía de texto, los iconos, los colores y el espacio entre grupos. Los catálogos pueden mostrar cantidades distintas según la carpeta seleccionada.
+
+En PEFT → Modelos LoRA → Importar, la copia local lee la ficha de custom_lora.json junto al archivo elegido y verifica sus claves en una copia temporal. El original queda en su carpeta. La papelera guarda los pesos y su archivo auxiliar dentro de .VideoWorkspace-LoRA-Trash. Otras aplicaciones que compartan esa carpeta perderán acceso al adaptador hasta restaurarlo desde el menú superior. No se libera espacio y la ficha permanece registrada.
+
+La prueba sintética comprueba la integridad de la copia, cambios en la ficha, pares incompletos, duplicados, recuperación y colisiones con enlaces. Quedan pendientes los LoHa reales, dependencias externas y pruebas de inferencia. La revisión visual no movió archivos de usuario.

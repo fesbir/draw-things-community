@@ -46,4 +46,24 @@ with tempfile.TemporaryDirectory() as tmp:
     attempt(True, name="Forced", family="v1")
     source.write_bytes(b"bad")
     attempt(False, name="Broken")
+    import base64
+    installed = folder / item["file"]
+    original_bytes = installed.read_bytes()
+    folder = root / "second"
+    folder.mkdir()
+    def native(ok, spec):
+        metadata = json.dumps(spec, sort_keys=True, separators=(",", ":")).encode()
+        attempt(ok, source=installed.as_uri(), metadata=base64.b64encode(metadata).decode())
+    native(False, dict(item, prefix="changed"))
+    import sqlite3
+    with sqlite3.connect(installed) as db:
+        db.execute("delete from tensors where name like '%up__'")
+    db.close()
+    native(False, item)
+    installed.write_bytes(original_bytes)
+    native(True, item)
+    native(False, item)
+    assert json.loads((folder / registry.name).read_text()) == [item]
+    assert (folder / installed.name).read_bytes() == installed.read_bytes() == original_bytes
+    print("LoRA native copy, metadata and source integrity OK")
     print("LoRA auto-detection, conversion, family selection, duplicate and invalid data checks OK")

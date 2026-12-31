@@ -94,3 +94,59 @@ func copyFinalMedia(_ media: URL, to directory: URL) throws {
   try fm.copyItem(at:media,to:temporary)
   try fm.moveItem(at:temporary,to:target)
 }
+
+// Keep the registry intact so restoring a file also restores its custom settings.
+enum AdapterStorage {
+  static let bin = ".VideoWorkspace-LoRA-Trash"
+
+  static func valid(_ name:String) -> Bool {
+    !name.hasPrefix(".") && !name.contains("/") && !name.utf8.contains(0) && name.hasSuffix(".ckpt")
+  }
+
+  static func kind(_ url:URL) throws -> FileAttributeType? {
+    do { return try FileManager.default.attributesOfItem(atPath:url.path)[.type] as? FileAttributeType }
+    catch let e as CocoaError where e.code == .fileReadNoSuchFile { return nil }
+  }
+
+  static func items(_ root:URL) -> [String] {
+    let folder = root.appendingPathComponent(bin)
+    guard (try? kind(folder)) == .typeDirectory,
+      let files = try? FileManager.default.contentsOfDirectory(atPath:folder.path) else { return [] }
+    return files.filter { valid($0) && (try? kind(folder.appendingPathComponent($0))) == .typeRegular }.sorted()
+  }
+
+  static func transfer(_ name:String,from:URL,to:URL,copy:Bool) throws {
+    guard valid(name) else { throw CocoaError(.fileReadInvalidFileName) }
+    let fm = FileManager.default
+    let a = from.appendingPathComponent(name), b = to.appendingPathComponent(name)
+    let extra = from.appendingPathComponent(name+"-tensordata")
+    let target = to.appendingPathComponent(name+"-tensordata")
+    let side = try kind(extra)
+    guard try kind(a) == .typeRegular, side == nil || side == .typeRegular else { throw CocoaError(.fileReadCorruptFile) }
+    guard try kind(b) == nil, try kind(target) == nil else { throw CocoaError(.fileWriteFileExists) }
+    func send(_ src:URL,_ dst:URL) throws {
+      if copy { try fm.copyItem(at:src,to:dst) } else { try fm.moveItem(at:src,to:dst) }
+    }
+    if side != nil { try send(extra,target) }
+    do { try send(a,b) }
+    catch {
+      if side != nil {
+        if copy { try fm.removeItem(at:target) } else { try fm.moveItem(at:target,to:extra) }
+      }
+      throw error
+    }
+  }
+
+  static func move(_ name:String,in root:URL,restore:Bool) throws {
+    let fd = Darwin.open(root.path,O_RDONLY | O_DIRECTORY)
+    guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
+    defer { Darwin.close(fd) }
+    guard flock(fd,LOCK_EX | LOCK_NB) == 0 else { throw CocoaError(.fileLocking) }
+    let folder = root.appendingPathComponent(bin)
+    if !restore, try kind(folder) == nil {
+      try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+    }
+    guard try kind(folder) == .typeDirectory else { throw CocoaError(.fileReadCorruptFile) }
+    try transfer(name,from:restore ? folder : root,to:restore ? root : folder,copy:false)
+  }
+}
