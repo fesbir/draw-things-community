@@ -139,7 +139,7 @@ struct Workspace: View {
             if panel { sidePanel.frame(width: 236).padding([.vertical,.trailing],15) }
           }
         }.clipped()
-      }.onAppear {
+      }.adapterOverlay(session:session).onAppear {
         if area.size.width < 987 { session.monitoring = false }
       }.onChange(of: area.size.width) { width in
         if width < 987 && showLeft { session.monitoring = false }
@@ -179,10 +179,12 @@ struct Card<Content: View>: View {
   let symbol: String?
   let note: String
   let content: Content
+  let accessory: AnyView?
   @ViewState private var expanded = true
-  init(_ title: String, _ note: String, symbol: String? = nil, @ViewBuilder content: () -> Content) {
+  init(_ title: String, _ note: String, symbol: String? = nil, accessory: AnyView? = nil, @ViewBuilder content: () -> Content) {
     self.title = title
     self.symbol = symbol
+    self.accessory = accessory
     self.note = note
     self.content = content()
   }
@@ -194,9 +196,10 @@ struct Card<Content: View>: View {
         Spacer()
         Button { expanded.toggle() } label: { Image(systemName: expanded ? "info.circle.fill" : "info.circle") }
           .buttonStyle(.plain).foregroundStyle(.secondary).help(note).accessibilityLabel("Ayuda de " + title)
-      }.padding(.top, 7).padding(.horizontal, 9)
+        accessory
+      }.padding(.top, accessory == nil ? 7 : 0).padding(.leading,9).padding(.trailing,accessory == nil ? 9 : 0)
       if expanded {
-        Text(note).font(.system(size: 10.5)).foregroundColor(Color(red: 0.45, green: 0.5, blue: 0.57))
+        Text(note).font(.system(size: 10)).foregroundColor(Color(red: 0.51, green: 0.55, blue: 0.61))
           .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 9)
       }
       content

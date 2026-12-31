@@ -128,56 +128,7 @@ extension Workspace {
   }
 
   func adapters(_ control: Bool) -> some View {
-    let items = control ? flow.controls ?? [:] : flow.adapters ?? [:]
-    let options = session.availableFiles.filter { file in
-      if let match = session.models.first(where:{ $0.file == file && $0.isAdapter }) {
-        return match.kind == (control ? "control" : "lora") && items[file] == nil
-      }
-      let key = file.lowercased()
-      return (control ? key.contains("control") : key.contains("lora")) && items[file] == nil
-    }
-    func update(_ file: String, _ weight: Double?) {
-      var changed = items
-      changed[file] = weight
-      if control { session.flow.controls = changed } else { session.flow.adapters = changed }
-    }
-    return Card(control ? "Control" : "LoRA",control ?
-      "Añade redes de control locales para orientar la estructura de la imagen. El motor verifica la compatibilidad." :
-      "Un adaptador modifica el estilo o el comportamiento del modelo base. Ajusta el peso de cada archivo local según su entrenamiento.") {
-      Menu {
-        if !control && flow.checkpoint.kind == "ref2va" {
-          Button(flow.turbo ? "Desactivar Turbo" : "Turbo · 8 pasos") { session.flow.turbo.toggle() }
-        }
-        ForEach(options,id:\.self) { file in Button(file) { update(file,1) } }
-        Button("Administrar…") {
-          session.search = ""
-          session.libraryFilter = control ? 5 : 4
-          session.browsing = true
-        }
-        Button("Elegir carpeta de modelos…") { modelsFolder() }
-      } label: {
-        Text(!control && flow.turbo ? "Turbo · 8 pasos" : items.isEmpty ? "Desactivado" : "Añadir…")
-      }.menuStyle(.borderlessButton).well()
-      if !control && flow.turbo {
-        HStack {
-          Text("Peso")
-          Slider(value: optional($session.flow.turboWeight,0.0625),in: 0...1,step: 0.0125)
-          TextField("",value: optional($session.flow.turboWeight,0.0625),format:.number).frame(width: 60)
-        }.well()
-      }
-      ForEach(items.keys.sorted(),id:\.self) { file in
-        VStack {
-          HStack {
-            Text(file).lineLimit(1).truncationMode(.middle).help(file)
-            icon("minus.circle","Quitar") { update(file,nil) }
-          }
-          HStack {
-            Slider(value: Binding(get: { items[file] ?? 1 },set: { update(file,$0) }),in: -2...2,step: 0.05)
-            Text((items[file] ?? 1).formatted())
-          }
-        }.well()
-      }
-    }
+    AdapterCard(session:session,control:control)
   }
 
   func optional<T>(_ binding: Binding<T?>, _ fallback: T) -> Binding<T> {
@@ -186,7 +137,7 @@ extension Workspace {
 
   var basic: some View {
     Group {
-      Card("Modelo","Elige un modelo para generar imágenes o video. El catálogo muestra las variantes y los archivos instalados en la carpeta de modelos.") {
+      Card("Modelo","Elige el modelo para generar imágenes o video. Cada familia admite distintas referencias, resoluciones y estilos. Consulta el catálogo para ver sus variantes y los componentes instalados en este Mac.") {
         Button { session.search = ""; quickPicker = true } label: {
           HStack {
             Text(session.installed.contains(flow.checkpoint) ? flow.checkpoint.name : "Desactivado").lineLimit(1).truncationMode(.middle)

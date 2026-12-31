@@ -147,6 +147,15 @@ import Metal
     let profile = try flow.arguments(output: output)
     let data = Data(profile[profile.firstIndex(of: "--config-json")! + 1].utf8)
     let settings = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+    var edited = flow
+    edited.updateAdapter(control:false,replacing:nil,with:Workflow.turboFile)
+    precondition(edited.adapters?.isEmpty == true && edited.adapterWeights(control:false)[Workflow.turboFile] == 0.0625)
+    edited.updateAdapter(control:false,replacing:Workflow.turboFile,with:"local_lora.ckpt",weight:-0.75)
+    precondition(!edited.turbo && edited.adapterWeights(control:false) == ["local_lora.ckpt":-0.75])
+    edited.updateAdapter(control:true,replacing:nil,with:"a.ckpt",weight:3)
+    edited.updateAdapter(control:false,replacing:"local_lora.ckpt",with:nil)
+    precondition(edited.controls == ["a.ckpt":2] && edited.adapterWeights(control:false).isEmpty)
+    print("Adapter replacement, deactivation, bounds and unique Turbo weight OK")
     let turbo = (settings["loras"] as! [[String: Any]])[0]
     precondition(turbo["version"] as? String == "minimax_h3" && turbo["weight"] as? Double == 0.0625)
     precondition(profile.contains("768") && profile.contains("1408") && profile.contains("1503"))

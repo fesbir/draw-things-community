@@ -198,9 +198,8 @@ struct Workflow: Codable, Identifiable, Equatable {
       if let maskBlur { config["maskBlur"] = maskBlur }
       if let maskOutset { config["maskBlurOutset"] = maskOutset }
     }
-    var loras = adapters ?? [:]
+    let loras = adapterWeights(control:false)
     if turbo && checkpoint.kind == "ref2va" {
-      loras[Self.turboFile] = turboWeight ?? 0.0625
       config["guidanceScale"] = guidance ?? 1
     }
     for (key, entries) in [("loras", loras), ("controls", controls ?? [:])] where !entries.isEmpty {
@@ -226,5 +225,29 @@ struct Workflow: Codable, Identifiable, Equatable {
       throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: url.path])
     }
     return args
+  }
+}
+
+extension Workflow {
+  func adapterWeights(control: Bool) -> [String:Double] {
+    if control { return controls ?? [:] }
+    var result = adapters ?? [:]
+    if turbo && checkpoint.kind == "ref2va" { result[Self.turboFile] = turboWeight ?? 0.0625 }
+    return result
+  }
+
+  mutating func updateAdapter(control: Bool, replacing old: String?, with file: String?, weight: Double? = nil) {
+    var entries = adapterWeights(control:control)
+    if let old { entries[old] = nil }
+    if let file {
+      let value = weight ?? entries[file] ?? (file == Self.turboFile ? turboWeight ?? 0.0625 : 1)
+      entries[file] = min(2,max(-2,value))
+    }
+    if control { controls = entries; return }
+    if checkpoint.kind == "ref2va" {
+      turbo = entries[Self.turboFile] != nil
+      if let value = entries.removeValue(forKey:Self.turboFile) { turboWeight = value }
+    }
+    adapters = entries
   }
 }

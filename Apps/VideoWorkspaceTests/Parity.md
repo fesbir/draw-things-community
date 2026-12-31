@@ -6,14 +6,14 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.13 | Diferencias pendientes |
+| Área | Video Workspace 0.14 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, duplicar, guardar como y copiar ajustes en memoria | Configuraciones comunitarias, servidor HTTP/gRPC, inversiones textuales y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
-| Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con pesos, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor puede ignorar combinaciones incompatibles |
+| Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con buscador, filtros por arquitectura y pesos individuales, mosaicos independientes de difusión y decodificación | Se consultan los catálogos y se usa el nombre para adaptadores sin metadatos. Falta validar redes y preprocesadores por arquitectura. El motor puede ignorar combinaciones incompatibles |
 | Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, borrar, deshacer, rehacer y enmascarar imágenes | Profundidad y validación de la edición regional con inferencia |
 | Archivos | Menús de Fotos, archivos y portapapeles para imagen, capa y máscara. Exportar la composición o recortar la región visible del lienzo en PNG | Sin validar la fototeca personal. Falta compartir con otras aplicaciones y contrastar el recorte en resultados de distinta proporción |
 | Zoom | Ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
@@ -38,3 +38,11 @@ Se verificaron visualmente la actualización en vivo y la lectura de un registro
 ## Integridad en 0.13
 
 El escudo junto al tamaño de un componente permite verificarlo en segundo plano y cancelar la lectura. Si falta la huella local, se puede consultar el índice público models_sha256.json de Draw Things. La consulta descarga el índice completo sin comunicar el nombre del archivo. Se comprobó una coincidencia con un VAE instalado y se probaron los casos de diferencia y referencia ausente con archivos de prueba. El resultado se refiere al componente leído en ese momento.
+
+## Selectores LoRA y Control en 0.14
+
+Comparación con el selector LoRA de Draw Things en Básico. El panel integrado mide 290 pt de ancho y hasta 616 pt de alto. Incluye búsqueda, filtros Comp. y Todos, acceso al administrador, desactivación individual y grupos según el catálogo disponible. El botón + conserva los adaptadores existentes. El control de peso y el motor comparten la selección de Turbo. La entrada local de Turbo se reconoce por su nombre de archivo conocido si falta la ficha en el catálogo.
+
+En la copia aislada se probó el foco automático de teclado, búsquedas de Turbo, SDXL y Canny, filtro, cierre con Escape, desactivación y reactivación de Turbo desde Administrar. El editor de prompts quedó vacío. Las pruebas de configuración cubren reemplazo, límites, independencia de Control y peso único de Turbo.
+
+La lista del original mostraba dos adaptadores locales y entradas comunitarias que la carpeta y el catálogo del fork no ofrecían. Los colores se calculan por archivo. Comp. usa la arquitectura declarada y excluye archivos sin versión conocida. Esta comprobación no valida el efecto durante la inferencia. La tarjeta Control comparte el selector y queda pendiente comparar sus ajustes específicos por tipo de red.

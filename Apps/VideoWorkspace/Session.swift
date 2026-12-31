@@ -209,7 +209,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     flow.models = directory
     availableFiles = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
       .filter { $0.hasSuffix(".ckpt") && $0 != Workflow.turboFile }.sorted()
-    models = DrawThingsCLI.workspaceModels(in:directory)
+    models = DrawThingsCLI.workspaceModels(in:directory,ref2vaTurbo:Workflow.turboFile)
     effects = DrawThingsCLI.workspaceEffects()
     dependencies = Dictionary(grouping:models,by:\.file).mapValues { $0.flatMap(\.components) }
     components = ComponentIndex(directory:directory,files:Set((models + effects).flatMap(\.components) + availableFiles + [Workflow.turboFile]))

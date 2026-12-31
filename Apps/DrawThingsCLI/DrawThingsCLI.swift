@@ -6290,7 +6290,6 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
       public let prefix: String
     }
 
-    /// Read local metadata only. The same file lists drive models ensure and generation.
     public static func workspaceDigest(_ file: String) -> String? {
       for lookup in [ModelZoo.fileSHA256ForModelDownloaded, LoRAZoo.fileSHA256ForModelDownloaded,
         ControlNetZoo.fileSHA256ForModelDownloaded, UpscalerZoo.fileSHA256ForModelDownloaded,
@@ -6300,7 +6299,8 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
       return nil
     }
 
-    public static func workspaceModels(in directory: URL) -> [WorkspaceModel] {
+    /// Read local metadata only. The same file lists drive models ensure and generation.
+    public static func workspaceModels(in directory: URL, ref2vaTurbo: String? = nil) -> [WorkspaceModel] {
       ModelsDirectoryResolver.use(directory)
       let specs = CommunityModelResolver(modelsDirectory: directory).allSpecifications(allowNetwork: false)
       var entries = specs.map { spec -> WorkspaceModel in
@@ -6327,6 +6327,12 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
           family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
           components:ModelDownloader.orderedSet(ControlNetZoo.filesToDownload(spec).map(\.file)),
           builtin:ControlNetZoo.isBuiltinControl(spec.file),prefix:""))
+      }
+      if let file = ref2vaTurbo, !entries.contains(where: { $0.file == file }),
+        let base = entries.first(where: { $0.kind == "ref2va" }),
+        FileManager.default.isReadableFile(atPath:directory.appendingPathComponent(file).path) {
+        entries.append(WorkspaceModel(file:file,name:file.replacingOccurrences(of:"_lora_f16.ckpt",with:""),
+          kind:"lora",family:base.family,version:base.version,components:[file],builtin:false,prefix:""))
       }
       return entries
     }

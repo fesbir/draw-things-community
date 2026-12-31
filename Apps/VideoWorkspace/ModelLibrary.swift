@@ -258,10 +258,10 @@ struct ModelLibrary: View {
             }.font(.caption)
           }
           if model.isAdapter && local {
-            let compatible = session.models.first { $0.file == session.flow.model }?.version == model.version
+            let compatible = model.file == Workflow.turboFile ? session.flow.checkpoint.kind == "ref2va" :
+              session.models.first { $0.file == session.flow.model }?.version == model.version
             Button(compatible ? "Añadir a la configuración" : "Arquitectura diferente") {
-              if model.kind == "lora" { session.flow.adapters = (session.flow.adapters ?? [:]).merging([model.file:1]) { old,_ in old } }
-              else { session.flow.controls = (session.flow.controls ?? [:]).merging([model.file:1]) { old,_ in old } }
+              session.flow.updateAdapter(control:model.kind == "control",replacing:nil,with:model.file)
               session.browsing = false
             }.disabled(!compatible || !missing.isEmpty)
           }
