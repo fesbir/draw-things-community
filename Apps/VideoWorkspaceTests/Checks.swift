@@ -1071,6 +1071,28 @@ import Metal
     precondition(corner.count == 1 && Array(corner.mask) == [0,0,0,255])
     let whole = try ColorSelection(png:diagonal,point:.zero,tolerance:255)
     precondition(whole.count == 4)
+    do {
+      let whites = try ColorSelection(png:diagonal,point:.zero,tolerance:0,contiguous:false)
+      precondition(Array(whites.mask) == [255,0,0,255] && whites.count == 2)
+      let added = try ColorSelection(png:diagonal,point:.zero,tolerance:0,operation:.add,base:corner.mask)
+      precondition(added.mask == whites.mask)
+      let removed = try ColorSelection(png:diagonal,point:.zero,tolerance:0,operation:.subtract,base:added.mask)
+      precondition(removed.mask == corner.mask && removed.rgba == corner.rgba)
+      let overlap = try ColorSelection(png:diagonal,point:.zero,tolerance:0,contiguous:false,
+        operation:.intersect,base:top.mask)
+      precondition(Array(overlap.mask) == [255,0,0,0])
+      let inverted = try ColorSelection(png:diagonal,point:.zero,tolerance:0,contiguous:false,invert:true)
+      precondition(Array(inverted.mask) == [0,255,255,0] && inverted.count == 2 && inverted.hasVisiblePixels)
+      let cutout = NSBitmapImageRep(data:try inverted.png(asMask:false))!
+      precondition(cutout.colorAt(x:0,y:0)!.alphaComponent == 0 && cutout.colorAt(x:1,y:0)!.alphaComponent == 1)
+      let empty = try ColorSelection(png:diagonal,point:.zero,tolerance:255,operation:.subtract,base:top.mask)
+      precondition(empty.count == 0 && !empty.hasVisiblePixels && empty.rgba.allSatisfy { $0 == 0 })
+      let transparent = try ColorSelection(png:top.png(asMask:false),point:.zero,tolerance:255,
+        contiguous:false,invert:true)
+      precondition(!transparent.hasVisiblePixels && transparent.count == 2 && transparent.mask == emptyRegion.mask)
+      precondition((try? ColorSelection(png:diagonal,point:.zero,tolerance:0,base:Data([255]))) == nil)
+      print("Combined selections, disconnected regions, inversion and transparent cutouts OK")
+    }
     print("Contiguous color selection, alpha cutout, tolerance and mask orientation OK")
     let file = dir.appendingPathComponent("mask.png")
     try png.write(to:file)

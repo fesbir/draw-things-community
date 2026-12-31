@@ -268,11 +268,17 @@ struct ColorSelection {
   let height: Int
   let count: Int
 
-  init(png: Data, point: CGPoint, tolerance: Int) throws {
+  enum Operation:String,CaseIterable {
+    case replace = "Nueva", add = "Añadir", subtract = "Restar", intersect = "Intersecar"
+  }
+
+  init(png:Data,point:CGPoint,tolerance:Int,contiguous:Bool = true,
+       operation:Operation = .replace,base:Data? = nil,invert:Bool = false) throws {
     guard let image = NSBitmapImageRep(data:png)?.cgImage, (1...4096).contains(image.width),
       (1...4096).contains(image.height), (0...1).contains(point.x), (0...1).contains(point.y),
       (0...255).contains(tolerance) else { throw CocoaError(.fileReadCorruptFile) }
     let w = image.width, h = image.height
+    guard base == nil || base?.count == w*h else { throw CocoaError(.fileReadCorruptFile) }
     guard let context = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,
       bytesPerRow:w*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue |
         CGBitmapInfo.byteOrder32Big.rawValue), let storage = context.data else { throw CocoaError(.fileReadUnknown) }
@@ -298,24 +304,52 @@ struct ColorSelection {
         return
       }
       marks[index] = 255
-      stack.append(Int32(index))
+      if contiguous { stack.append(Int32(index)) }
     }
-    while let element = stack.popLast() {
-      if selected % 8192 == 0 { try Task.checkCancellation() }
-      selected += 1
-      let i = Int(element)
-      if pixels[4*i+3] > 0 { visible = true }
-      if i >= w { visit(i-w) }
-      if i+w < w*h { visit(i+w) }
-      if i % w > 0 { visit(i-1) }
-      if i % w < w-1 { visit(i+1) }
+    if contiguous {
+      var visited = 0
+      while let element = stack.popLast() {
+        if visited % 8192 == 0 { try Task.checkCancellation() }
+        visited += 1
+        let i = Int(element)
+        if i >= w { visit(i-w) }
+        if i+w < w*h { visit(i+w) }
+        if i % w > 0 { visit(i-1) }
+        if i % w < w-1 { visit(i+1) }
+      }
+    } else {
+      for i in marks.indices {
+        if i % 8192 == 0 { try Task.checkCancellation() }
+        visit(i)
+      }
     }
-    for i in marks.indices where marks[i] != 255 {
-      marks[i] = 0
-      pixels[i*4] = 0
-      pixels[i*4+1] = 0
-      pixels[i*4+2] = 0
-      pixels[i*4+3] = 0
+    // Combine the new hit with the mask before this click. A tolerance change
+    // must never accumulate pixels from earlier previews of the same click.
+    let previous = base ?? Data()
+    try previous.withUnsafeBytes { (bytes:UnsafeRawBufferPointer) in
+      for i in marks.indices {
+        if i % 8192 == 0 { try Task.checkCancellation() }
+        var included = marks[i] == 255
+        if !bytes.isEmpty {
+          switch operation {
+          case .replace: break
+          case .add: included = included || bytes[i] == 255
+          case .subtract: included = !included && bytes[i] == 255
+          case .intersect: included = included && bytes[i] == 255
+          }
+        }
+        if included != invert {
+          marks[i] = 255
+          selected += 1
+          if pixels[i*4+3] > 0 { visible = true }
+        } else {
+          marks[i] = 0
+          pixels[i*4] = 0
+          pixels[i*4+1] = 0
+          pixels[i*4+2] = 0
+          pixels[i*4+3] = 0
+        }
+      }
     }
     hasVisiblePixels = visible
     count = selected

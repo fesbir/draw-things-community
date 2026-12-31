@@ -95,6 +95,12 @@ struct Workspace: View {
   @ViewState var colorPreview: CGImage?
   @ViewState var colorJob: Task<Void,Never>?
   @ViewState var colorPoint: CGPoint?
+  @ViewState var selectionOperation = ColorSelection.Operation.replace
+  @ViewState var lastSelectionOperation = ColorSelection.Operation.replace
+  @ViewState var contiguous = true
+  @ViewState var selectionInverted = false
+  @ViewState var selectionBase:Data?
+  @ViewState var selectionSource:Data?
   @ViewState var selectedFlow: Workflow?
   @ViewState var selectionMessage = ""
   @ViewState var tools = true

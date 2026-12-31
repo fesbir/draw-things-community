@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.67 | Diferencias pendientes |
+| Área | Video Workspace 0.68 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -95,7 +95,7 @@ La prueba aislada verificó la sincronización entre inspector y panel flotante,
 
 En la primera apertura se propone una ventana de 1024 × 768 puntos. macOS puede restaurar un tamaño anterior. Con herramientas visibles, ambos inspectores abiertos, área de 512 × 512 y zoom automático, se observaron en las dos aplicaciones el borde superior del cuadrado a unos 128 puntos y el comienzo del panel flotante a 615 puntos. La altura del panel es de unos 138 puntos. Persisten diferencias de iconografía, texto y controles de proyecto. La posición se expresa como fracción del lienzo para mantener el punto central al cambiar de zoom o tamaño de ventana.
 
-La varita del fork selecciona píxeles contiguos por color, con tolerancia ajustable y vista previa. Es una implementación propia. No se ha comprobado que el algoritmo de la aplicación comercial sea el mismo. Computer Use verificó la creación de una capa desde un trazo y el rechazo de una capa totalmente transparente. Las pruebas sintéticas cubren la separación diagonal, el canal alfa y la orientación de una máscara que llega al formato del motor. Queda por verificar la creación de máscara por interfaz con un modelo de imagen instalado y la respuesta con lienzos de gran tamaño.
+La varita del fork selecciona zonas contiguas o separadas por color, con tolerancia ajustable y vista previa. Es una implementación propia. No se ha comprobado que el algoritmo de la aplicación comercial sea el mismo. Computer Use verificó la creación de una capa desde un trazo y el rechazo de una capa totalmente transparente. Las pruebas sintéticas cubren la separación diagonal, el canal alfa y la orientación de una máscara que llega al formato del motor. Queda por verificar la creación de máscara por interfaz con un modelo de imagen instalado y la respuesta con lienzos de gran tamaño.
 
 ## Historial de versiones · 0.22
 
@@ -470,3 +470,15 @@ Se revisaron el panel a 1024 × 768 y 836 × 650 y el editor aislado de HiDream 
 - Se conservan los parámetros en JSON y al recuperar ramas del historial nativo. Se verificaron las tarjetas de MiniMax H3, Wan y FLUX.1 en SwiftUI a 1024 × 768.
 - Comparar tomas muestra la fracción de lecturas con presión elevada y los picos observados de Metal, RSS, memoria no libre y comprimida por intervalo. La exportación añade estas cuatro columnas al final. Un dato ausente queda vacío. Los intervalos incluyen la hora inicial y excluyen la final.
 - Verificación con muestras sintéticas y lectura de registros anteriores. Queda por medir la aceleración, la calidad y la sincronía con inferencias controladas y contrastar el aspecto con los modelos activos en el original.
+
+## Varita y panel flotante · 0.68
+
+Computer Use confirmó el área de generación, la importación de imagen, Auto y el zoom al 100 %. El menú Imagen del original expone Generar. Se cerraron los menús sin iniciar una toma ni modificar el proyecto.
+
+El primer clic define una zona. Nueva, Añadir, Restar e Intersecar determinan cómo se combina el siguiente clic con la selección. Al cambiar la tolerancia o Contiguo se recalcula solo el último clic sobre la máscara previa. Invertir actúa sobre el conjunto completo. Reiniciar permite empezar otra selección sin abandonar la herramienta.
+
+La vista previa mantiene la composición original durante la selección. Se puede usar como límite de un trazo, como máscara o como recorte en una capa. Una región transparente puede servir de máscara. Crear capa requiere al menos un píxel visible. Se verificaron los modos con imágenes sintéticas, incluidos bordes transparentes, diagonales y selección vacía.
+
+Esta implementación es propia. La accesibilidad del original no identifica todos los botones de la varita, por lo que queda pendiente confirmar la correspondencia exacta de sus acciones.
+
+Se revisó el panel flotante con una selección activa a 1024 × 768 y 760 × 580. Se corrigió el contraste del modo seleccionado y del control de contigüidad.
