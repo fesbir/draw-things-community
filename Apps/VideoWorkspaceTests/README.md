@@ -23,7 +23,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/VideoWorkspace/{Workflow,Performance,Layers}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/VideoWorkspace/{Workflow,Performance,Layers,History}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -42,3 +42,11 @@ El selector consulta el catálogo incluido y los metadatos locales en caché. Se
 En Lienzo, el pincel dibuja en una capa de trazos independiente. La goma quita pintura sin tocar la foto. Los puntos se guardan en coordenadas normalizadas y el diámetro se expresa en píxeles de salida. Deshacer y rehacer operan sobre los trazos. El PNG compuesto excluye la superposición de máscara.
 
 Con un modelo de imagen y una referencia aparecen los pinceles de máscara. El área marcada se envía al generador local como región de edición y el resto se marca para preservar. Las pruebas comprueban orientación y composición sin cargar pesos. El efecto final depende de la arquitectura y no se ha validado con inferencia. La máscara queda inactiva en modos de video.
+
+## Historial y capas
+
+Proyectos muestra la edición más reciente de cada proyecto y, por separado, los flujos guardados de forma explícita. El historial ofrece orden cronológico, árbol y resultados. Al abrir una versión y editarla se crea una rama que conserva los otros descendientes. En Lienzo se puede arrastrar el deslizador inferior para recuperar versiones. El menú contextual de cada fila permite crear otro proyecto desde esa versión.
+
+Cada versión nueva es un archivo JSON comprimido con LZFSE y escritura atómica dentro de Application Support, organizado por proyecto. Se siguen leyendo las versiones de preferencias de la versión 0.4, sin inventar vínculos anteriores. El historial contiene descripciones y rutas locales. No incluye copias de los originales. No se purga automáticamente. En proyectos grandes, la acumulación de trazos puede aumentar tanto el espacio en disco como el tiempo de inicio.
+
+En Capas, abre Transformar para mover, girar, escalar, duplicar o reordenar una imagen superpuesta. Los desplazamientos se guardan como fracciones de las dimensiones del lienzo. Las transformaciones también se aplican a la composición enviada al motor.

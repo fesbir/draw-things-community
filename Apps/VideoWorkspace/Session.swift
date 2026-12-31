@@ -41,41 +41,61 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var versions: [Revision] = []
   @Published var availableFiles: [String] = []
   private var lastMark: (index: Int, time: Double)?
-  struct Revision: Identifiable, Codable {
-    var id = UUID()
-    var date = Date()
-    var flow: Workflow
-    var output: URL?
+  @Published var currentRevision: UUID?
+  var history: ProjectHistory { ProjectHistory(versions,project:flow.id) }
+  var recentProjects: [Revision] {
+    var ids = Set<UUID>()
+    return versions.filter { ids.insert($0.flow.id).inserted }
   }
-  var history: [Revision] { versions.filter { $0.flow.id == flow.id } }
-  func record(_ result: URL? = nil) {
-    versions.insert(Revision(flow: flow, output: result), at: 0)
-    versions = Array(versions.prefix(100))
-    UserDefaults.standard.set(try? JSONEncoder().encode(versions), forKey: "WorkspaceVersions")
+
+  @discardableResult func record(_ result: URL? = nil, action: String = "Edición") -> Bool {
+    guard let entry = history.snapshot(flow,after:currentRevision,output:result,
+      action:result == nil ? action : "Generación") else { return true }
+    do {
+      try RevisionStore.local.write(entry)
+      versions.insert(entry,at:0)
+      currentRevision = entry.id
+      return true
+    } catch {
+      status = "No se guardó el historial. " + error.localizedDescription
+      return false
+    }
   }
-  func restore(_ next: Workflow, result: URL? = nil) {
+
+  func open(_ revision: Revision) {
     guard !running else { return }
+    if flow.hasReference || !flow.prompt.isEmpty || currentRevision != nil {
+      guard record() else { return }
+    }
+    restore(revision.flow,result:revision.output,revision:revision.id)
+  }
+
+  func restore(_ next: Workflow, result: URL? = nil, revision: UUID? = nil) {
+    guard !running else { return }
+    currentRevision = revision ?? versions.first(where: { $0.flow == next })?.id
     redoStrokes = []
     flow = next
-    reload(next.models, restoring: true)
-    output = result
-    folder = result?.deletingLastPathComponent()
-    showingResult = result != nil
+    if catalog.isEmpty || loadedDirectory != next.models { reload(next.models, restoring: true) }
+    let valid = result.map { FileManager.default.isReadableFile(atPath:$0.path) } ?? false
+    output = valid ? result : nil
+    folder = output?.deletingLastPathComponent()
+    showingResult = valid
     samples = []
     intervals = []
     step = 0
-    status = "Listo"
+    status = result != nil && !valid ? "No se encontró el resultado" : "Listo"
   }
   @Published var redoStrokes: [Workflow.Stroke] = []
   func setImage(_ url: URL?) {
     guard !running else { return }
-    if flow.hasReference { record() }
+    if flow.hasReference && !record() { return }
     flow.strokes = nil
     redoStrokes = []
     flow.image = url
     flow.layers = nil
     showingResult = false
     if flow.mode == .still { flow.strength = url == nil ? 1 : 0.75 }
+    record(action:url == nil ? "Lienzo borrado" : "Imagen importada")
   }
   @Published var resultImage: NSImage?
   @Published var zoom = 1.0
@@ -97,9 +117,17 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   private var timer: Task<Void, Never>?
 
   init() {
-    if let data = UserDefaults.standard.data(forKey: "WorkspaceVersions") {
-      versions = (try? JSONDecoder().decode([Revision].self, from: data)) ?? []
-    }
+    do {
+      let archive = try RevisionStore.local.read()
+      versions = archive.entries
+      if archive.failed > 0 { status = "No se pudieron leer \(archive.failed) versiones" }
+      if let data = UserDefaults.standard.data(forKey:"WorkspaceVersions") {
+        let legacy = try JSONDecoder().decode([Revision].self,from:data)
+        let known = Set(versions.map(\.id))
+        versions += legacy.filter { !known.contains($0.id) }
+        versions.sort { $0.date > $1.date }
+      }
+    } catch { status = "No se pudo leer todo el historial. " + error.localizedDescription }
     if let data = UserDefaults.standard.data(forKey: defaultsKey),
       let flows = try? JSONDecoder().decode([Workflow].self, from: data) { saved = flows }
     if let path = UserDefaults.standard.string(forKey: "WorkspaceModels") {
@@ -110,8 +138,10 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     reload(flow.models)
   }
 
+  private var loadedDirectory: URL?
   func reload(_ directory: URL, restoring: Bool = false) {
     guard !running else { return }
+    loadedDirectory = directory
     flow.models = directory
     availableFiles = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
       .filter { $0.hasSuffix(".ckpt") && $0 != Workflow.turboFile }.sorted()
@@ -129,7 +159,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     if let i = saved.firstIndex(where: { $0.id == flow.id }) { saved[i] = flow }
     else { saved.append(flow) }
     UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: defaultsKey)
-    record()
+    guard record(action:"Guardado") else { return }
     status = "Flujo guardado en este Mac"
   }
 
@@ -248,7 +278,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         status = "Montando audio"
         output = try await replaceSound(url, with: audio, in: dir)
       }
-      record(output)
+      guard record(output) else { return }
       status = request.mode == .still ? "Imagen lista" : "Video listo"
     } catch {
       status = (output == nil ? "" : "Toma guardada. Falló el montaje. ") + error.localizedDescription

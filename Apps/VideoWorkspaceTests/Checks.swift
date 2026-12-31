@@ -92,6 +92,14 @@ import Metal
     let blue = NSBitmapImageRep(data: try composite(flow))!
     precondition(blue.pixelsWide == 768 && blue.pixelsHigh == 1408)
     precondition(blue.colorAt(x: 384, y: 704)!.blueComponent > 0.9)
+    flow.layers![0].scale = 0.25
+    flow.layers![0].x = 0.25
+    flow.layers![0].y = -0.125
+    flow.layers![0].angle = 30
+    let moved = NSBitmapImageRep(data:try composite(flow))!
+    precondition(moved.colorAt(x:576,y:528)!.blueComponent > 0.9)
+    precondition(moved.colorAt(x:384,y:704)!.redComponent > 0.9)
+    print("Transformed layer geometry OK")
     flow.layers![0].visible = false
     let red = NSBitmapImageRep(data: try composite(flow))!
     precondition(red.colorAt(x: 384, y: 704)!.redComponent > 0.9)
@@ -110,6 +118,24 @@ import Metal
     let cleared = NSBitmapImageRep(data: try composite(flow))!
     precondition(cleared.colorAt(x:192,y:176)!.greenComponent < 0.1)
     print("Mask orientation, brush and eraser OK")
+    let store = RevisionStore(folder:dir.appendingPathComponent("History"))
+    let root = Revision(flow:flow)
+    var secondFlow = flow
+    secondFlow.seed += 1
+    let project = ProjectHistory([root],project:flow.id)
+    precondition(project.snapshot(flow,after:root.id,output:nil,action:"Edición") == nil)
+    let left = project.snapshot(secondFlow,after:root.id,output:nil,action:"Pincel")!
+    secondFlow.seed += 1
+    let right = project.snapshot(secondFlow,after:root.id,output:output,action:"Generación")!
+    for item in [root,left,right,Revision(flow:Workflow())] { try store.write(item) }
+    let archive = try store.read()
+    precondition(archive.failed == 0 && archive.entries.count == 4)
+    let tree = ProjectHistory(archive.entries,project:flow.id)
+    precondition(tree.entries.count == 3 && tree.rows(2).map(\.id) == [right.id])
+    let rows = tree.rows(1)
+    precondition(rows.count == 3 && rows[0].id == root.id && rows[0].revision.flow == flow)
+    precondition(rows.dropFirst().allSatisfy { $0.fork && $0.depth == 1 && $0.revision.parent == root.id })
+    print("History archive, branching, duplicate suppression and project isolation OK")
     let sample = Sample.read(0, device: MTLCreateSystemDefaultDevice())
     print("GPU %, Metal GB, footprint GB, RSS GB, swap GB, pressure")
     print(sample.csv)

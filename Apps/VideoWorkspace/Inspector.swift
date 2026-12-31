@@ -63,13 +63,29 @@ extension Workspace {
 
   var projects: some View {
     Group {
-      Card("Proyecto actual","Guarda los ajustes y las rutas a tus referencias en este Mac. Cada guardado crea una versión.") {
+      Card("Proyecto actual","Guarda los ajustes y las rutas a tus referencias en este Mac. Los cambios se guardan como versiones.") {
         TextField("Nombre",text: $session.flow.name).textFieldStyle(.plain).well()
         HStack {
           Button("Guardar") { session.save() }
           Button("Duplicar") { session.flow.id = UUID(); session.flow.name += " · copia"; session.save() }
           Button("Nuevo") { newProject() }
         }.well()
+      }
+      if section == 0 && !session.recentProjects.isEmpty {
+        Card("Recientes","Abre la última edición de cada proyecto. Los flujos guardados se conservan por separado.") {
+          LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10) {
+            ForEach(session.recentProjects) { entry in
+              Button { session.open(entry) } label: {
+                VStack(alignment:.leading,spacing:4) {
+                  RevisionThumbnail(entry:entry).frame(height:90)
+                  Text(entry.flow.name).lineLimit(1).font(.headline)
+                  Text(entry.date.formatted(date:.abbreviated,time:.shortened)).font(.caption2)
+                    .foregroundStyle(.secondary)
+                }.padding(5).background(.white,in:RoundedRectangle(cornerRadius:8))
+              }.buttonStyle(.plain)
+            }
+          }
+        }
       }
       Card("Mis flujos","Abre un proyecto para recuperar sus referencias y parámetros.") {
         if session.saved.isEmpty { Text("Sin proyectos guardados").foregroundStyle(.secondary).well() }
@@ -88,7 +104,7 @@ extension Workspace {
   func switchProject(_ item: Workflow) {
     if session.running { return }
     if !flow.prompt.isEmpty || flow.hasReference || session.saved.contains(where: { $0.id == flow.id }) {
-      session.record()
+      guard session.record() else { return }
     }
     session.restore(item)
     offset = .zero

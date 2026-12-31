@@ -22,7 +22,16 @@ struct LayerPreview: View {
   @ViewState private var image: NSImage?
   var body: some View {
     Group {
-      if let image { Image(nsImage: image).resizable().scaledToFit().opacity(layer.opacity) }
+      if let image {
+        GeometryReader { box in
+          Image(nsImage:image).resizable().scaledToFit()
+            .frame(width:box.size.width,height:box.size.height)
+            .scaleEffect(layer.scale ?? 1)
+            .rotationEffect(.degrees(layer.angle ?? 0))
+            .offset(x:(layer.x ?? 0)*box.size.width,y:(layer.y ?? 0)*box.size.height)
+            .opacity(layer.opacity)
+        }
+      }
       else { Text("Referencia no disponible") }
     }.task(id: layer.url) { image = NSImage(contentsOf: layer.url) }
   }
@@ -87,8 +96,9 @@ extension Workspace {
         Image(nsImage: still).resizable().scaledToFit()
       } else if session.showingResult, let player = session.player {
         VideoPlayer(player:player)
-      } else if let image = session.image {
-        Image(nsImage:image).resizable().scaledToFit()
+      } else if flow.hasReference {
+        if let image = session.image { Image(nsImage:image).resizable().scaledToFit() }
+        else if flow.image != nil { Button("Volver a localizar imagen") { importPhoto() }.disabled(session.running) }
         ForEach((flow.layers ?? []).filter(\.visible)) { layer in LayerPreview(layer:layer) }
       } else if !drawing && !flow.hasPaint {
         Button { importPhoto() } label: {

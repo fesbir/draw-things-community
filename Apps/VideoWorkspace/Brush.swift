@@ -43,6 +43,7 @@ extension Workspace {
               }
               session.redoStrokes.removeAll()
               session.flow.strokes = (flow.strokes ?? []) + [stroke]
+              session.record(action:stroke.mask ? "Máscara" : stroke.erase ? "Goma" : "Pincel")
             })
       }
     }.frame(width:size.width,height:size.height).allowsHitTesting(drawing)
@@ -68,10 +69,10 @@ extension Workspace {
         ColorPicker("Color",selection:$ink,supportsOpacity:false).labelsHidden().frame(width:32)
         Spacer(minLength:0)
         icon("arrow.uturn.backward","Deshacer trazo") {
-          if let last = session.flow.strokes?.popLast() { session.redoStrokes.append(last) }
+          if let last = session.flow.strokes?.popLast() { session.redoStrokes.append(last); session.record(action:"Deshacer") }
         }.disabled(flow.strokes?.isEmpty != false)
         icon("arrow.uturn.forward","Rehacer trazo") {
-          if let last = session.redoStrokes.popLast() { session.flow.strokes = (flow.strokes ?? []) + [last] }
+          if let last = session.redoStrokes.popLast() { session.flow.strokes = (flow.strokes ?? []) + [last]; session.record(action:"Rehacer") }
         }.disabled(session.redoStrokes.isEmpty)
       }
       HStack {
@@ -85,13 +86,18 @@ extension Workspace {
             session.record()
             session.flow.strokes?.removeAll { $0.mask }
             session.redoStrokes.removeAll()
+            session.record(action:"Limpieza")
           }.disabled(!flow.masked)
           Button("Borrar trazos") {
             session.record()
             session.flow.strokes = nil
             session.redoStrokes.removeAll()
+            session.record(action:"Limpieza")
           }.disabled(flow.strokes?.isEmpty != false)
         } label: { Image(systemName:"ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+      }
+      if session.history.entries.count > 1 {
+        HistorySlider(session:session)
       }
     }.padding(.horizontal,14).padding(.vertical,5).disabled(session.running)
   }

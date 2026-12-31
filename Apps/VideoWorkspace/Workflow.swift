@@ -16,7 +16,7 @@ struct Checkpoint: Codable, Identifiable, Hashable {
   static let initial = Checkpoint(file: "minimax_h3_ref2va_i4x.ckpt", name: "MiniMax H3 · 4 bits", kind: "ref2va")
 }
 
-struct Workflow: Codable, Identifiable {
+struct Workflow: Codable, Identifiable, Equatable {
   enum Mode: String, CaseIterable, Codable {
     case voice = "Imagen + audio"
     case motion = "Imagen + video"
@@ -52,7 +52,7 @@ struct Workflow: Codable, Identifiable {
   var layers: [Layer]?
   var strokes: [Stroke]?
   var hasPaint: Bool { strokes?.contains { !$0.mask && !$0.erase } == true }
-  var hasReference: Bool { image != nil || hasPaint }
+  var hasReference: Bool { image != nil || hasPaint || layers?.contains(where: { $0.visible }) == true }
   var masked: Bool { mode == .still && strokes?.contains { $0.mask && !$0.erase } == true }
   var usesCanvas: Bool { mode != .still || masked || (strength ?? 1) < 1 }
   struct Stroke: Codable, Equatable {
@@ -69,6 +69,10 @@ struct Workflow: Codable, Identifiable {
     var url: URL
     var visible = true
     var opacity = 1.0
+    var scale: Double?
+    var angle: Double?
+    var x: Double?
+    var y: Double?
   }
   static let turboFile = "minimax_h3_ref2v_turbo_8step_v1.1_768p_bf16_externa_lora_f16.ckpt"
   static let samplers = ["DPM++ 2M Karras", "Euler a", "DDIM", "PLMS", "DPM++ SDE Karras",

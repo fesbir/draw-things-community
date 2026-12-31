@@ -1,0 +1,91 @@
+import Foundation
+
+struct Revision: Identifiable, Codable {
+  var id = UUID()
+  var date = Date()
+  var flow: Workflow
+  var output: URL?
+  var parent: UUID?
+  var action: String?
+  var title: String { action ?? (output == nil ? "Configuración" : "Generación") }
+}
+
+struct HistoryRow: Identifiable {
+  let revision: Revision
+  let depth: Int
+  let fork: Bool
+  var id: UUID { revision.id }
+}
+
+// Newest first in storage. The tree follows each branch from its parent.
+struct ProjectHistory {
+  let entries: [Revision]
+  init(_ versions: [Revision], project: UUID) {
+    entries = versions.filter { $0.flow.id == project }
+  }
+
+  func rows(_ filter: Int) -> [HistoryRow] {
+    if filter != 1 {
+      return entries.filter { filter == 0 || $0.output != nil }
+        .map { HistoryRow(revision:$0,depth:0,fork:false) }
+    }
+    let ids = Set(entries.map(\.id))
+    let children = Dictionary(grouping: entries.reversed(), by: { $0.parent })
+    let roots = entries.filter { entry in entry.parent.map { !ids.contains($0) } ?? true }
+    var pending = roots.map { HistoryRow(revision:$0,depth:0,fork:false) }
+    var result = [HistoryRow]()
+    var seen = Set<UUID>()
+    while let row = pending.popLast() {
+      guard seen.insert(row.id).inserted else { continue }
+      result.append(row)
+      let next = children[row.id] ?? []
+      for child in next.reversed() {
+        pending.append(HistoryRow(revision:child,depth:row.depth + (next.count > 1 ? 1 : 0),
+          fork:next.count > 1))
+      }
+    }
+    return result
+  }
+
+  func snapshot(_ flow: Workflow, after current: UUID?, output: URL?, action: String) -> Revision? {
+    let parent = entries.first { $0.id == current }
+    if output == nil, parent?.flow == flow { return nil }
+    return Revision(flow:flow,output:output,parent:parent?.id,action:action)
+  }
+}
+
+struct RevisionStore {
+  let folder: URL
+  static var local: RevisionStore {
+    let base = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
+    return RevisionStore(folder:base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "VideoWorkspace")
+      .appendingPathComponent("History"))
+  }
+  func write(_ entry: Revision) throws {
+    let dir = folder.appendingPathComponent(entry.flow.id.uuidString)
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+    let data = try JSONEncoder().encode(entry)
+    let compressed = try (data as NSData).compressed(using:.lzfse)
+    try compressed.write(to:dir.appendingPathComponent(entry.id.uuidString + ".revision"),options:.atomic)
+  }
+  func read() throws -> (entries:[Revision], failed:Int) {
+    let fm = FileManager.default
+    guard fm.fileExists(atPath:folder.path) else { return ([],0) }
+    var entries = [Revision]()
+    var failed = 0
+    for dir in try fm.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil)
+      where UUID(uuidString:dir.lastPathComponent) != nil {
+      let files = try fm.contentsOfDirectory(at:dir,includingPropertiesForKeys:nil)
+      for url in files where url.pathExtension == "revision" {
+        do {
+          let data = try NSData(contentsOf:url,options:[]).decompressed(using:.lzfse)
+          let entry = try JSONDecoder().decode(Revision.self,from:data as Data)
+          guard entry.id.uuidString == url.deletingPathExtension().lastPathComponent,
+            entry.flow.id.uuidString == dir.lastPathComponent else { failed += 1; continue }
+          entries.append(entry)
+        } catch { failed += 1 }
+      }
+    }
+    return (entries.sorted { $0.date > $1.date },failed)
+  }
+}

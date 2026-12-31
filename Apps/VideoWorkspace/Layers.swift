@@ -17,8 +17,14 @@ func composite(_ flow: Workflow) throws -> Data {
     else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: layer.url.path]) }
     let scale = min(size.width / image.size.width, size.height / image.size.height)
     let w = scale * image.size.width, h = scale * image.size.height
-    image.draw(in: NSRect(x: (size.width-w)/2, y: (size.height-h)/2, width: w, height: h),
+    let cg = context.cgContext
+    cg.saveGState()
+    cg.translateBy(x:(0.5 + (layer.x ?? 0))*size.width,y:(0.5 - (layer.y ?? 0))*size.height)
+    cg.rotate(by:-(layer.angle ?? 0) * .pi / 180)
+    cg.scaleBy(x:layer.scale ?? 1,y:layer.scale ?? 1)
+    image.draw(in: NSRect(x: -w/2, y: -h/2, width: w, height: h),
       from: .zero, operation: .sourceOver, fraction: layer.opacity)
+    cg.restoreGState()
   }
   if flow.hasPaint {
     let cg = context.cgContext

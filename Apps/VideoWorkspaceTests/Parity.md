@@ -6,20 +6,20 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.4 | Diferencias pendientes |
+| Área | Video Workspace 0.5 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, duplicar, guardar como y copiar ajustes en memoria | Configuraciones comunitarias, servidor HTTP/gRPC, embeddings, reparación facial y ampliación |
 | Modelos | Buscar y seleccionar checkpoints locales, ver capacidades por familia, cambiar carpeta y recargar | Faltan descarga, conversión, mezcla, importación de pesos externos y validación previa de dependencias |
 | Parámetros | 20 muestreadores según config.fbs, semilla, guía, fuerza, tamaños, LoRA y Control con pesos, mosaicos de decodificación | Se detectan adaptadores por nombre de archivo. Falta validar redes y preprocesadores por arquitectura. El motor puede ignorar combinaciones incompatibles |
-| Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad , exportar PNG, pintar, borrar, deshacer, rehacer y enmascarar imágenes | Máscaras, pincel, profundidad, transformación de cada capa, Fotos, copiar posición y edición regional |
-| Herramientas | Referencias, capas, métricas y versiones. Texto positivo y negativo alternables | Interrogación con LLM y puntuación CLIP. El historial es lineal, sin árbol ni miniaturas |
-| Persistencia | Flujos locales y hasta 100 versiones en total. Se conservan rutas, no copias de los medios originales | Faltan paquetes portátiles, recuperación de archivos movidos, cola y lotes |
+| Lienzo | Arrastrar archivo, pegar imagen desde botón, zoom relativo al ajuste, desplazar, componer capas visibles con opacidad, posición, escala, giro y orden, exportar PNG, pintar, borrar, deshacer, rehacer y enmascarar imágenes | Profundidad, Fotos, copiar posición y validar la edición regional con inferencia |
+| Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados y deslizador de versiones. Texto positivo y negativo alternables | Interrogación con LLM y puntuación CLIP. Falta verificar miniaturas de resultados de generación |
+| Persistencia | Flujos locales, galería y versiones comprimidas por proyecto. Se conservan rutas, no copias de los medios originales | Faltan paquetes portátiles, recuperación de archivos movidos, cola y lotes |
 | Rendimiento | GPU del sistema, Metal, capacidad unificada, huella, RSS, swap, presión, intervalos entre eventos de muestreo y CSV | Falta medir el impacto de los mosaicos y separar etapas. La capacidad física total no representa el uso global |
 | Multimedia | Imagen y voz, movimiento, pista de salida y modo conjunto experimental | Pendientes sincronía, calidad y rendimiento de inferencia |
 
-La validación automática usa archivos sintéticos, comprueba argumentos y persistencia, y verifica píxeles de una composición de referencia. Las pruebas visuales incluyeron la vista principal, el catálogo, el perfil de 56 cuadros y la navegación entre paneles. No se midió una mejora de velocidad.
+La validación automática usa archivos sintéticos, comprueba argumentos y persistencia, y verifica píxeles de una composición de referencia. Las pruebas visuales incluyeron dos ramas de dibujo, recuperación tras reinicio, navegación con el deslizador, la vista principal, el catálogo, el perfil de 56 cuadros y la navegación entre paneles. No se midió una mejora de velocidad.
 
 ## Referencias simultáneas
 
