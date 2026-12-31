@@ -140,6 +140,9 @@ extension Workspace {
   func adapters(_ control: Bool) -> some View {
     let items = control ? flow.controls ?? [:] : flow.adapters ?? [:]
     let options = session.availableFiles.filter { file in
+      if let match = session.models.first(where:{ $0.file == file && $0.isAdapter }) {
+        return match.kind == (control ? "control" : "lora") && items[file] == nil
+      }
       let key = file.lowercased()
       return (control ? key.contains("control") : key.contains("lora")) && items[file] == nil
     }
@@ -156,6 +159,11 @@ extension Workspace {
           Button(flow.turbo ? "Desactivar Turbo" : "Turbo · 8 pasos") { session.flow.turbo.toggle() }
         }
         ForEach(options,id:\.self) { file in Button(file) { update(file,1) } }
+        Button("Administrar…") {
+          session.search = ""
+          session.libraryFilter = control ? 5 : 4
+          session.browsing = true
+        }
         Button("Elegir carpeta de modelos…") { modelsFolder() }
       } label: {
         Text(!control && flow.turbo ? "Turbo · 8 pasos" : items.isEmpty ? "Desactivado" : "Añadir…")
@@ -189,13 +197,23 @@ extension Workspace {
   var basic: some View {
     Group {
       Card("Modelo","Elige un modelo para generar imágenes o video. El catálogo muestra las variantes y los archivos instalados en la carpeta de modelos.") {
-        Button { session.search = ""; session.browsing = true } label: {
+        Button { session.search = ""; quickPicker = true } label: {
           HStack {
             Text(session.installed.contains(flow.checkpoint) ? flow.checkpoint.name : "Desactivado").lineLimit(1).truncationMode(.middle)
             Spacer()
             Image(systemName: "chevron.down").font(.caption)
           }.well()
         }.buttonStyle(.plain)
+        .popover(isPresented:$quickPicker,arrowEdge:.trailing) {
+          QuickModels(session:session,shown:$quickPicker)
+        }
+        if !session.missingComponents.isEmpty {
+          Button("Faltan archivos (\(session.missingComponents.count)) · Revisar") {
+            session.search = flow.model
+            session.browsing = true
+          }.buttonStyle(.plain).foregroundStyle(.orange).font(.caption).padding(.leading,9)
+            .help(session.missingComponents.joined(separator:"\n"))
+        }
         Button(flow.checkpoint.kind == "ref2va" ? "Perfil I · 768 × 1408 · 56 cuadros  →" : "Restablecer ajustes del modelo  →") {
           session.flow.select(flow.checkpoint)
           if flow.checkpoint.kind == "ref2va" {

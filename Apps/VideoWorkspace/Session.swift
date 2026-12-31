@@ -33,8 +33,11 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
 
 @MainActor final class Session: ObservableObject {
   @Published var installed: [Checkpoint] = []
+  @Published var models: [DrawThingsCLI.WorkspaceModel] = []
+  @Published var components = ComponentIndex()
   @Published var catalog: [Checkpoint] = []
   @Published var search = ""
+  @Published var libraryFilter = 0
   @Published var browsing = false
   @Published var monitoring = true
   @Published var intervals: [Double] = []
@@ -145,10 +148,12 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     flow.models = directory
     availableFiles = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
       .filter { $0.hasSuffix(".ckpt") && $0 != Workflow.turboFile }.sorted()
-    catalog = DrawThingsCLI.workspaceModels(in: directory).map {
-      Checkpoint(file: $0.file, name: $0.name, kind: $0.kind)
-    }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    installed = catalog.filter { FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0.file).path) }
+    models = DrawThingsCLI.workspaceModels(in:directory)
+    components = ComponentIndex(directory:directory,files:Set(models.flatMap(\.components) + availableFiles + [Workflow.turboFile]))
+    catalog = models.filter { !$0.isAdapter }.map(\.checkpoint)
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    installed = catalog.filter { components.bytes[$0.file] != nil }
+    if let current = catalog.first(where:{ $0.file == flow.model }) { flow.checkpoint = current }
     if !restoring && !installed.contains(flow.checkpoint),
        let next = installed.first(where: { $0.file == flow.model }) ?? installed.first {
       flow.select(next)
@@ -170,8 +175,16 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     context?.cancel()
   }
 
+  var missingComponents: [String] {
+    let selected = Set([flow.model] + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys))
+    var files = models.filter { selected.contains($0.file) }.flatMap(\.components)
+    files += selected
+    if flow.turbo && flow.checkpoint.kind == "ref2va" { files.append(Workflow.turboFile) }
+    return components.missing(files)
+  }
+
   func start() {
-    guard !running, installed.contains(flow.checkpoint), flow.ready else { return }
+    guard !running, installed.contains(flow.checkpoint), flow.ready, missingComponents.isEmpty else { return }
     running = true
     stopped = false
     output = nil

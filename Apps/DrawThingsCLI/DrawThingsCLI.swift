@@ -1744,7 +1744,7 @@ enum ModelDownloader {
     }
   }
 
-  private static func orderedSet(_ files: [String]) -> [String] {
+  fileprivate static func orderedSet(_ files: [String]) -> [String] {
     var seen = Set<String>()
     var ordered = [String]()
     for file in files where !seen.contains(file) {
@@ -6289,19 +6289,74 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
 
 #if os(macOS)
   extension DrawThingsCLI {
-    /// Read the same offline catalog as the generator, without loading any weights.
-    public static func workspaceModels(in directory: URL) -> [(file: String, name: String, kind: String)] {
+    public struct WorkspaceModel {
+      public let file: String
+      public let name: String
+      public let kind: String
+      public let family: String
+      public let version: String
+      public let components: [String]
+      public let builtin: Bool
+      public let prefix: String
+    }
+
+    /// Read local metadata only. The same file lists drive models ensure and generation.
+    public static func workspaceModels(in directory: URL) -> [WorkspaceModel] {
       ModelsDirectoryResolver.use(directory)
       let specs = CommunityModelResolver(modelsDirectory: directory).allSpecifications(allowNetwork: false)
-      return specs.map { spec in
+      var entries = specs.map { spec -> WorkspaceModel in
         let kind: String
         switch spec.version {
         case .minimaxH3: kind = spec.modifier == .ref2va ? "ref2va" : "video"
         case .longcatVideoAvatar1_5: kind = "avatar"
         default: kind = ImageGeneratorUtils.isVideoModel(spec.version) ? "video" : "image"
         }
-        return (spec.file, spec.name, kind)
+        var files = ModelZoo.filesToDownload(spec).map(\.file)
+        if kind == "avatar" { files.append("whisper_large_v3_f16.ckpt") }
+        return WorkspaceModel(file:spec.file,name:spec.name,kind:kind,
+          family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
+          components:ModelDownloader.orderedSet(files),builtin:ModelZoo.isBuiltinModel(spec.file),prefix:spec.prefix)
       }
+      for spec in LoRAZoo.availableSpecifications {
+        entries.append(WorkspaceModel(file:spec.file,name:spec.name,kind:"lora",
+          family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
+          components:ModelDownloader.orderedSet(LoRAZoo.filesToDownload(spec).map(\.file)),
+          builtin:LoRAZoo.isBuiltinLoRA(spec.file),prefix:spec.prefix))
+      }
+      for spec in ControlNetZoo.availableSpecifications {
+        entries.append(WorkspaceModel(file:spec.file,name:spec.name,kind:"control",
+          family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
+          components:ModelDownloader.orderedSet(ControlNetZoo.filesToDownload(spec).map(\.file)),
+          builtin:ControlNetZoo.isBuiltinControl(spec.file),prefix:""))
+      }
+      return entries
+    }
+
+    /// Only accept components described by the built-in catalogs. User filenames never go online.
+    public static func installWorkspaceModel(_ model: WorkspaceModel, directory: URL,
+      context: DrawThingsCLIContext) throws {
+      defer { context.finishInvocation() }
+      guard model.builtin, model.components.allSatisfy({
+        !$0.isEmpty && !$0.hasPrefix(".") && ($0 as NSString).lastPathComponent == $0
+      }) else { throw ValidationError("Only bundled catalog entries can be downloaded.") }
+      ModelsDirectoryResolver.use(directory)
+      // A custom specification may shadow a built-in file identifier. Do not
+      // request any custom dependency names from the distribution server.
+      let expected: [String]
+      if model.kind == "lora", let spec = LoRAZoo.builtinSpecifications.first(where:{ $0.file == model.file }) {
+        expected = LoRAZoo.filesToDownload(spec).map(\.file)
+      } else if model.kind == "control", let spec = ControlNetZoo.builtinSpecifications.first(where:{ $0.file == model.file }) {
+        expected = ControlNetZoo.filesToDownload(spec).map(\.file)
+      } else if let spec = ModelZoo.builtinSpecifications.first(where:{ $0.file == model.file }) {
+        expected = ModelZoo.filesToDownload(spec).map(\.file) +
+          (spec.version == .longcatVideoAvatar1_5 ? ["whisper_large_v3_f16.ckpt"] : [])
+      } else {
+        throw ValidationError("No built-in entry for this model.")
+      }
+      guard Set(expected) == Set(model.components) else {
+        throw ValidationError("Local dependencies differ from the official model.")
+      }
+      try ModelDownloader.ensureFiles(context:context,model.components,modelsDirectory:directory,downloadMissing:true)
     }
   }
 #endif

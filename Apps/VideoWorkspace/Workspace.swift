@@ -5,7 +5,7 @@ import Charts
 import UniformTypeIdentifiers
 import AVKit
 
-@main struct VideoWorkspace: App {
+struct VideoWorkspace: App {
   @StateObject private var session = Session()
   var body: some Scene {
     Window("Lienzo", id: "canvas") {
@@ -22,6 +22,7 @@ import AVKit
 
 struct Workspace: View {
   @ObservedObject var session: Session
+  @ViewState var quickPicker = false
   @ViewState var section = 1
   @ViewState var tab = 0
   @ViewState var right = 0
@@ -67,51 +68,6 @@ struct Workspace: View {
       UserDefaults.standard.set(folder.path, forKey: "WorkspaceModels")
       session.reload(folder)
     }
-  }
-
-  var library: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        Text("Modelos").font(.title2.bold())
-        Text("\(session.installed.count) de \(session.catalog.count)").foregroundStyle(.secondary)
-        Spacer()
-        Button("Elegir carpeta…") { modelsFolder() }
-        Button("Listo") { session.browsing = false }.keyboardShortcut(.defaultAction)
-      }
-      Text(session.flow.models.path).font(.caption).foregroundStyle(.secondary)
-      TextField("Buscar por nombre o archivo", text: $session.search)
-        .textFieldStyle(.roundedBorder)
-      List {
-        ForEach([true, false], id: \.self) { local in
-          Section(local ? "En la carpeta" : "Catálogo sin instalar") {
-            ForEach(session.catalog.filter { model in
-              session.installed.contains(model) == local && (session.search.isEmpty ||
-                (model.name + " " + model.file).localizedCaseInsensitiveContains(session.search))
-            }) { model in
-              Button {
-                session.flow.select(model)
-                session.browsing = false
-              } label: {
-                HStack {
-                  Image(systemName: model.kind == "image" ? "photo" : "film")
-                    .foregroundStyle(.white).frame(width: 33, height: 33)
-                    .background(model.kind == "image" ? Color.teal : Color.indigo, in: RoundedRectangle(cornerRadius: 8))
-                  VStack(alignment: .leading) {
-                    Text(model.name).font(.headline)
-                    Text(model.file).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    Text(model.modes.map(\.rawValue).joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)
-                  }
-                  Spacer()
-                  if local && model == session.flow.checkpoint { Image(systemName: "checkmark") }
-                }.contentShape(Rectangle())
-              }.buttonStyle(.plain).disabled(!local)
-            }
-          }
-        }
-      }.listStyle(.inset)
-      Text("Solo se pueden seleccionar archivos locales. El motor comprueba los componentes auxiliares al generar.")
-        .font(.caption).foregroundStyle(.secondary)
-    }.padding(20).frame(width: 530, height: 535).background(paper)
   }
 
   func gb(_ value: Double?) -> String {
@@ -221,7 +177,7 @@ struct Workspace: View {
       }
     }.tint(Color(red: 0.29, green: 0.32, blue: 0.37)).foregroundStyle(Color(red: 0.21, green: 0.24, blue: 0.3))
       .background(paper).ignoresSafeArea(.container, edges: .top)
-      .sheet(isPresented: $session.browsing) { library }
+      .sheet(isPresented: $session.browsing) { ModelLibrary(session:session, selectFolder:modelsFolder) }
   }
 }
 

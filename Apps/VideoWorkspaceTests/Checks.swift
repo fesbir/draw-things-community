@@ -136,6 +136,23 @@ import Metal
     precondition(rows.count == 3 && rows[0].id == root.id && rows[0].revision.flow == flow)
     precondition(rows.dropFirst().allSatisfy { $0.fork && $0.depth == 1 && $0.revision.parent == root.id })
     print("History archive, branching, duplicate suppression and project isolation OK")
+    let empty = dir.appendingPathComponent("empty.ckpt")
+    try Data().write(to:empty)
+    let index = ComponentIndex(directory:dir,files:["empty.ckpt","test.ckpt","unknown.ckpt","../outside.ckpt"])
+    precondition(index.bytes == ["test.ckpt":1])
+    precondition(index.missing(["test.ckpt","empty.ckpt","empty.ckpt","unknown.ckpt"]) == ["empty.ckpt","unknown.ckpt"])
+    var plan = ImportPlan()
+    plan.source = dir.appendingPathComponent("Local Test.safetensors")
+    plan.name = "Archivo de prueba"
+    plan.pixels = 768
+    plan.trigger = "example"
+    let inspect = try plan.arguments(directory:dir,inspect:true)
+    let convert = try plan.arguments(directory:dir,inspect:false)
+    precondition(inspect.contains("--dry-run") && convert == inspect.filter { $0 != "--dry-run" })
+    precondition(convert.contains("--no-download-missing") && convert.contains("--offline"))
+    precondition(!convert.contains("--replace") && convert.contains("--name=Archivo de prueba"))
+    precondition(convert[convert.firstIndex(of:"--scale")!+1] == "12")
+    print("Model files, missing components and offline importer arguments OK")
     let sample = Sample.read(0, device: MTLCreateSystemDefaultDevice())
     print("GPU %, Metal GB, footprint GB, RSS GB, swap GB, pressure")
     print(sample.csv)

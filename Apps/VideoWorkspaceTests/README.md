@@ -23,7 +23,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/VideoWorkspace/{Workflow,Performance,Layers,History}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/VideoWorkspace/{Workflow,Performance,Layers,History,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -50,3 +50,11 @@ Proyectos muestra la edición más reciente de cada proyecto y, por separado, lo
 Cada versión nueva es un archivo JSON comprimido con LZFSE y escritura atómica dentro de Application Support, organizado por proyecto. Se siguen leyendo las versiones de preferencias de la versión 0.4, sin inventar vínculos anteriores. El historial contiene descripciones y rutas locales. No incluye copias de los originales. No se purga automáticamente. En proyectos grandes, la acumulación de trazos puede aumentar tanto el espacio en disco como el tiempo de inicio.
 
 En Capas, abre Transformar para mover, girar, escalar, duplicar o reordenar una imagen superpuesta. Los desplazamientos se guardan como fracciones de las dimensiones del lienzo. Las transformaciones también se aplican a la composición enviada al motor.
+
+## Biblioteca de modelos
+
+El selector rápido busca nombres, archivos, arquitecturas y modos de entrada. Administrar abre la biblioteca, con filtros para modelos de imagen, video, LoRA y Control. Despliega una fila para comprobar los archivos de la carpeta y localizarlos en Finder. Un archivo regular legible con tamaño positivo cuenta como presente. Esto no demuestra integridad ni compatibilidad de pesos. Las opciones del generador pueden requerir componentes adicionales.
+
+La descarga es una acción explícita que se confirma por separado. Usa el descargador del motor con progreso por archivo y cancelación. Se limita al catálogo integrado y contrasta su lista de componentes para evitar solicitar nombres de adaptadores privados. Los modelos de la comunidad presentes en caché pueden seleccionarse si se instalan localmente. Generar sigue utilizando el modo local sin descarga automática.
+
+Importar modelo admite un checkpoint local, nombre, palabra de activación, resolución de entrenamiento, codificadores y VAE. El análisis previo utiliza el modo de inspección del importador. La conversión requiere confirmación, escribe en la carpeta elegida y actualiza su catálogo personalizado. Usa únicamente archivos de confianza. Este proceso local independiente utiliza el ejecutable de la app para mantener libre el hilo de la ventana. No se solicita reemplazo de pesos ni descarga de dependencias. Se probaron la construcción de argumentos y la ruta de error de un archivo ausente. Queda por validar la conversión completa con pesos reales y la transferencia de un modelo.
