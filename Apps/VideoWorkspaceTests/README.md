@@ -24,7 +24,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/DrawThingsCLI/SamplingTimeline.swift Apps/WorkspaceTelemetry/ServiceMetrics.swift Apps/VideoWorkspace/{Workflow,ImageSize,ImageRequest,Presets,PromptTools,Performance,RunMetrics,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -182,3 +182,11 @@ Para probar la interfaz de JavaScript sin inferencia, ejecuta desde la raíz del
 ```sh
 python3 Apps/VideoWorkspaceTests/ScriptChecks.py "$(swift build --show-bin-path)/VideoWorkspace"
 ```
+
+## Medición de intervalos
+
+Rendimiento → Comparar admite directorios con medidas.csv y opcionalmente etapas.csv o motor.log. Los intervalos se calculan entre avisos consecutivos de la misma pasada. Los registros antiguos requieren etiquetas Sampling numeradas y una marca Finishing con tiempo. La media y la mediana originales se conservan para detectar diferencias de metodología.
+
+Exportar intervalos crea un CSV numérico por orden de toma. En la columna source, events indica eventos de la aplicación y log indica reconstrucción. La presión se cuenta por muestras. La GPU y el aumento de swap sobre la primera lectura son globales. La huella corresponde al proceso. No se suman huella, RSS y Metal.
+
+Para verificar registros locales sin generar contenido, se pueden pasar los directorios como argumentos a VideoWorkspaceChecks y establecer INTERVAL_REPORT con la ruta de salida del CSV. El informe es local y no debe incluirse en el repositorio.

@@ -28,6 +28,10 @@ struct Sample: Identifiable {
     let total = Double(ProcessInfo.processInfo.physicalMemory)
     return ((total-free)/1e9,Double(stats.compressor_page_count)*page/1e9)
   }
+  static func background(_ index: Int, device: MTLDevice?) async -> Sample {
+    await Task.detached(priority:.utility) { read(index,device:device) }.value
+  }
+
   static func read(_ index: Int, device: MTLDevice?) -> Sample {
     var info = task_vm_info_data_t()
     var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: info) / 4)

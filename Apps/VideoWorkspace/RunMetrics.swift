@@ -1,21 +1,16 @@
 import Foundation
+#if canImport(DrawThingsCLILib)
+import DrawThingsCLILib
+#endif
 
 struct StepClock {
-  private var last: (pass:Int,index:Int,time:Double)?
-  private(set) var intervals: [Double] = []
+  private var timeline = SamplingTimeline()
+  var intervals: [Double] { timeline.intervals }
   private(set) var lines = ["seconds,event,pass,step,interval_seconds"]
 
   mutating func mark(_ event:String, seconds:Double, pass:Int = 0, index:Int = 0) {
     guard seconds.isFinite, seconds >= 0 else { return }
-    var interval = ""
-    if pass > 0 {
-      if let last, last.pass == pass, last.index+1 == index, seconds > last.time {
-        let delta = seconds-last.time
-        intervals.append(delta)
-        interval = String(delta)
-      }
-      last = (pass,index,seconds)
-    } else { last = nil }
+    let interval = timeline.mark(pass:pass,index:index,at:seconds).map { String($0) } ?? ""
     lines.append("\(seconds),\(event),\(pass),\(index),\(interval)")
   }
   func save(to folder:URL) throws {
@@ -39,7 +34,109 @@ struct RunMetrics: Identifiable {
   var peakSwap: Double?
   var pressure: Double?
   var gpu: Double?
-  var intervals: [Double] = []
+  struct Window {
+    let pass, step: Int
+    let start, end: Double
+    var duration: Double { end - start }
+    var gpu: Double?
+    var pressureCount = 0
+    var pressureReadings = 0
+    var peakFootprint: Double?
+    var swapRise: Double?
+  }
+  var windows: [Window] = []
+  var intervals: [Double] { windows.map(\.duration) }
+  var reconstructed = false
+  var initialSwap: Double?
+  var swapRise: Double? {
+    guard let initialSwap, let peakSwap else { return nil }
+    return peakSwap - initialSwap
+  }
+  var measuredMean: Double? {
+    windows.isEmpty ? nil : intervals.reduce(0,+) / Double(windows.count)
+  }
+  var measuredMedian: Double? {
+    let values = intervals.sorted()
+    guard !values.isEmpty else { return nil }
+    let m = values.count / 2
+    return values.count.isMultiple(of:2) ? (values[m-1] + values[m])/2 : values[m]
+  }
+
+  private struct Reading {
+    let time: Double
+    let gpu, pressure, footprint, swap: Double?
+  }
+
+  // Older CLI output has a timestamp and ANSI cursor movements before each progress label.
+  // Only a complete run of N labels followed by its first Finishing event proves N intervals.
+  private static func legacyWindows(_ log: String) -> [Window] {
+    var times = [Double](), expected = 0
+    var result = [Window]()
+    for line in log.split(whereSeparator:\.isNewline) {
+      guard line.first == "[", let bracket = line.firstIndex(of:"]"),
+        let time = Double(line[..<bracket].dropFirst()), time.isFinite, time >= 0 else { continue }
+      let text = line[line.index(after:bracket)...].replacingOccurrences(of:"\u{1B}[1A",with:"")
+        .replacingOccurrences(of:"\u{1B}[K",with:"").trimmingCharacters(in:.whitespaces)
+      if text.hasPrefix("Sampling... ") {
+        let fields = text.split(separator:" ")
+        guard fields.count >= 4, let step = Int(fields[1]), fields[2] == "/",
+          let total = Int(fields[3]), (1...10000).contains(total), (1...total).contains(step)
+        else { times.removeAll(); continue }
+        if step == 1 { times.removeAll(); expected = total }
+        guard total == expected, step == times.count+1, time > (times.last ?? -1)
+        else { times.removeAll(); continue }
+        times.append(time)
+      } else if text.hasPrefix("Finishing...") {
+        defer { times.removeAll() }
+        guard let last = times.last, times.count == expected, time > last else { continue }
+        times.append(time)
+        for i in 0..<expected {
+          result.append(Window(pass:0,step:i+1,start:times[i],end:times[i+1]))
+        }
+      } else if text.hasPrefix("Processing...") || text.hasPrefix("Starting...") || text.hasPrefix("Generated") {
+        times.removeAll()
+      }
+    }
+    return result
+  }
+
+  private mutating func correlate(_ readings:[Reading]) {
+    var cursor = 0
+    for i in windows.indices {
+      let start = windows[i].start, end = windows[i].end
+      var sum = 0.0, count = 0
+      while cursor < readings.count && readings[cursor].time < end {
+        let r = readings[cursor]
+        cursor += 1
+        guard r.time >= start else { continue }
+        if let gpu = r.gpu { sum += gpu; count += 1 }
+        if let pressure = r.pressure, [1,2,4].contains(pressure) {
+          windows[i].pressureReadings += 1
+          if pressure > 1 { windows[i].pressureCount += 1 }
+        }
+        if let value = r.footprint { windows[i].peakFootprint = max(windows[i].peakFootprint ?? 0,value) }
+        if let swap = r.swap, let initialSwap {
+          windows[i].swapRise = max(windows[i].swapRise ?? 0,swap-initialSwap)
+        }
+      }
+      if count > 0 { windows[i].gpu = sum / Double(count) }
+    }
+  }
+
+  // Numeric run indices keep filenames, descriptions, settings and source URLs out of exports.
+  static func csv(_ runs:[Self]) -> String {
+    var rows = ["run,source,pass,step,start_s,end_s,interval_s,gpu_system_pct,pressure_elevated_samples,pressure_samples,peak_footprint_GB,swap_above_baseline_GB"]
+    func field(_ value:Double?) -> String { value.map { String($0) } ?? "" }
+    for (offset,run) in runs.enumerated() {
+      for w in run.windows {
+        let fields = [String(offset+1),run.reconstructed ? "log" : "events",w.pass == 0 ? "" : String(w.pass),
+          String(w.step),field(w.start),field(w.end),field(w.duration),field(w.gpu),
+          String(w.pressureCount),String(w.pressureReadings),field(w.peakFootprint),field(w.swapRise)]
+        rows.append(fields.joined(separator:","))
+      }
+    }
+    return rows.joined(separator:"\n")+"\n"
+  }
 
   static func seconds(_ token:Substring) -> Double? {
     let parts = token.split(separator:" ")
@@ -72,6 +169,7 @@ struct RunMetrics: Identifiable {
       legacy || keys.contains("gpu_system_pct") else { throw CocoaError(.fileReadCorruptFile) }
     var result = Self(id:folder)
     var utilization = 0.0, gpuCount = 0
+    var readings: [Reading] = []
     func maximum(_ current:Double?,_ reading:Double?) -> Double? {
       guard let reading else { return current }
       return max(current ?? reading,reading)
@@ -91,7 +189,12 @@ struct RunMetrics: Identifiable {
       result.peakRSS = maximum(result.peakRSS,value(legacy ? "rss_bytes" : "rss_GB",scale:scale))
       result.peakFootprint = maximum(result.peakFootprint,value(legacy ? "phys_footprint_bytes" : "footprint_GB",scale:scale))
       result.peakNonfree = maximum(result.peakNonfree,value(legacy ? "mac_nonfree_bytes" : "mac_nonfree_GB",scale:scale))
-      result.peakSwap = maximum(result.peakSwap,value(legacy ? "swap_MB" : "swap_GB",scale:legacy ? 1048576/1e9 : 1))
+      let swap = value(legacy ? "swap_MB" : "swap_GB",scale:legacy ? 1048576/1e9 : 1)
+      if result.count == 1 { result.initialSwap = swap }
+      result.peakSwap = maximum(result.peakSwap,swap)
+      let rawGPU = value(legacy ? "gpu_pct" : "gpu_system_pct")
+      readings.append(Reading(time:time,gpu:rawGPU.flatMap { $0 <= 100 ? $0 : nil },pressure:value("pressure"),
+        footprint:value(legacy ? "phys_footprint_bytes" : "footprint_GB",scale:scale),swap:swap))
       result.pressure = maximum(result.pressure,value("pressure"))
       if let gpu = value(legacy ? "gpu_pct" : "gpu_system_pct"), gpu <= 100 {
         utilization += gpu
@@ -101,6 +204,10 @@ struct RunMetrics: Identifiable {
     guard result.count > 0 else { throw CocoaError(.fileReadCorruptFile) }
     if gpuCount > 0 { result.gpu = utilization/Double(gpuCount) }
     if let log = try? content("motor.log",tail:true) {
+      if legacy {
+        result.windows = legacyWindows(log)
+        result.reconstructed = !result.windows.isEmpty
+      }
       for line in log.split(whereSeparator:\.isNewline) {
         if let label = line.range(of:"Total generation time (including model loading): ") {
           result.engine = seconds(line[label.upperBound...])
@@ -112,13 +219,21 @@ struct RunMetrics: Identifiable {
       }
     }
     if let events = try? content("etapas.csv") {
+      var marks = SamplingTimeline()
+      var windows = [Window]()
       for line in events.split(whereSeparator:\.isNewline).dropFirst() {
         let fields = line.split(separator:",",omittingEmptySubsequences:false)
-        if fields.count == 5, let seconds = Double(fields[4]), seconds.isFinite, seconds > 0 {
-          result.intervals.append(seconds)
+        guard fields.count == 5, fields[1] == "sample", let end = Double(fields[0]),
+          let pass = Int(fields[2]), let step = Int(fields[3])
+        else { marks.breakSequence(); continue }
+        if let delta = marks.mark(pass:pass,index:step,at:end),
+          end-delta >= (windows.last?.end ?? 0) - 0.000001 {
+          windows.append(Window(pass:pass,step:step,start:end-delta,end:end))
         }
       }
+      if !windows.isEmpty { result.windows = windows; result.reconstructed = false }
     }
+    result.correlate(readings)
     return result
   }
 }

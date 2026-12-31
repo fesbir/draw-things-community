@@ -532,7 +532,7 @@ let package = Package(
       ],
       path: "Apps/DrawThingsCLI",
       exclude: ["Executable", "IOSSystem", "Tests"],
-      sources: ["DrawThingsCLI.swift", "DrawThingsCLIContext.swift"]
+      sources: ["DrawThingsCLI.swift", "DrawThingsCLIContext.swift", "SamplingTimeline.swift"]
     ),
     .executableTarget(
       name: "DrawThingsCLI",

@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.28 | Diferencias pendientes |
+| Área | Video Workspace 0.29 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Scripts, Flujos y Modelos | Faltan PEFT, cuenta y parte de los servicios de red |
@@ -22,7 +22,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Análisis local | Intérprete Qwen 3.5 4B, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Faltan BLIP2 y las tres variantes de Moondream. Sin validar con pesos reales ni contrastar la escala numérica |
 | Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Faltan red local, cola persistente y recuperación de resultados movidos |
 | API local | gRPC con TLS, HTTP con opciones, txt2img e img2img, clave por sesión y cierre desde la barra | Inferencia con cliente externo sin verificar. HTTP admite una sola imagen, sin lotes, máscaras ni adaptadores |
-| Rendimiento | Monitor en vivo, comparación local de registros, GPU global, Metal, memoria unificada total, no libre y comprimida, huella, RSS, swap, presión y tiempos por pasada | Falta medir el impacto de los mosaicos y contrastar las etapas con inferencia real |
+| Rendimiento | Monitor en vivo, comparación local de registros, GPU global, Metal, memoria unificada total, no libre y comprimida, huella, RSS, swap, presión, intervalos por paso y exportación CSV | Falta medir el impacto de los mosaicos y contrastar las etapas con inferencia real |
 | Multimedia | Imagen y voz, movimiento, pista de salida y modo conjunto experimental | Pendientes sincronía, calidad y rendimiento de inferencia |
 
 La validación automática usa archivos sintéticos, comprueba argumentos y persistencia, y verifica píxeles de una composición de referencia. Las pruebas visuales incluyeron el catálogo local, las dependencias, la cancelación previa a la descarga, los filtros LoRA y Control, dos ramas de dibujo, recuperación tras reinicio, navegación con el deslizador, la vista principal, el catálogo, el perfil de 56 cuadros y la navegación entre paneles. También se comprobaron el cambio a 108,33 %, la ampliación del historial y la activación del menú de exportación después de dibujar. En una copia aislada se creó un proyecto vacío, se renombró, se envió a la papelera de la aplicación y se restauró con ambas versiones. La exportación e importación se verificaron con datos sintéticos. En Avanzado se contrastaron los seis amplificadores, las confirmaciones de descarga y el tamaño independiente de ambos mosaicos al pasar a Todos. Se verificó la aplicación de un estilo, deshacer y rehacer ambos textos y recorrer dos versiones del lienzo. La planificación de lotes se comprobó sin ejecutar el motor. No se midió una mejora de velocidad.
@@ -150,3 +150,11 @@ Video Workspace implementa un editor de JavaScript, consola, importación, bibli
 La evaluación usa la API compartida del motor con un subconjunto de operaciones. Cada ejecución parte de un contexto nuevo. No hay sesión REPL persistente, descubrimiento de dispositivos, formularios, manipulación del lienzo, archivos, inferencia automática ni compatibilidad completa con las rutinas de terceros. Las propuestas se revisan por separado y se aplican al flujo activo. Generar sigue siendo una acción independiente.
 
 Se contrastó el actualizador nativo con el índice público y se comprobaron los nueve nombres de archivo en orden. La pantalla se bloqueó antes de verificar el botón de actualización con Computer Use.
+
+## 0.29 · Cronología de muestreo y memoria
+
+El motor local y el monitor comparten una cronología monotónica. Cada aviso de muestreo abre un intervalo y el siguiente lo cierra si los índices son consecutivos y pertenecen a la misma pasada. La medición incluye el aviso terminal y excluye la preparación anterior al primer paso. No se deducen tiempos para callbacks ausentes.
+
+Comparar conserva las medias impresas por el motor y calcula otras a partir de etapas.csv. Para registros anteriores con marcas de tiempo y códigos ANSI se reconstruyen solo secuencias completas. Cada paso se cruza con las lecturas disponibles de GPU, huella, presión y aumento de swap. La tabla exportable identifica las tomas por orden, sin rutas ni prompts. Las lecturas periódicas del dispositivo se realizan en segundo plano, con una muestra inicial antes de invocar el motor.
+
+Se probaron secuencias interrumpidas, dos pasadas e intervalos con presiones diferentes y se contrastaron los cálculos con tres registros locales. No se midió aceleración de la inferencia. La pantalla bloqueada impidió verificar visualmente el nuevo desglose y el diálogo de exportación.

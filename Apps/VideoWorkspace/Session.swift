@@ -360,6 +360,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       let mask = try canvasMask(request)
       let clock = RunClock()
       clock.mark("prepare")
+      samples = [first]
+      try handle.write(contentsOf:Data("0,0,\(first.csv)\n".utf8))
       defer {
         clock.mark("end")
         do { try clock.save(to:dir) }
@@ -410,7 +412,10 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       timer = Task { @MainActor [weak self] in
         var red = 0, high = 0, invalid = 0
         while !Task.isCancelled, let self, self.running, self.folder == dir {
-          let s = Sample.read(self.samples.count, device: self.device)
+          try? await Task.sleep(nanoseconds:1_000_000_000)
+          guard !Task.isCancelled else { return }
+          let s = await Sample.background(self.samples.count,device:self.device)
+          guard !Task.isCancelled, self.running, self.folder == dir else { return }
           self.samples.append(s)
           let elapsed = clock.elapsed
           do { try handle.write(contentsOf: Data("\(elapsed),\(self.step),\(s.csv)\n".utf8)) }
@@ -421,7 +426,6 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
           if max(red, max(high, invalid)) >= 3 {
             self.stop("Cancelación por límite de memoria, presión o lectura inválida"); return
           }
-          try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
       }
       let code = await Task.detached(priority: .userInitiated) {

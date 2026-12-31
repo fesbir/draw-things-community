@@ -2178,79 +2178,22 @@ private final class LocalGenerationRunner {
   }
 
   private final class GenerationTimingTracker {
-    private enum SamplingPhase {
-      case firstPass
-      case secondPass
-    }
+    private let startTime = ProcessInfo.processInfo.systemUptime
+    private var timeline = SamplingTimeline()
 
-    private let startTime = Date()
-    private var lastNonSamplingSignpostTime = Date()
-    private var lastSamplingStepTime: Date?
-    private var currentSamplingPhase: SamplingPhase?
-    private(set) var samplingStepDurations: [TimeInterval] = []
-
-    func record(signpost: ImageGeneratorSignpost, signposts: Set<ImageGeneratorSignpost>) {
-      let now = Date()
+    func record(signpost: ImageGeneratorSignpost) {
+      let now = ProcessInfo.processInfo.systemUptime
       switch signpost {
-      case .sampling(let step):
-        guard let totalSteps = totalSamplingSteps(in: signposts, phase: .firstPass),
-          step < totalSteps
-        else {
-          currentSamplingPhase = nil
-          lastSamplingStepTime = nil
-          lastNonSamplingSignpostTime = now
-          return
-        }
-        recordSamplingStep(at: now, phase: .firstPass)
-      case .secondPassSampling(let step):
-        guard let totalSteps = totalSamplingSteps(in: signposts, phase: .secondPass),
-          step < totalSteps
-        else {
-          currentSamplingPhase = nil
-          lastSamplingStepTime = nil
-          lastNonSamplingSignpostTime = now
-          return
-        }
-        recordSamplingStep(at: now, phase: .secondPass)
-      default:
-        currentSamplingPhase = nil
-        lastSamplingStepTime = nil
-        lastNonSamplingSignpostTime = now
+      case .sampling(let index): timeline.mark(pass:1,index:index,at:now)
+      case .secondPassSampling(let index): timeline.mark(pass:2,index:index,at:now)
+      default: timeline.breakSequence()
       }
     }
 
     func summary() -> GenerationTimingSummary {
       GenerationTimingSummary(
-        totalGenerationDuration: Date().timeIntervalSince(startTime),
-        samplingStepDurations: samplingStepDurations)
-    }
-
-    private func recordSamplingStep(at time: Date, phase: SamplingPhase) {
-      let stepDuration: TimeInterval
-      if currentSamplingPhase == phase, let lastSamplingStepTime {
-        stepDuration = time.timeIntervalSince(lastSamplingStepTime)
-      } else {
-        currentSamplingPhase = phase
-        stepDuration = time.timeIntervalSince(lastNonSamplingSignpostTime)
-      }
-      samplingStepDurations.append(stepDuration)
-      lastSamplingStepTime = time
-    }
-
-    private func totalSamplingSteps(
-      in signposts: Set<ImageGeneratorSignpost>, phase: SamplingPhase
-    ) -> Int? {
-      for signpost in signposts {
-        switch (phase, signpost) {
-        case (.firstPass, .sampling(let steps)):
-          return steps
-        case (.secondPass, .secondPassSampling(let steps)):
-          return steps
-        default:
-          continue
-        }
-      }
-      return nil
+        totalGenerationDuration: ProcessInfo.processInfo.systemUptime - startTime,
+        samplingStepDurations: timeline.intervals)
     }
   }
 
@@ -2327,7 +2270,7 @@ private final class LocalGenerationRunner {
         let feedback:
           (ImageGeneratorSignpost, Set<ImageGeneratorSignpost>, Tensor<FloatType>?) ->
             Bool = { signpost, signposts, previewTensor in
-              timingTracker.record(signpost: signpost, signposts: signposts)
+              timingTracker.record(signpost: signpost)
               context.updateImageGeneration(
                 signpost: signpost, signposts: signposts, preview: previewTensor)
               let (elapsed, estimatedTotal) = GenerationEstimator.estimateUpToDateDuration(
@@ -2393,7 +2336,7 @@ private final class LocalGenerationRunner {
           feedback: { signpost, signposts, previewTensor in
             context.updateImageGeneration(
               signpost: signpost, signposts: signposts, preview: previewTensor)
-            timingTracker?.record(signpost: signpost, signposts: signposts)
+            timingTracker?.record(signpost: signpost)
             let (elapsed, estimatedTotal) = GenerationEstimator.estimateUpToDateDuration(
               from: GenerationEstimation.default, signpost: signpost, signposts: signposts)
             if estimatedTotal > 0 {

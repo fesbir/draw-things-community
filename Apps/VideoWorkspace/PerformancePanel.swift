@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import Charts
 import Metal
 import WorkspaceTelemetry
@@ -88,7 +89,9 @@ struct PerformancePanel: View {
       guard !session.running else { return }
       var index = 0
       while !Task.isCancelled {
-        recent.append(Sample.read(index,device:device))
+        let reading = await Sample.background(index,device:device)
+        guard !Task.isCancelled else { return }
+        recent.append(reading)
         if recent.count > 90 { recent.removeFirst() }
         index += 1
         try? await Task.sleep(nanoseconds:1_000_000_000)
@@ -126,6 +129,50 @@ struct PerformancePanel: View {
     }
   }
 
+  private func export() {
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.commaSeparatedText]
+    panel.nameFieldStringValue = "Intervalos.csv"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do {
+      try RunMetrics.csv(session.comparisons).write(to:url,atomically:true,encoding:.utf8)
+      errorMessage = ""
+    } catch { errorMessage = error.localizedDescription }
+  }
+
+  @ViewBuilder private func breakdown(_ item:RunMetrics) -> some View {
+    if !item.windows.isEmpty {
+      Divider()
+      Text(item.reconstructed ? "Intervalos del registro" : "Intervalos del motor").font(.headline)
+      LabeledContent("Total observado",value:number(item.intervals.reduce(0,+)," s"))
+      LabeledContent("Media/paso",value:number(item.measuredMean," s"))
+      LabeledContent("Mediana/paso",value:number(item.measuredMedian," s"))
+      if item.reconstructed {
+        Text("Estimación entre avisos de progreso. La media original puede incluir preparación.").foregroundStyle(.secondary).font(.caption)
+      }
+      Chart(Array(item.windows.enumerated()),id:\.offset) { i, window in
+        BarMark(x:.value("Orden",i+1),y:.value("Segundos",window.duration))
+          .foregroundStyle(window.pressureCount > 0 ? Color.orange : Color.blue)
+      }.frame(height:82)
+      DisclosureGroup("Por paso · \(item.windows.count)") {
+        Text("Naranja indica presión elevada durante alguna lectura. GPU y swap corresponden a todo el Mac.").font(.caption)
+        ForEach(Array(item.windows.enumerated()),id:\.offset) { _, w in
+          VStack(alignment:.leading,spacing:3) {
+            let title = w.pass == 0 ? "Paso \(w.step)" : "P\(w.pass) · Paso \(w.step)"
+            LabeledContent(title,value:number(w.duration," s")).bold()
+            LabeledContent("GPU media",value:number(w.gpu," %"))
+            LabeledContent("Pico huella",value:number(w.peakFootprint))
+            LabeledContent("Aumento swap",value:number(w.swapRise))
+            if w.pressureReadings > 0 {
+              LabeledContent("Presión alta",value:"\(w.pressureCount)/\(w.pressureReadings)")
+            }
+          }.font(.caption).padding(.vertical,4)
+          Divider()
+        }
+      }
+    }
+  }
+
   private var comparisons: some View {
     VStack(spacing:10) {
       Card("Comparar tomas","Selecciona una o varias carpetas con medidas.csv. Los tiempos del motor proceden de motor.log. Las mediciones se leen localmente.") {
@@ -139,21 +186,25 @@ struct PerformancePanel: View {
         if let folder = session.folder, !session.running {
           Button("Añadir toma actual") { load([folder]) }.well().disabled(loading)
         }
+        if session.comparisons.contains(where:{ !$0.windows.isEmpty }) {
+          Button("Exportar intervalos…") { export() }.well()
+            .help("CSV por orden de toma, sin nombres, rutas ni descripciones")
+        }
         if loading { ProgressView().controlSize(.small) }
         if !errorMessage.isEmpty { Text(errorMessage).font(.caption) }
       }
-      ForEach(session.comparisons) { item in
+      ForEach(Array(session.comparisons.enumerated()),id:\.element.id) { index,item in
         VStack(alignment:.leading,spacing:7) {
           HStack {
-            Text(item.name).lineLimit(1).truncationMode(.middle).bold()
+            Text("\(index+1) · \(item.name)").lineLimit(1).truncationMode(.middle).bold()
             Spacer()
             Button { session.comparisons.removeAll { $0.id == item.id } } label: {
               Image(systemName:"xmark.circle")
             }.buttonStyle(.plain).help("Quitar de la comparación")
           }
           LabeledContent("Motor",value:number(item.engine," s"))
-          LabeledContent("Media/paso",value:number(item.average," s"))
-          LabeledContent("Mediana/paso",value:number(item.median," s"))
+          LabeledContent("Media del log",value:number(item.average," s"))
+          LabeledContent("Mediana del log",value:number(item.median," s"))
           LabeledContent("GPU media",value:number(item.gpu," %"))
           if let ref = session.comparisons.first, item.id != ref.id,
              let base = ref.engine, base > 0, let value = item.engine {
@@ -166,7 +217,8 @@ struct PerformancePanel: View {
           LabeledContent("No libre máx.",value:number(item.peakNonfree))
           LabeledContent("Pico swap",value:number(item.peakSwap))
           LabeledContent("Presión máx.",value:pressure(item.pressure.flatMap { Int32(exactly:$0) }))
-          intervalView(item.intervals)
+          LabeledContent("Aumento swap",value:number(item.swapRise))
+          breakdown(item)
           Text("\(item.count) muestras · " + number(item.elapsed," s")).font(.caption).foregroundStyle(.secondary)
         }.padding(10).background(Color.white,in:RoundedRectangle(cornerRadius:10))
       }

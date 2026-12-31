@@ -647,10 +647,35 @@ import Metal
     precondition(legacy.count == 2 && legacy.gpu == 80 && legacy.peakMetal == nil)
     precondition(legacy.peakRSS == 2 && legacy.peakNonfree == 3 && legacy.pressure == 2)
     precondition(legacy.engine == 4.5 && legacy.average == 0.55 && legacy.median == 0.55)
+    precondition(summary.windows.map(\.pass) == [1,1,2] && summary.measuredMedian == 3)
+    precondition(summary.measuredMean == 3 && !summary.reconstructed)
+    let pilot = dir.appendingPathComponent("legacy")
+    try FileManager.default.createDirectory(at:pilot,withIntermediateDirectories:false)
+    try old.write(to:pilot.appendingPathComponent("medidas.csv"),atomically:true,encoding:.utf8)
+    let progress = "[0.0] \u{1b}[1A\u{1b}[KSampling... 1 / 2 [ ] 3 %\r[1.0] Sampling... 2 / 2 [ ] 50 %\n[4.0] Finishing... [ ] 90 %\n[9.0] Finishing... [ ] 100 %"
+    let logURL = pilot.appendingPathComponent("motor.log")
+    try progress.write(to:logURL,atomically:true,encoding:.utf8)
+    let recovered = try RunMetrics.read(pilot)
+    precondition(recovered.reconstructed && recovered.intervals == [1,3])
+    precondition(recovered.windows.map(\.gpu) == [70,90] && recovered.windows.map(\.pressureCount) == [0,1])
+    precondition(recovered.swapRise == 0 && recovered.measuredMedian == 2)
+    let export = RunMetrics.csv([summary,recovered])
+    precondition(!export.contains(dir.path) && !export.contains("legacy") && export.contains("2,log,,2,1.0,4.0,3.0,90.0,1,1,"))
+    for incomplete in [String(progress.prefix(47)),progress.replacingOccurrences(of:"2 / 2",with:"3 / 3"),
+      progress.replacingOccurrences(of:"[1.0]",with:"[5.0]")] {
+      try incomplete.write(to:logURL,atomically:true,encoding:.utf8)
+      let interrupted = try RunMetrics.read(pilot)
+      precondition(interrupted.intervals.isEmpty)
+    }
     print("Event timing, separate passes, current and legacy metrics OK")
+    var reports = [RunMetrics]()
     for path in CommandLine.arguments.dropFirst() {
       let measured = try RunMetrics.read(URL(fileURLWithPath:path))
-      print(measured.name,measured.count,measured.engine as Any,measured.average as Any,measured.gpu as Any)
+      reports.append(measured)
+      print(measured.name,measured.count,measured.engine as Any,measured.measuredMean as Any,measured.measuredMedian as Any,measured.windows.count)
+    }
+    if let path = ProcessInfo.processInfo.environment["INTERVAL_REPORT"] {
+      try RunMetrics.csv(reports).write(toFile:path,atomically:true,encoding:.utf8)
     }
     print("GPU %, Metal GB, footprint GB, RSS GB, swap GB, pressure, nonfree GB, compressed GB")
     print(sample.csv)
