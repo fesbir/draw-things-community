@@ -512,6 +512,26 @@ struct Workflow: Codable, Identifiable, Equatable {
 }
 
 extension Workflow {
+  mutating func setRefiner(_ file:String?) {
+    guard file != extras?.refinerModel else { return }
+    var settings = extras ?? EngineOptions()
+    settings.refinerModel = file
+    if file == nil {
+      settings.refinerStart = nil
+      adapterModes = nil
+    } else if settings.refinerStart == nil {
+      settings.refinerStart = 0.85
+    }
+    extras = settings == EngineOptions() ? nil : settings
+  }
+
+  mutating func setAdapterStage(_ stage:String,for file:String) {
+    guard adapterWeights(control:false)[file] != nil,
+      ["base","refiner","all"].contains(stage) else { return }
+    if adapterModes == nil { adapterModes = [:] }
+    adapterModes?[file] = stage
+  }
+
   func adapterWeights(control: Bool) -> [String:Double] {
     if control { return controls ?? [:] }
     var result = adapters ?? [:]

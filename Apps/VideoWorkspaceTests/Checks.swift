@@ -225,6 +225,35 @@ import Metal
       }
     }
     print("Image dimensions, aspect ratios, tiers and transposition OK")
+    do {
+      let refiner = AdapterStages(version:"sdxlRefiner",base:"sdxlBase",refiner:"sdxlRefiner")
+      precondition(refiner.preferred == "refiner" && refiner.accepts("all") && !refiner.accepts("base"))
+      let base = AdapterStages(version:"sdxlBase",base:"sdxlBase",refiner:"sdxlRefiner")
+      precondition(base.preferred == "base" && !base.accepts("refiner"))
+      precondition(AdapterStages(version:"v1",base:"kandinsky21",refiner:nil).compatible)
+      precondition(!AdapterStages(version:"v1",base:"sdxlBase",refiner:"sdxlRefiner").compatible)
+      precondition(AdapterStages(version:"v1",base:"v1",refiner:"v1").preferred == "all")
+      var draft = Workflow.emptyCanvas()
+      draft.select(Checkpoint(file:"base.ckpt",name:"Base",kind:"image"))
+      draft.updateAdapter(control:false,replacing:nil,with:"stage.ckpt")
+      draft.setRefiner("final.ckpt")
+      precondition(draft.extras?.refinerStart == 0.85)
+      draft.extras?.refinerStart = 0.625
+      draft.setAdapterStage("refiner",for:"stage.ckpt")
+      draft.setAdapterStage("bad",for:"stage.ckpt")
+      let json = try Preset.exportSettings(draft)
+      let next = try Preset.exchange(json)[0].applying(to:draft,checkpoint:draft.checkpoint)
+      let settings = try next.engineSettings()
+      precondition(settings["refinerModel"] as? String == "final.ckpt" && settings["refinerStart"] as? Double == 0.625)
+      precondition((settings["loras"] as? [[String:Any]])?.first?["mode"] as? String == "refiner")
+      draft.setRefiner(nil)
+      precondition(draft.extras == nil && draft.adapterModes == nil && draft.adapters?["stage.ckpt"] == 1)
+      draft.extras = EngineOptions(clipSkip:2)
+      draft.setRefiner("more.ckpt")
+      draft.setRefiner(nil)
+      precondition(draft.extras == EngineOptions(clipSkip:2))
+      print("Refiner stage selection, engine arguments and JSON round trip OK")
+    }
     var source = Workflow()
     source.prompt = "private text"
     source.image = dir.appendingPathComponent("private.png")

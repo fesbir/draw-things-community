@@ -16,9 +16,12 @@ def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_lin
     model = b.CreateString("sample.ckpt")
     prompt = b.CreateString("direct")
     name = b.CreateString("adapter.ckpt")
+    refiner = b.CreateString("refiner.ckpt") if seed == 1503 else None
     b.StartObject(3)
     b.PrependUOffsetTRelativeSlot(0, name, 0)
     b.PrependFloat32Slot(1, 0.0625, 0.6)
+    if refiner is not None:
+        b.PrependInt8Slot(2, 2, 0)
     adapter = b.EndObject()
     b.StartVector(4, 1, 4)
     b.PrependUOffsetTRelative(adapter)
@@ -71,6 +74,9 @@ def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_lin
     b.PrependInt8Slot(15, 2, 0)
     b.PrependBoolSlot(23, bool(image), True)
     b.PrependUOffsetTRelativeSlot(30, adapters, 0)
+    if refiner is not None:
+        b.PrependUOffsetTRelativeSlot(45, refiner, 0)
+        b.PrependFloat32Slot(55, 0.625, 0)
     if line:
         b.PrependUOffsetTRelativeSlot(98, prompt, 0)
     if frame is not None:
@@ -236,6 +242,11 @@ if __name__ == "__main__":
         assert all("promptEdits" not in entries[i] for i in (2, 1503))
         assert (flow["width"], flow["height"], flow["steps"], flow["sampler"]) == (512, 768, 8, 2)
         assert flow["adapters"] == {"adapter.ckpt": 0.0625}
+        assert flow["adapterModes"]["adapter.ckpt"] == "refiner"
+        assert flow["extras"]["refinerModel"] == "refiner.ckpt" and flow["extras"]["refinerStart"] == 0.625
+        assert entries[2]["flow"]["adapterModes"]["adapter.ckpt"] == "all"
+        assert "refinerModel" not in entries[2]["flow"]["extras"]
+        print("Native refiner, start and isolated LoRA stages OK")
         assert flow["image"] == entries[1503]["output"]
         assert archive["format"] == 6 and flow["depthImage"] not in (flow["image"], flow["maskImage"])
         assert "depthImage" not in entries[2]["flow"]

@@ -6444,6 +6444,13 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
     }
 
     public struct WorkspaceModel {
+      fileprivate var architecture:ModelVersion? = nil
+
+      public func canRefine(_ base:WorkspaceModel) -> Bool {
+        guard let architecture, let primary = base.architecture, file != base.file else { return false }
+        return ModelZoo.isCompatibleRefiner(primary,refinerVersion:architecture)
+      }
+
       public var modifier: String? = nil
       public var controlType: String? = nil
       public var defaultSide: Int = 512
@@ -6534,7 +6541,7 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
         default: textVideo = false
         }
         let fps = kind == "image" ? nil : spec.framesPerSecond ?? ModelZoo.framesPerSecondForModel(spec.file)
-        return WorkspaceModel(modifier:spec.modifier?.rawValue,defaultSide:Int(spec.defaultScale) * 64,videoFPS:fps,textVideo:textVideo,
+        return WorkspaceModel(architecture:spec.version,modifier:spec.modifier?.rawValue,defaultSide:Int(spec.defaultScale) * 64,videoFPS:fps,textVideo:textVideo,
           file:spec.file,name:spec.name,kind:kind,
           family:ModelZoo.humanReadableNameForVersion(spec.version),version:String(describing:spec.version),
           components:ModelDownloader.orderedSet(files),builtin:ModelZoo.isBuiltinModel(spec.file),prefix:spec.prefix)

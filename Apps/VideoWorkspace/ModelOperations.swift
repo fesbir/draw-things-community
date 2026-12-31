@@ -95,9 +95,44 @@ extension Session {
     browsing = true
   }
 
+  func refinement(_ request:Workflow) -> CatalogModel? {
+    guard request.models == flow.models, let file = request.extras?.refinerModel,
+      let base = models.first(where:{ !$0.isAdapter && $0.file == request.model })
+    else { return nil }
+    return models.first { $0.file == file && $0.canRefine(base) }
+  }
+
+  func stages(_ spec:CatalogModel,request:Workflow) -> AdapterStages? {
+    guard request.models == flow.models,
+      let base = models.first(where:{ !$0.isAdapter && $0.file == request.model }) else { return nil }
+    return AdapterStages(version:spec.version,base:base.version,refiner:refinement(request)?.version)
+  }
+
+  func adapterIssue(_ file:String,request:Workflow) -> String? {
+    guard let spec = models.first(where:{ $0.kind == "lora" && $0.file == file }),
+      let stages = stages(spec,request:request) else { return nil }
+    if !stages.compatible { return spec.name + " requiere " + spec.family + "." }
+    if request.extras?.refinerModel != nil && !stages.accepts(request.adapterModes?[file] ?? "all") {
+      return spec.name + " no es compatible con la etapa elegida."
+    }
+    return nil
+  }
+
   func referenceReport(_ request:Workflow) -> ReferenceReport {
     let count = request.activeMoods.count
     var report = ReferenceReport(count:count,modelDisabled:request.modelDisabled)
+    if !request.modelDisabled, request.models == flow.models {
+      if request.extras?.refinerModel != nil && refinement(request) == nil {
+        report.issue = "El refinador no es compatible con el modelo. Revísalo en Avanzado."
+        return report
+      }
+      for file in request.adapterWeights(control:false).keys.sorted() {
+        if let issue = adapterIssue(file,request:request) {
+          report.issue = issue
+          return report
+        }
+      }
+    }
     guard count > 0 || request.hasActiveControls else { return report }
     guard request.models == flow.models, let base = models.first(where:{ !$0.isAdapter && $0.file == request.model })
     else { report.uncertain = true; return report }

@@ -94,3 +94,27 @@ struct ReferenceReport {
       "El modelo no usa el tablero directamente. Elige otro modelo o añade una red de Control compatible."
   }
 }
+
+// LocalImageGenerator admits a v1 LoRA with Kandinsky 2.1. Samplers split
+// the remaining adapters by stage only when a separate refiner is present.
+struct AdapterStages {
+  var base:Bool
+  var refiner:Bool
+  init(version:String,base:String,refiner:String?) {
+    self.base = version == base || (base == "kandinsky21" && version == "v1")
+    self.refiner = version == refiner
+  }
+  var compatible:Bool { base || refiner }
+  var automaticLabel:String {
+    if !compatible { return "Ninguna etapa compatible" }
+    return base && refiner ? "Base y refinador" : base ? "Solo modelo base" : "Solo refinador"
+  }
+  var preferred:String { base && refiner ? "all" : refiner ? "refiner" : "base" }
+  func accepts(_ stage:String) -> Bool {
+    switch stage {
+    case "base": return base
+    case "refiner": return refiner
+    default: return compatible
+    }
+  }
+}

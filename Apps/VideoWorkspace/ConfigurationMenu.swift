@@ -227,6 +227,15 @@ struct ConfigurationMenu: View {
       if let w = try? item.applying(to:session.flow,checkpoint:model,includeNegative:includeNegative) {
         Text("\(String(w.width)) × \(String(w.height))  ·  \(w.steps) pasos")
         if w.mode != .still { Text("\(w.frames) cuadros  ·  \(w.mode.rawValue)") }
+        if let file = w.extras?.refinerModel {
+          let name = session.refinement(w)?.name ?? file
+          Text("Refinador · " + name).font(.caption).textSelection(.enabled)
+          Text("Inicio  " + (w.extras?.refinerStart ?? 0.85).formatted(.percent))
+          if session.refinement(w) == nil {
+            Text("Refinador incompatible o fuera del catálogo. Revísalo en Avanzado.")
+              .foregroundStyle(.orange).font(.caption)
+          }
+        }
         if let sampler = w.sampler { Text(Workflow.samplers[sampler]) }
         if let guidance = w.guidance { Text("Guía  \(guidance.formatted())") }
         if let shift = w.shift { Text("Desplazamiento  \(shift.formatted())") }
@@ -237,6 +246,15 @@ struct ConfigurationMenu: View {
         ForEach(w.adapterWeights(control:false).keys.sorted(),id:\.self) { file in
           Text("LoRA · \(file) · \((w.adapterWeights(control:false)[file] ?? 0).formatted())")
             .font(.caption).textSelection(.enabled)
+          if let issue = session.adapterIssue(file,request:w) {
+            Text(issue).font(.caption).foregroundStyle(.orange)
+          } else if w.extras?.refinerModel != nil {
+            let stage = w.adapterModes?[file] ?? "all"
+            let lora = session.models.first { $0.kind == "lora" && $0.file == file }
+            let label = lora.flatMap { session.stages($0,request:w)?.automaticLabel }
+            Text(stage == "all" ? label ?? "Auto" : stage == "base" ? "Solo modelo base" : "Solo refinador")
+              .font(.caption).foregroundStyle(.secondary)
+          }
         }
         ForEach((w.controls ?? [:]).keys.sorted(),id:\.self) { file in
           Text("Control · \(file) · \((w.controls?[file] ?? 0).formatted())")

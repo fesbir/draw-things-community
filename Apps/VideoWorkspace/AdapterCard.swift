@@ -77,6 +77,8 @@ struct AdapterCard: View {
           }.padding(.horizontal,8).padding(.bottom,5)
           if control {
             ControlEditor(session:session,file:file)
+          } else {
+            AdapterStagePicker(session:session,file:file)
           }
         }
       }
@@ -147,7 +149,7 @@ private struct AdapterPicker: View {
       let local = session.components.bytes[file] != nil
       let turbo = file == Workflow.turboFile
       let matches: Bool? = turbo ? session.flow.checkpoint.kind == "ref2va" :
-        spec.map { $0.version == base }
+        spec.flatMap { control ? ($0.version == base) : session.stages($0,request:session.flow)?.compatible }
       guard !compatible || matches == true else { return }
       let name = spec?.name ?? file.replacingOccurrences(of:"_lora_f16.ckpt",with:"")
       let family = (spec?.family ?? (turbo ? "MiniMax H3" : "Sin metadatos"))
@@ -181,6 +183,11 @@ private struct AdapterPicker: View {
   private func select(_ file: String?) {
     open = false
     session.flow.updateAdapter(control:control,replacing:current,with:file)
+    if !control, let file, file != current, session.flow.extras?.refinerModel != nil,
+      let spec = session.models.first(where:{ $0.file == file && $0.kind == "lora" }),
+      let stages = session.stages(spec,request:session.flow) {
+      session.flow.setAdapterStage(stages.preferred,for:file)
+    }
   }
 
   private func row(_ title: String, symbol: String, selected: Bool = false, action: @escaping () -> Void) -> some View {

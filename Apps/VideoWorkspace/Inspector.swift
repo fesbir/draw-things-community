@@ -246,6 +246,7 @@ extension Workspace {
 
   var advanced: some View {
     Group {
+      if !flow.modelDisabled { RefinerCard(session:session) }
       AdvancedOutput(session:session)
       ServiceCard(session:session)
       EmbeddingCard(session:session,negative:$negative)
