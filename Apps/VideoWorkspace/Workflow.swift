@@ -39,6 +39,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var frames = 56
   var steps = 8
   var seed = 1503
+  var repetitions: Int?
   var turbo = true
   var soundtrack = true
   // Optional additions keep previously saved workflows decodable.
@@ -114,7 +115,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var fixedStrength: Bool { mode == .motion || mode == .joint || mode == .voice }
   var model: String { checkpoint.file }
   var ready: Bool {
-    guard effectsValid, checkpoint.modes.contains(mode), !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+    guard (1...32).contains(repetitions ?? 1), effectsValid, checkpoint.modes.contains(mode), !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       (0...2147483647).contains(seed), (1...100).contains(steps),
       [width,height].allSatisfy({ (128...2048).contains($0) && $0 % 64 == 0 }) else { return false }
     guard (0...1).contains(strength ?? 1), (0...30).contains(guidance ?? 1),
@@ -126,6 +127,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     return mode != .voice || audio != nil
   }
   mutating func select(_ next: Checkpoint) {
+    repetitions = nil
     guidance = nil
     sampler = nil
     strength = nil

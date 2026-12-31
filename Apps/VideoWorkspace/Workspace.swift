@@ -33,6 +33,12 @@ struct Workspace: View {
   @ViewState var right = 0
   @ViewState var showLeft = true
   @ViewState var negative = false
+  @ViewState var editorHeight: CGFloat = 106
+  @GestureState var resizing: CGFloat = 0
+  @ViewState var styles = false
+  @ViewState var batchConfirmation = false
+  @ViewState var brushOptions = false
+  @ViewState var textHistory = PromptHistory(PromptPair(positive:"",negative:""))
   @ViewState var tools = false
   @ViewState var draft: Workflow.Stroke?
   @ViewState var brush = BrushMode.move

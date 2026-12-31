@@ -7,7 +7,7 @@ enum BrushMode: Int {
 
 extension Workspace {
   var drawing: Bool {
-    tools && brush != .move && !session.showingResult && !session.running &&
+    tools && brushOptions && !compact && brush != .move && !session.showingResult && !session.running &&
       (!brush.maskPlane || flow.mode == .still)
   }
 
@@ -96,9 +96,6 @@ extension Workspace {
             session.record(action:"Limpieza")
           }.disabled(flow.strokes?.isEmpty != false)
         } label: { Image(systemName:"ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
-      }
-      if session.history.entries.count > 1 {
-        HistorySlider(session:session)
       }
     }.padding(.horizontal,14).padding(.vertical,5).disabled(session.running)
   }

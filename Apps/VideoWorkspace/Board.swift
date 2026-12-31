@@ -139,66 +139,6 @@ extension Workspace {
     }
   }
 
-  var promptPanel: some View {
-    VStack(spacing:0) {
-      HStack(spacing:4) {
-        icon("eraser","Limpiar referencias del lienzo") { session.setImage(nil) }.disabled(!flow.hasReference)
-        icon("paperclip","Abrir imagen") { importPhoto() }
-        icon("doc.on.clipboard","Pegar imagen") { pastePhoto() }
-        Picker("Herramientas",selection:$tools) {
-          Text("Texto").tag(false)
-          Text("Lienzo").tag(true)
-        }.pickerStyle(.segmented).labelsHidden().frame(maxWidth:190)
-        Spacer(minLength:0)
-        icon(compact ? "chevron.up" : "chevron.down","Contraer o ampliar") { compact.toggle() }
-      }.padding(.horizontal,12).frame(height:43).disabled(session.running)
-      if !compact {
-        Divider()
-        if tools {
-          brushStrip
-        } else {
-          HStack(spacing:4) {
-            Menu(negative ? "Negativa" : "Positiva") {
-              Button("Descripción positiva") { negative = false }
-              Button("Descripción negativa") { negative = true }
-              Button("Importar texto…") {
-                if let url = choose("Guion",[.plainText]) {
-                  do {
-                    let text = try String(contentsOf:url,encoding:.utf8)
-                    if negative { session.flow.negative = text } else { session.flow.prompt = text }
-                  } catch { session.status = error.localizedDescription }
-                }
-              }
-            }.menuStyle(.borderlessButton).fixedSize().font(.caption)
-            TextEditor(text:negative ? $session.flow.negative : $session.flow.prompt)
-              .id(negative).scrollContentBackground(.hidden).frame(height:45)
-              .accessibilityLabel(negative ? "Descripción negativa" : "Descripción positiva")
-              .overlay(alignment:.topLeading) {
-                if (negative ? flow.negative : flow.prompt).isEmpty {
-                  Text(negative ? "Qué evitar…" : "Describe la escena…").foregroundStyle(.tertiary).padding(.leading,5).allowsHitTesting(false)
-                }
-              }
-          }.padding(.horizontal,12).padding(.vertical,6).disabled(session.running)
-        }
-      }
-      HStack {
-        Text(session.status).font(.caption).lineLimit(2).help(session.status)
-        Spacer()
-        if session.output != nil {
-          Button(session.showingResult ? "Referencia" : "Resultado") { session.showingResult.toggle() }
-        }
-        if session.running {
-          Button("Cancelar",role:.destructive) { session.stop() }.disabled(session.status == "Montando audio")
-        } else {
-          Button { session.showingResult = false; session.start() } label: {
-            Label(flow.mode == .still ? "Generar imagen" : "Generar video",systemImage:"sparkles")
-          }.buttonStyle(.borderedProminent).tint(coral).disabled(session.analyzing || !flow.ready || !session.installed.contains(flow.checkpoint) || !session.missingComponents.isEmpty)
-        }
-      }.padding(.horizontal,14).frame(height:40)
-    }.padding(.bottom,3).background(.white,in:RoundedRectangle(cornerRadius:24))
-      .shadow(color:.black.opacity(0.13),radius:10,y:4)
-  }
-
   var canvas: some View {
     VStack(spacing:0) {
       projectBar.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,15).padding(.top,15)
@@ -229,7 +169,15 @@ extension Workspace {
         catch { session.status = "No se pudo abrir la máscara" }
       }
     }
-    .onChange(of: session.flow.id) { _ in draft = nil; brush = .move }
+    .onChange(of: session.flow.id) { _ in
+      draft = nil
+      brush = .move
+      textHistory = PromptHistory(flow.texts)
+      negative = !flow.negative.isEmpty
+    }
+    .onChange(of: flow.negative) { text in if !text.isEmpty { negative = true } }
+    .onChange(of: tools) { _ in draft = nil; brushOptions = false; textHistory.append(flow.texts) }
+    .onChange(of: compact) { _ in draft = nil; textHistory.append(flow.texts) }
     .onChange(of: session.flow.mode) { _ in draft = nil; brush = .move }
     .onChange(of: session.flow.image) { url in
       session.image = url.flatMap { NSImage(contentsOf: $0) }

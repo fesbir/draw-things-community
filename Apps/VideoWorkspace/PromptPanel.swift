@@ -1,0 +1,153 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension Workspace {
+  private func modeButton(_ canvas:Bool) -> some View {
+    let title = canvas ? "Herramientas de lienzo" : "Editor de prompts"
+    return Button { tools = canvas; compact = false } label: {
+      HStack(spacing:3) {
+        Image(systemName:canvas ? "paintpalette" : "textformat")
+        if tools == canvas { Text(title).lineLimit(1).minimumScaleFactor(0.78) }
+      }.font(.system(size:10,weight:.semibold)).padding(.horizontal,6).frame(height:20)
+        .background(tools == canvas ? Color.white : .clear,in:Capsule())
+    }.buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(tools == canvas ? .isSelected : [])
+  }
+
+  private var editorHeader: some View {
+    HStack(spacing:4) {
+      if tools {
+        icon("eraser","Limpiar referencias del lienzo") { session.setImage(nil) }.disabled(!flow.hasReference)
+        icon("paintbrush","Herramientas de dibujo") {
+          brushOptions.toggle()
+          if brushOptions && brush == .move { brush = .paint; session.showingResult = false }
+        }.foregroundStyle(brushOptions ? coral : .primary)
+        icon("square.stack.3d.up","Mostrar capas") { right = 1; session.monitoring = true }
+      } else {
+        Button { negative.toggle() } label: {
+          HStack(spacing:5) {
+            Image(systemName:"text.badge.minus").frame(width:30,height:24)
+              .overlay(Capsule().stroke(.black.opacity(0.13)))
+            Text(negative ? "Ocultar negativo" : flow.negative.isEmpty ? "Agregar prompt negativo" : "Mostrar negativo")
+              .font(.system(size:11)).lineLimit(1).foregroundStyle(.secondary)
+          }.contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(negative ? "Ocultar descripción negativa" : "Mostrar descripción negativa")
+      }
+      Spacer(minLength:0)
+      HStack(spacing:1) { modeButton(false); modeButton(true) }
+        .padding(2).background(.black.opacity(0.045),in:Capsule()).layoutPriority(1)
+      icon(compact ? "eye.slash" : "eye","Contraer o ampliar") { compact.toggle() }
+        .overlay(Circle().stroke(.black.opacity(0.13)).allowsHitTesting(false))
+    }.padding(.horizontal,12).padding(.top,6).frame(height:43)
+      .overlay(alignment:.top) {
+        if !compact && !tools {
+          Capsule().fill(.black.opacity(0.14)).frame(width:28,height:4)
+            .padding(.horizontal,22).padding(.vertical,5).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance:2).updating($resizing) { value,delta,_ in
+              delta = -value.translation.height
+            }.onEnded { value in editorHeight = min(280,max(52,editorHeight-value.translation.height)) })
+            .onTapGesture(count:2) { editorHeight = 106 }
+            .help("Arrastra para cambiar la altura. Doble clic para restablecer.")
+        }
+      }
+  }
+
+  private func loadPrompt(_ minus:Bool) {
+    guard let url = choose("Importar descripción",[.plainText]) else { return }
+    do {
+      let value = try String(contentsOf:url,encoding:.utf8)
+      if minus { session.flow.negative = value; negative = true } else { session.flow.prompt = value }
+    } catch { session.status = error.localizedDescription }
+  }
+
+  private var textActions: some View {
+    HStack(spacing:5) {
+      icon("scroll","Estilos de prompt") { styles = true }
+        .popover(isPresented:$styles,arrowEdge:.top) { StyleLibrary(texts:$session.flow.texts,shown:$styles) }
+      Menu {
+        Button("Importar descripción positiva…") { loadPrompt(false) }
+        Button("Importar descripción negativa…") { loadPrompt(true) }
+        Divider()
+        Button("Intercambiar descripciones") {
+          session.flow.texts = PromptPair(positive:flow.negative,negative:flow.prompt)
+          negative = true
+        }.disabled(flow.texts.empty)
+        Button("Guardar descripciones en historial") { session.record(action:"Descripciones") }
+        Button("Vaciar texto negativo") { session.flow.negative = "" }.disabled(flow.negative.isEmpty)
+        Button("Vaciar ambos textos") { session.flow.texts = PromptPair(positive:"",negative:"") }.disabled(flow.texts.empty)
+      } label: { Image(systemName:"text.badge.plus").frame(width:26,height:27) }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Opciones de texto")
+      icon("paperclip","Abrir imagen") { importPhoto() }
+      icon("doc.on.clipboard","Pegar imagen") { pastePhoto() }
+    }.buttonStyle(.plain)
+  }
+
+  private var generateControls: some View {
+    let count = flow.repetitions ?? 1
+    let label = flow.mode == .still ? "Generar imagen" : "Generar video"
+    return HStack(spacing:0) {
+      Button {
+        if count > 1 { batchConfirmation = true }
+        else { session.start() }
+      } label: {
+        Image(systemName:"sparkles").frame(width:35,height:30).contentShape(Rectangle())
+      }.buttonStyle(.plain).disabled(!session.canStart).accessibilityLabel(label).help(label)
+      Divider().frame(height:30)
+      Stepper(value:Binding(get:{ count },set:{ session.flow.repetitions = $0 == 1 ? nil : $0 }),in:1...32) {
+        Text("\(count)").monospacedDigit().frame(width:18)
+      }.controlSize(.small).padding(.horizontal,6).fixedSize()
+        .accessibilityLabel("Cantidad de tomas").help("Tomas consecutivas con semillas sucesivas")
+    }.foregroundStyle(session.canStart ? Color.white : .secondary)
+      .background(session.canStart ? coral : Color.black.opacity(0.075),in:Capsule())
+      .alert("Confirmar lote",isPresented:$batchConfirmation) {
+        Button("Cancelar",role:.cancel) {}
+        Button("Generar \(count) tomas") { session.start() }
+      } message: {
+        Text("Se generarán \(count) \(flow.mode == .still ? "imágenes" : "videos") en serie empezando por la semilla \(flow.seed). Cada toma se guardará por separado.")
+      }
+  }
+
+  private var actionRow: some View {
+    HStack(spacing:5) {
+      if session.running {
+        ProgressView().controlSize(.small)
+        if session.batchTotal > 1 { Text("\(session.batchIndex)/\(session.batchTotal)").monospacedDigit() }
+      } else if !tools && !compact { textActions }
+      if session.running || tools || compact {
+        Text(session.status).font(.caption).lineLimit(2).help(session.status).minimumScaleFactor(0.8)
+      }
+      Spacer(minLength:0)
+      if session.running {
+        Button("Cancelar",role:.destructive) { session.stop() }.disabled(session.status == "Montando audio")
+      } else {
+        if session.output != nil {
+          Button { session.showingResult.toggle() } label: {
+            Image(systemName:session.showingResult ? "photo" : "sparkles.rectangle.stack")
+          }.buttonStyle(.plain).help(session.showingResult ? "Referencia" : "Resultado")
+        }
+        generateControls
+      }
+    }.padding(.horizontal,12).frame(height:44).padding(.bottom,5)
+  }
+
+  var promptPanel: some View {
+    VStack(spacing:0) {
+      editorHeader.disabled(session.running)
+      if !compact {
+        if tools {
+          Divider()
+          if brushOptions { brushStrip }
+          HistorySlider(session:session).disabled(session.running)
+        } else {
+          PromptEditor(session:session,negative:$negative,height:min(280,max(negative ? 96 : 52,editorHeight+resizing)),
+            history:$textHistory).id(flow.id).disabled(session.running)
+        }
+      }
+      if !session.running && !tools && !compact && session.status != "Listo" {
+        Text(session.status).font(.caption).lineLimit(2).help(session.status).padding(.horizontal,12)
+      }
+      actionRow
+    }.background(.white,in:RoundedRectangle(cornerRadius:24))
+      .overlay(RoundedRectangle(cornerRadius:24).stroke(.black.opacity(0.055)).allowsHitTesting(false))
+      .shadow(color:.black.opacity(0.13),radius:10,y:4)
+  }
+}

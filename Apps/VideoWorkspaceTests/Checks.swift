@@ -13,6 +13,35 @@ import Metal
     flow.image = dir.appendingPathComponent("picture 1.png")
     flow.audio = dir.appendingPathComponent("voice.wav")
     flow.video = dir.appendingPathComponent("movement.mov")
+    let original = PromptPair(positive:"mountains",negative:"fog")
+    let styled = PromptStyle.presets[0].apply(to:original)
+    precondition(styled.positive.contains("mountains") && styled.negative.contains("fog"))
+    var timeline = PromptHistory(original)
+    timeline.append(styled)
+    timeline.append(styled)
+    precondition(timeline.index == 1 && timeline.items.count == 2)
+    let previous = timeline.move(0)
+    precondition(previous == original && timeline.move(1) == styled)
+    _ = timeline.move(0)
+    timeline.append(PromptPair(positive:"clouds",negative:""))
+    precondition(timeline.items.count == 2 && timeline.items.last?.positive == "clouds")
+    var series = flow
+    series.repetitions = 3
+    series.seed = 2147483646
+    var batch = BatchPlan(series)!
+    var seeds = [Int]()
+    while let item = batch.next() {
+      seeds.append(item.seed)
+      precondition(item.repetitions == nil && item.id == series.id && item.audio == series.audio)
+    }
+    precondition(seeds == [2147483646,2147483647,0] && series.seed == 2147483646)
+    var interrupted = BatchPlan(series)!
+    _ = interrupted.next()
+    interrupted.cancel()
+    precondition(interrupted.next() == nil && interrupted.dispatched == 1)
+    series.repetitions = 33
+    precondition(BatchPlan(series) == nil && !series.ready)
+    print("Style templates, prompt undo/redo and branching, batch seed wrap and cancellation OK")
     let adapter = dir.appendingPathComponent("minimax_h3_ref2v_turbo_8step_v1.1_768p_bf16_externa_lora_f16.ckpt")
     for url in [flow.image!, flow.audio!, flow.video!, adapter, dir.appendingPathComponent(flow.model)] {
       try Data([0]).write(to: url)

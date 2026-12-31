@@ -165,6 +165,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   @Published var saved: [Workflow] = []
   let analysisDownloads = ModelOperations()
   @Published var analyzing = false
+  @Published var batchIndex = 0
+  @Published var batchTotal = 1
   @Published var running = false
   @Published var status = "Listo"
   @Published var samples: [Sample] = []
@@ -246,22 +248,39 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     return missing
   }
 
-  func start() {
-    guard !running, !analyzing, installed.contains(flow.checkpoint), flow.ready, missingComponents.isEmpty else { return }
-    running = true
-    stopped = false
-    output = nil
-    folder = nil
-    step = 0
-    samples = []
-    intervals = []
-    lastMark = nil
-    status = "Preparando"
-    let request = flow
-    Task { await run(request) }
+  var canStart: Bool {
+    !running && !analyzing && installed.contains(flow.checkpoint) && flow.ready && missingComponents.isEmpty
   }
 
-  private func run(_ request: Workflow) async {
+  func start() {
+    guard canStart, var plan = BatchPlan(flow) else { return }
+    guard record(action:"Antes de generar") else { return }
+    running = true
+    stopped = false
+    batchTotal = plan.count
+    batchIndex = 0
+    Task { @MainActor in
+      defer { running = false }
+      while !stopped, let request = plan.next() {
+        batchIndex = plan.dispatched
+        flow = request
+        showingResult = false
+        output = nil
+        folder = nil
+        step = 0
+        samples = []
+        intervals = []
+        lastMark = nil
+        status = "Preparando"
+        let success = await run(request)
+        if !success || stopped { plan.cancel(); break }
+      }
+      if stopped && status == "Cancelando…" { status = "Cancelado" }
+      if batchTotal > 1 { status = "Lote \(batchIndex)/\(batchTotal) · " + status }
+    }
+  }
+
+  private func run(_ request: Workflow) async -> Bool {
     let fm = FileManager.default
     let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
       reason: "Generación local")
@@ -269,7 +288,6 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       ProcessInfo.processInfo.endActivity(activity)
       timer?.cancel()
       context = nil
-      running = false
     }
     do {
       let dir = fm.urls(for: .moviesDirectory, in: .userDomainMask)[0]
@@ -285,7 +303,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       let args = try input.arguments(output: url)
       let first = Sample.read(0, device: device)
       guard let pressure = first.pressure, [1, 2].contains(pressure), first.footprint != nil else {
-        status = "Presión alta o lectura de memoria no disponible"; return
+        status = "Presión alta o lectura de memoria no disponible"; return false
       }
       try fm.createDirectory(at: dir, withIntermediateDirectories: true)
       folder = dir
@@ -347,16 +365,16 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
         DrawThingsCLI.run(arguments: args, context: ctx)
       }.value
       timer?.cancel()
-      if stopped { if status == "Cancelando…" { status = "Cancelado" }; return }
+      if stopped { if status == "Cancelando…" { status = "Cancelado" }; return false }
       guard code == 0, fm.fileExists(atPath: url.path) else {
-        status = "El motor devolvió \(code). Revisa motor.log"; return
+        status = "El motor devolvió \(code). Revisa motor.log"; return false
       }
       output = url
       if request.mode != .still, request.soundtrack, let audio = request.audio {
         status = "Montando audio"
         output = try await replaceSound(url, with: audio, in: dir)
       }
-      guard record(output) else { return }
+      guard record(output) else { return false }
       status = request.mode == .still ? "Imagen lista" : "Video listo"
       if let destination, let final = output {
         do {
@@ -364,10 +382,12 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
             try copyFinalMedia(final,to:destination)
           }.value
           status += " · Copia guardada"
-        } catch { status += " · Falló la copia. " + error.localizedDescription }
+        } catch { status += " · Falló la copia. " + error.localizedDescription; return false }
       }
+      return true
     } catch {
       status = (output == nil ? "" : "Toma guardada. Falló el montaje. ") + error.localizedDescription
+      return false
     }
   }
 }

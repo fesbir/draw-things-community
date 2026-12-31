@@ -23,7 +23,7 @@ El primer build necesita Internet para resolver paquetes. La generación solicit
 ## Verificación sin descargar modelos
 
 ```sh
-swiftc Apps/VideoWorkspace/{Workflow,Performance,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
+swiftc Apps/VideoWorkspace/{Workflow,PromptTools,Performance,Layers,History,ProjectArchive,ModelFiles}.swift Apps/VideoWorkspaceTests/Checks.swift -o /tmp/VideoWorkspaceChecks
 /tmp/VideoWorkspaceChecks
 ```
 
@@ -93,3 +93,11 @@ En Avanzado o Todos, Amplificador utiliza el catálogo UpscalerZoo. El tamaño f
 Conservar original después de reparación se aplica a imágenes fijas. La expansión puede ser negativa para reducir la zona de transición. Las tarjetas de mosaicos permiten usar los valores del modelo o fijar por separado ancho, alto y solapamiento para la difusión y la decodificación. Los tamaños se envían en píxeles, en múltiplos de 64. El ajuste de mosaicos no implica una mejora medida del rendimiento.
 
 Guardar medios generados en es una preferencia local de la aplicación. Cuando se elige una carpeta, se conserva la toma de trabajo y se copia el PNG o MP4 final con un identificador único. La carpeta adicional no recibe los registros, el flujo ni la tabla de medidas. Esta preferencia no viaja en los proyectos.
+
+## Editor y lotes
+
+El tirador superior ajusta la altura del editor. Un doble clic restablece la altura. Ocultar el campo negativo conserva su contenido. El historial de texto agrupa las ediciones tras 400 ms de pausa y mantiene hasta 100 pares de descripciones durante la sesión de edición. Opciones de texto permite guardar el par en el historial del proyecto. En Herramientas de lienzo las flechas y el deslizador recorren las versiones del proyecto.
+
+El selector de estilos ofrece ocho plantillas propias y permite guardar otras en las preferencias locales. El marcador {prompt} inserta el contenido previo del campo correspondiente. Sin marcador se reemplaza el campo. Los estilos pueden contener información privada. No se incluyen en el repositorio ni se exportan como biblioteca con un proyecto.
+
+La cantidad de tomas se guarda en el flujo y admite de 1 a 32. Al solicitar varias se pide confirmación. Cada toma recibe la semilla anterior más uno, volviendo a cero tras 2147483647. Se procesa una toma por vez y se guardan sus mediciones y resultado por separado. Un fallo o una cancelación detiene el lote. Las tomas individuales no heredan la cantidad del lote. La prueba automática cubre el plan de semillas, los límites y la cancelación del plan, sin inferencia.

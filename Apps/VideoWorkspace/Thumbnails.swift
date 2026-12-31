@@ -98,35 +98,11 @@ extension Workspace {
 
 struct HistorySlider: View {
   @ObservedObject var session: Session
-  @ViewState private var preview: Revision?
-
   var body: some View {
     let items = Array(session.history.entries.reversed())
-    let index = items.firstIndex { $0.id == (preview?.id ?? session.currentRevision) } ?? max(0,items.count-1)
-    HStack(spacing:8) {
-      Image(systemName:"clock.arrow.circlepath").font(.caption)
-      Slider(value:Binding(get:{ Double(index) },set:{ raw in
-        let next = Int(raw.rounded())
-        if items.indices.contains(next) { preview = items[next] }
-      }),in:0...Double(max(1,items.count-1)),onEditingChanged:{ changing in
-        if !changing, let target = preview {
-          preview = nil
-          session.open(target)
-        }
-      }).accessibilityLabel("Recorrer historial")
-        .accessibilityAdjustableAction { direction in
-          let target = index + (direction == .increment ? 1 : -1)
-          if items.indices.contains(target) { session.open(items[target]) }
-        }
-      Text("\(index+1)/\(items.count)").font(.caption).monospacedDigit()
-    }.overlay(alignment:.bottom) {
-      if let preview {
-        VStack {
-          RevisionThumbnail(entry:preview).frame(width:110,height:95)
-          Text(preview.title).font(.caption)
-        }.padding(8).background(.regularMaterial,in:RoundedRectangle(cornerRadius:12))
-          .shadow(radius:5).offset(y:-32).allowsHitTesting(false)
-      }
-    }
+    let index = items.firstIndex { $0.id == session.currentRevision } ?? max(0,items.count-1)
+    Timeline(index:index,count:items.count,title:"Recorrer historial",move:{ target in
+      if items.indices.contains(target) { session.open(items[target]) }
+    },thumbnail:{ items.indices.contains($0) ? items[$0] : nil })
   }
 }
