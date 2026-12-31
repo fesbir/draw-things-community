@@ -58,18 +58,14 @@ extension Workspace {
     if let url = choose("Imagen",[.image]) { session.setImage(url) }
   }
   var projectBar: some View {
-    HStack(spacing: 5) {
-      Menu {
-        Button("Proyectos") { section = 0; panels.open(.inspector) }
-        Button("Guardar flujo") { session.save() }
-        Divider()
-        ForEach(availableProjects) { item in Button(item.name) { openProject(item) } }
-      } label: { Text(flow.name).font(.system(size: 14,weight:.semibold)).lineLimit(1) }
-        .menuStyle(.borderlessButton).frame(minWidth:42,maxWidth:135)
+    HStack(spacing: 2) {
+      Menu { titleActions } label: {
+        Text(flow.name).font(.system(size:14,weight:.medium)).lineLimit(1).truncationMode(.middle)
+      }.menuStyle(.borderlessButton).frame(minWidth:42,maxWidth:145).padding(.leading,4).help(flow.name)
       Divider()
       icon("doc","Nuevo proyecto") { newProject() }
-      icon("folder.badge.plus","Abrir imagen") { importPhoto() }
-      importMenu
+      icon("rectangle.portrait.and.arrow.right","Abrir imagen") { importPhoto() }
+      importMenu.frame(width:16)
       ShareComposition {
         if session.showingResult, session.player != nil, let url = session.output { return url }
         do {
@@ -77,8 +73,13 @@ extension Workspace {
           return image
         } catch { session.status = error.localizedDescription; return nil }
       }.frame(width:26,height:27).disabled(!canExport && !(session.showingResult && session.player != nil))
-      icon("square.and.arrow.down","Exportar composición PNG") { exportPhoto() }.disabled(!canExport)
-      saveMenu.disabled(!canExport)
+      Button { exportPhoto() } label: {
+        Image(systemName:"folder").font(.system(size:14))
+          .overlay { Image(systemName:"arrow.down").font(.system(size:7,weight:.bold)).offset(y:1) }
+          .frame(width:26,height:27).contentShape(Rectangle())
+      }.buttonStyle(.plain).help("Exportar composición PNG").accessibilityLabel("Exportar composición PNG")
+        .disabled(!canExport)
+      saveMenu.frame(width:16).disabled(!canExport)
       Divider()
       icon(panels.showsInspector ? "arrow.left.to.line" : "arrow.right.to.line","Mostrar u ocultar configuraciones") { panels.toggle(.inspector) }
     }.disabled(session.running).frame(height:40).padding(.horizontal,10)

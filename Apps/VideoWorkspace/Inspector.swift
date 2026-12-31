@@ -85,6 +85,7 @@ extension Workspace {
 
   func newProject() {
     var next = Workflow.emptyCanvas()
+    next.assignUntitledName(excluding:Set(session.localProjects.map(\.name)))
     next.models = flow.models
     next.select(flow.checkpoint)
     switchProject(next)

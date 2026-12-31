@@ -100,6 +100,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     if item.id == flow.id {
       guard record(action:"Antes de eliminar") else { return }
       var next = Workflow.emptyCanvas()
+      next.assignUntitledName(excluding:Set(localProjects.map(\.name)))
       next.models = flow.models
       next.select(flow.checkpoint)
       restore(next)
@@ -310,6 +311,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     } else if let path = Bundle.main.object(forInfoDictionaryKey: "WorkspaceModels") as? String {
       flow.models = URL(fileURLWithPath: NSString(string: path).expandingTildeInPath)
     }
+    flow.assignUntitledName(excluding:Set((versions.map(\.flow.name) + saved.map(\.name))))
     reload(flow.models)
     prepareInitialRevision()
   }

@@ -200,3 +200,21 @@ struct RevisionStore {
     return (entries.sorted { $0.date > $1.date },failed)
   }
 }
+
+// Distinguish legacy projects with equal names without rewriting saved revisions.
+struct ProjectLabels {
+  private let titles:[UUID:String]
+
+  init(_ items:[Workflow]) {
+    var names = [UUID:String]()
+    for (name,group) in Dictionary(grouping:items,by:\.name) where group.count > 1 {
+      var length = 5
+      let ids = Set(group.map(\.id))
+      while length < 36 && Set(ids.map { $0.uuidString.prefix(length) }).count < ids.count { length += 1 }
+      for id in ids { names[id] = name + " · " + id.uuidString.prefix(length) }
+    }
+    titles = names
+  }
+
+  func title(_ item:Workflow) -> String { titles[item.id] ?? item.name }
+}

@@ -56,6 +56,19 @@ import Metal
       precondition(reporter.snapshot().intervals.isEmpty)
     }
     var blank = Workflow.emptyCanvas()
+    let originalName = blank.name
+    precondition(originalName.hasPrefix("Untitled-"))
+    blank.assignUntitledName(excluding:[originalName])
+    precondition(blank.name != originalName)
+    var same = blank
+    same.id = UUID()
+    same.name = "Proyecto"
+    let uniqueLabels = ProjectLabels([blank,same])
+    precondition(uniqueLabels.title(same) == same.name)
+    same.name = blank.name
+    let labels = ProjectLabels([blank,same])
+    precondition(labels.title(same) != labels.title(blank))
+    precondition(ProjectLabels([same,blank]).title(blank) == labels.title(blank))
     blank.models = dir
     blank.prompt = "Test"
     precondition(blank.modelDisabled && blank.mode == .still && blank.imageSize == ImageSize(512,512))

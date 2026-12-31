@@ -246,8 +246,16 @@ struct Workflow: Codable, Identifiable, Equatable {
   var fixedStrength: Bool { mode == .textVideo || mode == .motion || mode == .joint || mode == .voice }
   var model: String { checkpoint.file }
   var modelDisabled: Bool { checkpoint == .disabled }
+  mutating func assignUntitledName(excluding names:Set<String>) {
+    let bytes = id.uuid
+    var number = Int(bytes.0) * 256 + Int(bytes.1)
+    while names.contains("Untitled-" + String(number)) { number += 1 }
+    name = "Untitled-" + String(number)
+  }
+
   static func emptyCanvas() -> Workflow {
     var canvas = Workflow()
+    canvas.assignUntitledName(excluding:[])
     canvas.select(.disabled)
     canvas.width = 512
     canvas.height = 512

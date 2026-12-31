@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.43 | Diferencias pendientes |
+| Área | Video Workspace 0.44 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
@@ -257,3 +257,11 @@ La prueba sintética comprueba la integridad de la copia, cambios en la ficha, p
 Se compararon las tres pestañas de la hoja del original y de Video Workspace en un lienzo vacío. Ambas muestran 0 Ediciones con la miniatura inicial y 0 Generaciones sin miniatura. Se ajustaron el borde, el pictograma, la tipografía y los símbolos del selector. La caché usa miniaturas de hasta 288 px y un límite orientativo de 32 MiB.
 
 En la galería, el clic secundario comparte las opciones de la lista lateral. Las flechas desplazan la selección y Intro abre la revisión. Se probó en macOS una copia de desarrollo con 17 revisiones sintéticas en memoria. Se alcanzó la última fila incompleta y se verificó la restauración de la semilla 1, la selección de la revisión 1 y las opciones del menú. El recorrido por teclado es una extensión local. Falta comparar ramas con generaciones reales del original.
+
+## 0.44 · Menú del proyecto e indicaciones integradas
+
+El menú del título ofrece cargar, renombrar, exportar y comenzar un proyecto. La importación y la exportación usan el archivo de proyecto propio en carpeta .vwproject. Sigue pendiente la interoperabilidad con el formato nativo de Draw Things. Los accesos a la biblioteca y a guardar el flujo permanecen debajo de las acciones del original.
+
+Se incorporó TextLibrary al módulo TextHistory de SwiftPM para usar las 16 indicaciones integradas del repositorio sin leer archivos personales. La elección sustituye la descripción positiva y conserva la negativa. Con Computer Use se comprobó en la copia aislada la apertura del editor, el texto elegido, el retorno al borrador vacío con Deshacer, un nuevo título y la cancelación del cambio de nombre. No se inició inferencia.
+
+Los lienzos nuevos usan Untitled seguido de un número. Si dos proyectos guardados tienen el mismo nombre, la biblioteca y el submenú muestran sufijos estables derivados de sus identificadores. Las revisiones existentes no cambian. Se revisó la barra con ventanas de 1024 × 768 y 760 × 620 pt.

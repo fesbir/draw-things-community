@@ -567,7 +567,7 @@ let package = Package(
         "Sources/thumbnail_history_half.fbs",
         "Tests",
       ],
-      sources: ["Sources/TextHistoryManager.swift", "PreGeneratedSPM"]
+      sources: ["Sources/TextHistoryManager.swift", "Sources/TextLibrary.swift", "PreGeneratedSPM"]
     ),
     .target(
       name: "WebSearch",
@@ -993,7 +993,7 @@ if FileManager.default.fileExists(atPath: localCodePath) {
   package.products.append(.executable(name: "VideoWorkspace", targets: ["VideoWorkspace"]))
   package.targets.append(.executableTarget(
     name: "VideoWorkspace", dependencies: [
-      "DrawThingsCLILib", "ImageGenerator", "WorkspaceTelemetry", "Scripting",
+      "DrawThingsCLILib", "ImageGenerator", "WorkspaceTelemetry", "Scripting", "TextHistory",
       .product(name: "NIOCore", package: "swift-nio"),
       .product(name: "NIOPosix", package: "swift-nio"),
       .product(name: "NIOHTTP1", package: "swift-nio"),

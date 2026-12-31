@@ -18,7 +18,11 @@ public struct TextLibrary {
         return lines
       }
     }
-    // Return default list of prompts.
+    return builtInPrompts
+  }()
+
+  // The built-in menu must be available independently of custom prompt files.
+  public static let builtInPrompts: [String] = {
     return [
       "a photograph of an astronaut riding a horse, 4k, volumetric light",
       "a samurai walking towards a mountain, 4k, highly detailed, sharp focus, grayscale",

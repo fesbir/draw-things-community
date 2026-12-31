@@ -1,16 +1,56 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import TextHistory
 
 extension Workspace {
   var availableProjects: [Workflow] {
     session.localProjects.filter { !session.trash.contains($0.id.uuidString) }
   }
 
+  private func choosePrompt(_ text:String) {
+    guard !session.running else { return }
+    textHistory.append(flow.texts)
+    session.flow.prompt = text
+    textHistory.append(flow.texts)
+    tools = false
+    compact = false
+    negative = !flow.negative.isEmpty
+  }
+
+  @ViewBuilder var titleActions:some View {
+    Button("Cargar proyecto…") { importProject() }
+    Button("Renombrar “" + flow.name + "”") { editName(flow) }
+    Button("Exportar el proyecto…") { exportProject(flow,history:true) }
+    Button("Comenzar un nuevo proyecto") { newProject() }
+    Divider()
+    Menu("Indicaciones integradas…") {
+      ForEach(TextLibrary.builtInPrompts,id:\.self) { prompt in
+        let title = prompt.count > 78 ? String(prompt.prefix(77)) + "…" : prompt
+        Button(title) { choosePrompt(prompt) }.help(prompt)
+      }
+    }
+    Divider()
+    Menu("Proyectos") {
+      Button("Mostrar biblioteca") { section = 0; panels.open(.inspector) }
+      Divider()
+      let items = availableProjects
+      let labels = ProjectLabels(items)
+      ForEach(items) { item in
+        Button {
+          openProject(item)
+        } label: {
+          if item.id == flow.id { Label(labels.title(item),systemImage:"checkmark") }
+          else { Text(labels.title(item)) }
+        }
+      }
+    }
+    Button("Guardar flujo") { session.save() }
+  }
+
   func createLocalProject() {
     let previous = flow.id
     newProject()
     guard flow.id != previous else { return }
-    session.flow.name = "Proyecto " + String(session.flow.id.uuidString.prefix(5))
     session.record(action:"Lienzo borrado")
   }
 
@@ -106,6 +146,8 @@ extension Workspace {
   }
 
   var localLibrary: some View {
+    let items = availableProjects
+    let labels = ProjectLabels(items)
     let removed = session.localProjects.filter { session.trash.contains($0.id.uuidString) }
     let missing = flow.media.filter { !FileManager.default.isReadableFile(atPath:$0.path) }
     return VStack(alignment:.leading,spacing:10) {
@@ -120,19 +162,19 @@ extension Workspace {
           .font(.system(size:10.5)).foregroundStyle(.secondary).padding(.horizontal,9)
       }
       LazyVStack(spacing:3) {
-        ForEach(availableProjects) { item in
+        ForEach(items) { item in
           let current = item.id == flow.id
           HStack(spacing:5) {
             Button { openProject(item) } label: {
               HStack(spacing:6) {
                 Image(systemName:item.mode == .still ? "photo" : "film")
-                Text(item.name).lineLimit(1).truncationMode(.middle)
+                Text(labels.title(item)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength:0)
               }.frame(height:31).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityAddTraits(current ? .isSelected : [])
             Menu { projectActions(item) } label: { Image(systemName:"ellipsis") }
               .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-              .accessibilityLabel("Opciones de " + item.name)
+              .accessibilityLabel("Opciones de " + labels.title(item))
           }.padding(.horizontal,9).background(current ? Color.black.opacity(0.045) : .clear,in:RoundedRectangle(cornerRadius:5))
             .contextMenu { projectActions(item) }
         }
