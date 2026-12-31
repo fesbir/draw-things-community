@@ -60,6 +60,9 @@ import Metal
       print(mode.rawValue, "OK")
     }
     flow.mode = .joint
+    precondition(flow.frameChoices.prefix(3).elementsEqual([22,39,56]) && flow.frameChoices.last == 362)
+    flow.frames = 57
+    precondition(!flow.ready)
     flow.frames = 21
     precondition(!flow.ready)
     flow.frames = 56
@@ -77,6 +80,8 @@ import Metal
       precondition(!flow.ready)
     }
     flow.select(Checkpoint(file: "test.ckpt", name: "Test", kind: "image"))
+    flow.shift = 3.25
+    flow.dynamicShift = false
     flow.sampler = 16
     flow.guidance = 3.5
     flow.strength = 0.6
@@ -90,6 +95,7 @@ import Metal
     let json = Data(custom[custom.firstIndex(of: "--config-json")! + 1].utf8)
     let config = try JSONSerialization.jsonObject(with: json) as! [String: Any]
     precondition(config["sampler"] as? Int == 16)
+    precondition(config["shift"] as? Double == 3.25 && config["resolutionDependentShift"] as? Bool == false)
     precondition((config["controls"] as? [[String: Any]])?.first?["weight"] as? Double == 0.75)
     precondition((config["loras"] as? [[String: Any]])?.first?["weight"] as? Double == 0.2)
     var controlled = flow

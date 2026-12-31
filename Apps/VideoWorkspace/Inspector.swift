@@ -122,7 +122,16 @@ extension Workspace {
         Toggle("Incluir pista en el MP4",isOn: $session.flow.soundtrack).disabled(flow.audio == nil).well()
         Text(flow.mode == .joint ? "Experimental. La sincronía de las tres referencias no está verificada." :
           flow.mode == .voice ? "La voz guía la generación." : "El audio solo se añade al exportar.").font(.caption).padding(6)
-        Stepper("Cuadros    \(flow.frames)",value: $session.flow.frames,in: 2...257).well()
+        let choices = flow.frameChoices
+        Stepper("Cuadros    \(flow.frames)",onIncrement:{
+          if let next = choices.first(where:{ $0 > flow.frames }) { session.flow.frames = next }
+        },onDecrement:{
+          if let previous = choices.last(where:{ $0 < flow.frames }) { session.flow.frames = previous }
+        }).accessibilityValue(String(flow.frames)).well()
+        if !choices.contains(flow.frames),let nearest = choices.min(by:{ abs(Double($0) - Double(flow.frames)) < abs(Double($1) - Double(flow.frames)) }) {
+          Button("Cantidad incompatible · Usar \(nearest) cuadros") { session.flow.frames = nearest }
+            .font(.caption).foregroundStyle(.orange)
+        }
       }
     }
   }
@@ -156,15 +165,8 @@ extension Workspace {
           }.buttonStyle(.plain).foregroundStyle(.orange).font(.caption).padding(.leading,9)
             .help(session.missingComponents.joined(separator:"\n"))
         }
-        Button(flow.checkpoint.kind == "ref2va" ? "Perfil I · 768 × 1408 · 56 cuadros  →" : "Restablecer ajustes del modelo  →") {
-          session.flow.select(flow.checkpoint)
-          if flow.checkpoint.kind == "ref2va" {
-            session.flow.width = 768
-            session.flow.height = 1408
-            session.flow.seed = 1503
-            session.flow.guidance = 1
-          }
-        }.buttonStyle(.plain).font(.caption).padding(.leading,9).padding(.bottom,5)
+        ModelRecommendations(session:session)
+
       }
       adapters(false)
       Card("Fuerza",flow.fixedStrength ? "En este flujo el motor parte de ruido. Las referencias guían la generación con la fuerza fijada al 100 %." :
@@ -208,6 +210,7 @@ extension Workspace {
     Group {
       AdvancedOutput(session:session)
       EmbeddingCard(session:session,negative:$negative)
+      ScheduleCard(session:session)
       adapters(true)
       TileCard(enabled:$session.flow.tiles,geometry:$session.flow.decodeGeometry,decode:true)
       TileCard(enabled:$session.flow.diffusionTiles,geometry:$session.flow.diffusionGeometry,decode:false)

@@ -6325,6 +6325,36 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
       public let prefix: String
     }
 
+    public struct WorkspaceRecommendation {
+      public let width, height, steps, sampler, frames: Int
+      public let guidance, shift: Double
+      public let dynamicShift: Bool
+      public let negative: String?
+    }
+
+    /// Resolve the same local settings used by the generator without preparing an inference.
+    public static func workspaceRecommendation(file: String, directory: URL, loras: [String])
+      -> WorkspaceRecommendation? {
+      let previous = ModelZoo.overrideMapping
+      let previousRepos = ModelZoo.huggingFaceRepoOverrideMapping
+      defer {
+        ModelZoo.overrideMapping = previous
+        ModelZoo.huggingFaceRepoOverrideMapping = previousRepos
+      }
+      guard let spec = CommunityModelResolver(modelsDirectory: directory)
+        .allSpecifications(allowNetwork: false).first(where: { $0.file == file })
+      else { return nil }
+      ModelZoo.overrideMapping[file] = spec
+      let (config, negative) = RecommendedSettingsResolver.resolve(
+        modelSpecification: spec, overrideDictionary: ["loras": loras.map { ["file": $0] }],
+        modelsDirectory: directory, allowNetwork: false)
+      return WorkspaceRecommendation(width: Int(config.startWidth) * 64,
+        height: Int(config.startHeight) * 64, steps: Int(config.steps),
+        sampler: Int(config.sampler.rawValue), frames: Int(config.numFrames),
+        guidance: Double(config.guidanceScale), shift: Double(config.shift),
+        dynamicShift: config.resolutionDependentShift, negative: negative)
+    }
+
     public static func controlCapabilities(_ file: String) -> (modifier: String?, type: String?) {
       let spec = ControlNetZoo.specificationForModel(file)
       return (spec?.modifier?.rawValue, spec?.type.rawValue)

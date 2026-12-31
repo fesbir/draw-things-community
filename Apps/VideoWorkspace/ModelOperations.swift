@@ -23,7 +23,7 @@ import DrawThingsCLILib
 
 extension DrawThingsCLI.WorkspaceModel {
   var isAdapter: Bool { kind == "lora" || kind == "control" }
-  var checkpoint: Checkpoint { Checkpoint(file:file,name:name,kind:kind) }
+  var checkpoint: Checkpoint { Checkpoint(file:file,name:name,kind:kind,miniMaxVideo:kind == "video" && version == "minimaxH3" ? true : nil) }
   var symbol: String {
     switch kind {
     case "lora": return "square.stack.3d.up"
