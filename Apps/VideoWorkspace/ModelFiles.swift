@@ -1,4 +1,26 @@
 import Foundation
+import CryptoKit
+
+enum ComponentCheck: Equatable {
+  case verified, mismatch, unknown
+
+  static func check(_ url: URL, expected: String?, progress: (Int64) -> Void) throws -> Self {
+    guard let expected, expected.count == 64, expected.allSatisfy({ $0.isHexDigit }) else { return .unknown }
+    let handle = try FileHandle(forReadingFrom:url)
+    defer { try? handle.close() }
+    var hash = SHA256()
+    var count: Int64 = 0
+    while true {
+      try Task.checkCancellation()
+      guard let bytes = try handle.read(upToCount:4 << 20), !bytes.isEmpty else { break }
+      hash.update(data:bytes)
+      count += Int64(bytes.count)
+      progress(count)
+    }
+    let actual = hash.finalize().map { String(format:"%02x",$0) }.joined()
+    return actual == expected.lowercased() ? .verified : .mismatch
+  }
+}
 
 struct ComponentIndex {
   var bytes: [String:Int64] = [:]

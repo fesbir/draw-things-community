@@ -96,6 +96,10 @@ struct ModelLibrary: View {
           }
           Text(operations.message).lineLimit(3).font(.caption).textSelection(.enabled)
           Spacer()
+          if !operations.busy, operations.unresolved?.directory == session.flow.models {
+            Button("Consultar índice y verificar") { operations.refreshReferences() }
+              .controlSize(.small).help("Descarga el índice SHA-256 de models.drawthings.ai sin enviar nombres de archivos")
+          }
           if operations.cancellable { Button("Cancelar") { operations.cancel() } }
         }.padding(.horizontal,16).padding(.vertical,5)
       }
@@ -116,6 +120,7 @@ struct ModelLibrary: View {
         ForEach(0..<2) { index in
           Button {
             page = index
+            operations.unresolved = nil
             operations.message = ""
           } label: {
             VStack(spacing:3) {
@@ -130,6 +135,10 @@ struct ModelLibrary: View {
     }.frame(width:488,height:548)
       .background(Color(red:0.955,green:0.96,blue:0.97))
       .interactiveDismissDisabled(operations.busy)
+      .onChange(of:session.flow.models) { _ in
+        operations.unresolved = nil
+        operations.message = ""
+      }
       .onDisappear { session.libraryFilter = 0 }
       .alert("Descargar componentes",isPresented:Binding(get:{ pending != nil },set:{ if !$0 { pending = nil } }),
         presenting:pending) { model in
@@ -232,11 +241,16 @@ struct ModelLibrary: View {
           ForEach(model.components,id:\.self) { file in
             HStack {
               let bytes = session.components.bytes[file]
-              Image(systemName:bytes == nil ? "exclamationmark.circle" : "checkmark.circle.fill")
-                .foregroundStyle(bytes == nil ? Color.orange : .green)
+              Image(systemName:bytes == nil ? "exclamationmark.circle" : "doc")
+                .foregroundStyle(bytes == nil ? Color.orange : .secondary)
               Text(file).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
               Spacer()
               if let bytes {
+                Button {
+                  operations.verify(file,directory:session.flow.models,size:bytes)
+                } label: { Image(systemName:"checkmark.shield") }
+                  .buttonStyle(.plain).accessibilityLabel("Verificar SHA-256 de " + file)
+                  .help("Comparar el archivo con el SHA-256 del catálogo local")
                 Button(ByteCountFormatter.string(fromByteCount:bytes,countStyle:.file)) {
                   NSWorkspace.shared.activateFileViewerSelecting([session.flow.models.appendingPathComponent(file)])
                 }.buttonStyle(.link).help("Mostrar en Finder")

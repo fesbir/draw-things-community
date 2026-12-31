@@ -6291,6 +6291,15 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
     }
 
     /// Read local metadata only. The same file lists drive models ensure and generation.
+    public static func workspaceDigest(_ file: String) -> String? {
+      for lookup in [ModelZoo.fileSHA256ForModelDownloaded, LoRAZoo.fileSHA256ForModelDownloaded,
+        ControlNetZoo.fileSHA256ForModelDownloaded, UpscalerZoo.fileSHA256ForModelDownloaded,
+        EverythingZoo.fileSHA256ForModelDownloaded, TextGenerationZoo.fileSHA256ForModelDownloaded] {
+        if let value = lookup(file) { return value }
+      }
+      return nil
+    }
+
     public static func workspaceModels(in directory: URL) -> [WorkspaceModel] {
       ModelsDirectoryResolver.use(directory)
       let specs = CommunityModelResolver(modelsDirectory: directory).allSpecifications(allowNetwork: false)

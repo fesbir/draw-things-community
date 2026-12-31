@@ -51,7 +51,87 @@ extension DrawThingsCLI.WorkspaceModel {
   @Published var cancellable = false
   private var context: DrawThingsCLIContext?
 
+  @Published var unresolved: (file:String,directory:URL,size:Int64)?
+  private var references: [String:String] = [:]
+
+  func refreshReferences() {
+    guard !busy, let item = unresolved else { return }
+    busy = true
+    message = "Consultando el índice público de Draw Things…"
+    Task {
+      do {
+        let url = URL(string:"https://models.drawthings.ai/models_sha256.json")!
+        let client = URLSession(configuration:.ephemeral)
+        defer { client.finishTasksAndInvalidate() }
+        let (data,response) = try await client.data(for:URLRequest(url:url,timeoutInterval:15))
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+          response.url == url, data.count <= 4 << 20 else { throw URLError(.badServerResponse) }
+        references = try JSONDecoder().decode([String:String].self,from:data)
+        busy = false
+        unresolved = nil
+        guard references[item.file] != nil else {
+          message = "Sin referencia SHA-256 en el índice público · " + item.file
+          return
+        }
+        verify(item.file,directory:item.directory,size:item.size)
+      } catch {
+        busy = false
+        message = "No se pudo consultar el índice. " + error.localizedDescription
+      }
+    }
+  }
+
+  private var verification: Task<ComponentCheck,Error>?
+
+  func verify(_ file: String, directory: URL, size: Int64) {
+    guard !busy else { return }
+    unresolved = nil
+    let expected = DrawThingsCLI.workspaceDigest(file) ?? references[file]
+    busy = true
+    cancellable = true
+    message = "Verificando " + file
+    progress = 0
+    let job = Task.detached(priority:.utility) { [weak self] in
+      var last = 0
+      return try ComponentCheck.check(directory.appendingPathComponent(file),expected:expected) { count in
+        let percent = min(100,Int(Double(count) / Double(max(1,size)) * 100))
+        guard percent > last else { return }
+        last = percent
+        Task { @MainActor [weak self] in
+          if self?.verification != nil { self?.progress = Double(percent) / 100 }
+        }
+      }
+    }
+    verification = job
+    Task {
+      defer {
+        verification = nil
+        busy = false
+        cancellable = false
+        progress = nil
+      }
+      do {
+        let result = try await job.value
+        guard !job.isCancelled else { throw CancellationError() }
+        switch result {
+        case .verified: message = "SHA-256 verificado · " + file
+        case .mismatch: message = "SHA-256 diferente de la referencia. Revisa el archivo antes de usarlo · " + file
+        case .unknown:
+          unresolved = (file,directory,size)
+          message = "Sin SHA-256 de referencia en el catálogo local · " + file
+        }
+      } catch is CancellationError { message = "Verificación cancelada" }
+      catch { message = file + " · " + error.localizedDescription }
+    }
+  }
+
   func cancel() {
+    if let verification {
+      verification.cancel()
+      cancellable = false
+      message = "Cancelando verificación…"
+      return
+    }
     context?.cancel()
     cancellable = false
     message = "Cancelando descarga…"
@@ -60,6 +140,7 @@ extension DrawThingsCLI.WorkspaceModel {
   func download(_ model: DrawThingsCLI.WorkspaceModel, session: Session) {
     guard !busy, !session.running, model.builtin else { return }
     let directory = session.flow.models
+    unresolved = nil
     busy = true
     cancellable = true
     message = "Preparando descarga…"

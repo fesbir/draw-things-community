@@ -270,6 +270,14 @@ import Metal
     let empty = dir.appendingPathComponent("empty.ckpt")
     try Data().write(to:empty)
     let index = ComponentIndex(directory:dir,files:["empty.ckpt","test.ckpt","unknown.ckpt","../outside.ckpt"])
+    let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    let sampleFile = dir.appendingPathComponent("abc.bin")
+    try Data("abc".utf8).write(to:sampleFile)
+    var read: Int64 = 0
+    let match = try ComponentCheck.check(sampleFile,expected:digest.uppercased()) { read = $0 }
+    let bad = try ComponentCheck.check(empty,expected:digest) { _ in }
+    let unknown = try ComponentCheck.check(sampleFile,expected:nil) { _ in preconditionFailure() }
+    precondition(match == .verified && read == 3 && bad == .mismatch && unknown == .unknown)
     precondition(index.bytes == ["test.ckpt":1])
     precondition(index.missing(["test.ckpt","empty.ckpt","empty.ckpt","unknown.ckpt"]) == ["empty.ckpt","unknown.ckpt"])
     var plan = ImportPlan()
