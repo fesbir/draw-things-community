@@ -14,7 +14,7 @@ struct EmbeddingCard: View {
   }
 }
 
-private struct EmbeddingPanel: View {
+struct EmbeddingPanel: View {
   @ObservedObject var session: Session
   @Binding var negative: Bool
   @Environment(\.dismiss) private var dismiss

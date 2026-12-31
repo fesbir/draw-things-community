@@ -251,3 +251,7 @@ Pulsa una miniatura para revisar el texto. Solo puedes guardar correcciones en e
 ### Encuadre del lienzo
 
 En la ventana del lienzo, ⌘− reduce, ⌘+ amplía y ⌘0 vuelve al encuadre automático y centra el área de generación. El menú de visualización ofrece también Ajustar al ancho, Rellenar y copiar o pegar la ubicación. El selector del porcentaje mantiene los niveles fijos y los incrementos finos.
+
+### Editor de prompts
+
+El tirador superior ajusta la altura total. El divisor interior permite dedicar más espacio a una descripción. Un doble clic en cada tirador restaura su ajuste inicial. Las flechas y el deslizador recuperan las dos descripciones juntas. Desplaza la barra inferior horizontalmente para acceder a todos los controles. El menú de opciones también incluye abrir y pegar imágenes.

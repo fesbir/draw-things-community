@@ -78,6 +78,7 @@ struct Workspace: View {
   @ViewState var maximumEditorHeight: CGFloat = 280
   @GestureState var resizing: CGFloat = 0
   @ViewState var styles = false
+  @ViewState var promptEmbeddings = false
   @ViewState var batchConfirmation = false
   @ViewState var brushOptions = false
   @ViewState var selectingColor = false

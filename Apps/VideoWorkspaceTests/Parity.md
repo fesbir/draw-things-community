@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.39 | Diferencias pendientes |
+| Área | Video Workspace 0.40 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
@@ -228,3 +228,11 @@ Se comprobó por separado la inferencia local con los pesos verificados de Moond
 La comparación con Computer Use a 1024 × 768 puntos mostró un lienzo de 512 × 512 encajado en un cuadrado de 373 puntos, con 16 celdas por lado. La cuadrícula del fork usaba dos orígenes independientes y celdas fijas de 24 puntos. Ahora se dibuja una sola vez desde los límites del área de generación. Se conserva la fase durante el arrastre y el cambio de escala. El rótulo se ajusta al borde visible y se oculta si no cabe.
 
 Se verificaron 35 combinaciones de escala y desplazamiento, el recorte por ambos ejes y la salida completa del área visible. Computer Use confirmó Rellenar sin recortar el rótulo y los atajos de reducción, ampliación y ajuste al área con lecturas de 80 %, 100 % y 125 %. Se revisaron la lupa, el desplegable, la separación de herramientas y el deslizador de historial en reposo. El menú de escala conserva ocho incrementos finos. No se confirmó por interacción la selección de +8,33 %. Los umbrales de 12 y 48 puntos para cambiar la densidad de cuadrícula son una decisión del fork pendiente de contraste en otras resoluciones.
+
+## 0.40 · Editor flotante e historial de texto
+
+Con Computer Use se inspeccionaron las herramientas de lienzo, su vista contraída y el editor positivo en la referencia. Se volvió al lienzo sin editar los textos originales. El editor del fork usa una barra desplazable de acciones, estilos, acceso a inversiones textuales, menú de texto y entrada de imagen. Se comprobó la apertura del gestor de inversiones, sin importar pesos. La ubicación del acceso directo es una decisión del fork. Las funciones de todos los iconos originales todavía requieren contraste.
+
+El divisor ajustable distribuye el espacio entre ambas descripciones y admite doble clic para igualarlas. Se probó el cambio de 50 a 57 % por accesibilidad. El historial incluye el borrador antes de la pausa de escritura, muestra ambos textos al recorrer la barra y mantiene hasta 100 entradas en memoria. Se verificó con dos textos sintéticos que deshacer y rehacer el negativo conserva el positivo. Se revisó el diseño con datos sintéticos a 1024 × 768 y 760 × 580. Queda pendiente comparar el comportamiento del editor negativo con un proyecto de referencia desechable.
+
+Se comprobó por accesibilidad la secuencia de foco positivo → negativo → positivo al abrir y ocultar la segunda descripción.

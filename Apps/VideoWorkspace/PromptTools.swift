@@ -50,9 +50,28 @@ struct PromptHistory {
     if items.count > 100 { items.removeFirst() }
     index = items.count - 1
   }
+  // Include the edit still waiting for the typing debounce when scrubbing or undoing.
+  func including(_ draft:PromptPair) -> PromptHistory {
+    var result = self
+    result.append(draft)
+    return result
+  }
+
   mutating func move(_ target:Int) -> PromptPair {
     index = max(0,min(target,items.count-1))
     return items[index]
+  }
+}
+
+struct PromptSplit {
+  let available:CGFloat
+  let positive:CGFloat
+  var negative:CGFloat { available-positive }
+  var ratio:CGFloat { positive / available }
+
+  init(height:CGFloat,ratio:CGFloat,translation:CGFloat = 0) {
+    available = max(80,height-14)
+    positive = min(available-40,max(40,available*ratio+translation))
   }
 }
 

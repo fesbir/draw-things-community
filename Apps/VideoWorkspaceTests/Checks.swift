@@ -219,6 +219,26 @@ import Metal
     _ = timeline.move(0)
     timeline.append(PromptPair(positive:"clouds",negative:""))
     precondition(timeline.items.count == 2 && timeline.items.last?.positive == "clouds")
+    let unsaved = PromptPair(positive:"late edit",negative:"draft")
+    var active = timeline.including(unsaved)
+    precondition(active.index == 2 && timeline.index == 1)
+    precondition(active.move(1) == timeline.items[1] && active.move(2) == unsaved)
+    _ = active.move(0)
+    let branched = active.including(styled)
+    precondition(branched.index == 1 && branched.items == [original,styled])
+    for number in 0..<120 { active.append(PromptPair(positive:String(number),negative:"")) }
+    let capped = active.including(unsaved)
+    precondition(capped.items.count == 100 && capped.index == 99 && capped.items.last == unsaved)
+    for height in [96.0,106,160,280] {
+      for shift in [-400.0,-10,0,20,350] {
+        let split = PromptSplit(height:height,ratio:0.5,translation:shift)
+        precondition(split.positive >= 40 && split.negative >= 40)
+        precondition(split.positive + split.negative + 14 == height)
+        let resized = PromptSplit(height:height,ratio:split.ratio)
+        precondition(abs(resized.positive-split.positive)<0.001)
+      }
+    }
+    print("Prompt draft undo/redo, history cap and split editor bounds OK")
     var series = flow
     series.repetitions = 3
     series.seed = 1503

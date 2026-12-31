@@ -13,6 +13,10 @@ extension Workspace {
     }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityAddTraits(tools == canvas ? .isSelected : [])
   }
 
+  private func clampedHeight(_ height:CGFloat) -> CGFloat {
+    min(maximumEditorHeight,max(negative ? 96 : 52,height))
+  }
+
   private var editorHeader: some View {
     HStack(spacing:4) {
       if tools {
@@ -51,12 +55,14 @@ extension Workspace {
             Button("Mostrar capas") { right = 1; panels.open(.tools) }
           }
       } else {
-        Button { negative.toggle() } label: {
+        Button { negative.toggle(); compact = false } label: {
           HStack(spacing:5) {
             Image(systemName:"text.badge.minus").frame(width:30,height:24)
               .overlay(Capsule().stroke(.black.opacity(0.13)))
-            Text(negative ? "Ocultar negativo" : flow.negative.isEmpty ? "Agregar prompt negativo" : "Mostrar negativo")
-              .font(.system(size:11)).lineLimit(1).foregroundStyle(.secondary)
+            ViewThatFits(in:.horizontal) {
+              Text(negative ? "Ocultar negativo" : flow.negative.isEmpty ? "Agregar prompt negativo" : "Mostrar negativo").fixedSize()
+              Text(negative ? "Ocultar" : "Negativo").fixedSize()
+            }.font(.system(size:11)).lineLimit(1).foregroundStyle(.secondary)
           }.contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(negative ? "Ocultar descripción negativa" : "Mostrar descripción negativa")
       }
@@ -70,9 +76,9 @@ extension Workspace {
         if !compact && !tools {
           Capsule().fill(.black.opacity(0.14)).frame(width:28,height:4)
             .padding(.horizontal,22).padding(.vertical,5).contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance:2).updating($resizing) { value,delta,_ in
+            .gesture(DragGesture(minimumDistance:2,coordinateSpace:.global).updating($resizing) { value,delta,_ in
               delta = -value.translation.height
-            }.onEnded { value in editorHeight = min(280,max(52,editorHeight-value.translation.height)) })
+            }.onEnded { value in editorHeight = clampedHeight(clampedHeight(editorHeight)-value.translation.height) })
             .onTapGesture(count:2) { editorHeight = 106 }
             .help("Arrastra para cambiar la altura. Doble clic para restablecer.")
         }
@@ -88,25 +94,43 @@ extension Workspace {
   }
 
   private var textActions: some View {
-    HStack(spacing:5) {
-      icon("scroll","Estilos de prompt") { styles = true }
-        .popover(isPresented:$styles,arrowEdge:.top) { StyleLibrary(texts:$session.flow.texts,shown:$styles) }
-      Menu {
-        Button("Importar descripción positiva…") { loadPrompt(false) }
-        Button("Importar descripción negativa…") { loadPrompt(true) }
-        Divider()
-        Button("Intercambiar descripciones") {
-          session.flow.texts = PromptPair(positive:flow.negative,negative:flow.prompt)
-          negative = true
-        }.disabled(flow.texts.empty)
-        Button("Guardar descripciones en historial") { session.record(action:"Descripciones") }
-        Button("Vaciar texto negativo") { session.flow.negative = "" }.disabled(flow.negative.isEmpty)
-        Button("Vaciar ambos textos") { session.flow.texts = PromptPair(positive:"",negative:"") }.disabled(flow.texts.empty)
-      } label: { Image(systemName:"text.badge.plus").frame(width:26,height:27) }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Opciones de texto")
-      icon("paperclip","Abrir imagen") { importPhoto() }
-      icon("doc.on.clipboard","Pegar imagen") { pastePhoto() }
-    }.buttonStyle(.plain)
+    ScrollView(.horizontal,showsIndicators:false) {
+      HStack(spacing:5) {
+        promptAction("scroll","Estilos de prompt") { styles = true }
+          .popover(isPresented:$styles,arrowEdge:.top) { StyleLibrary(texts:$session.flow.texts,shown:$styles) }
+        promptAction("square.dashed.inset.filled","Insertar inversión textual") { promptEmbeddings = true }
+          .disabled(session.analyzing)
+          .sheet(isPresented:$promptEmbeddings) { EmbeddingPanel(session:session,negative:$negative) }
+        Menu {
+          Button("Abrir imagen…") { importPhoto() }
+          Button("Pegar imagen") { pastePhoto() }
+          Divider()
+          Button("Importar descripción positiva…") { loadPrompt(false) }
+          Button("Importar descripción negativa…") { loadPrompt(true) }
+          Divider()
+          Button("Intercambiar descripciones") {
+            session.flow.texts = PromptPair(positive:flow.negative,negative:flow.prompt)
+            negative = true
+          }.disabled(flow.texts.empty)
+          Button("Guardar descripciones en historial") { session.record(action:"Descripciones") }
+          Button("Vaciar texto negativo") { session.flow.negative = "" }.disabled(flow.negative.isEmpty)
+          Button("Vaciar ambos textos") { session.flow.texts = PromptPair(positive:"",negative:"") }.disabled(flow.texts.empty)
+        } label: { Label("Opciones de texto",systemImage:"text.badge.plus").labelStyle(.iconOnly) }
+          .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width:40,height:30)
+          .overlay(Capsule().stroke(.black.opacity(0.14)).allowsHitTesting(false))
+          .accessibilityLabel("Opciones de texto")
+        promptAction("paperclip","Abrir imagen") { importPhoto() }
+        promptAction("doc.on.clipboard","Pegar imagen") { pastePhoto() }
+      }.padding(1)
+    }.frame(height:34)
+      .overlay(alignment:.trailing) { Divider().frame(height:36).allowsHitTesting(false) }
+  }
+
+  private func promptAction(_ symbol:String,_ label:String,_ action:@escaping ()->Void) -> some View {
+    Button(action:action) {
+      Image(systemName:symbol).font(.system(size:14)).frame(width:40,height:30)
+        .contentShape(Capsule()).overlay(Capsule().stroke(.black.opacity(0.14)))
+    }.buttonStyle(.plain).help(label).accessibilityLabel(label)
   }
 
   private var generateControls: some View {
@@ -147,7 +171,7 @@ extension Workspace {
       if session.running || tools || compact {
         Text(session.status == "Listo" && tools ? "" : session.status).font(.caption).lineLimit(2).help(session.status).minimumScaleFactor(0.8)
       }
-      Spacer(minLength:0)
+      if tools || compact || session.running { Spacer(minLength:0) }
       if session.running {
         if session.processingQueue {
           let label = session.pauseAfterTake ? "Continuar después de esta toma" : "Pausar después de esta toma"
@@ -174,12 +198,13 @@ extension Workspace {
           generateControls
         }
       }
-    }.padding(.horizontal,12).frame(height:44).padding(.bottom,5)
+    }.padding(.horizontal,12).frame(height:compact ? 49 : 44).padding(.bottom,5)
   }
 
   var promptPanel: some View {
     VStack(spacing:0) {
       editorHeader.disabled(session.running)
+      if compact { Divider() }
       if !compact {
         if tools {
           Divider()
@@ -187,7 +212,7 @@ extension Workspace {
           if selectingColor { selectionStrip }
           HistorySlider(session:session).disabled(session.running)
         } else {
-          PromptEditor(session:session,negative:$negative,height:min(maximumEditorHeight,max(negative ? 96 : 52,editorHeight+resizing)),
+          PromptEditor(session:session,negative:$negative,height:clampedHeight(clampedHeight(editorHeight)+resizing),
             history:$textHistory).id(flow.id).disabled(session.running)
         }
       }

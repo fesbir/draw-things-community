@@ -17,7 +17,7 @@ struct SeedButton: View {
         }
         Image(systemName:"dice").font(.system(size:14))
       }.padding(.horizontal,expanded ? 9 : 0)
-        .frame(width:expanded ? nil : 34,height:31)
+        .frame(width:expanded ? nil : 40,height:31)
         .background(.white,in:RoundedRectangle(cornerRadius:expanded ? 6 : 16))
         .overlay(RoundedRectangle(cornerRadius:expanded ? 6 : 16).stroke(.black.opacity(expanded ? 0 : 0.12)))
         .contentShape(Rectangle())
