@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as tmp:
     folder.mkdir()
     def native(ok, spec):
         metadata = json.dumps(spec, sort_keys=True, separators=(",", ":")).encode()
-        attempt(ok, source=installed.as_uri(), metadata=base64.b64encode(metadata).decode())
+        attempt(ok, name=spec["name"], source=installed.as_uri(), metadata=base64.b64encode(metadata).decode())
     native(False, dict(item, prefix="changed"))
     import sqlite3
     with sqlite3.connect(installed) as db:
@@ -67,3 +67,73 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (folder / installed.name).read_bytes() == installed.read_bytes() == original_bytes
     print("LoRA native copy, metadata and source integrity OK")
     print("LoRA auto-detection, conversion, family selection, duplicate and invalid data checks OK")
+
+    # A custom LoRA and its transparent decoder live together in the source
+    # catalog. Probe the metadata paths without loading a network.
+    origin = installed.parent
+    decoder = origin / "alpha.ckpt"
+    side = origin / "alpha.ckpt-tensordata"
+    spec = dict(item, alternative_decoder=decoder.name,
+                alternative_decoder_version="transparent", name="Alpha")
+    def register(row):
+        (origin / registry.name).write_text(json.dumps([row]))
+    folder = root / "transparent"
+    folder.mkdir()
+    for wrong in [dict(spec, alternative_decoder="../alpha.ckpt"),
+                  dict(spec, alternative_decoder=installed.name),
+                  dict(spec, alternative_decoder_version="unknown"),
+                  dict(spec, alternative_decoder_version=None), spec]:
+        register(wrong)
+        native(False, wrong)
+    decoder.symlink_to(installed)
+    native(False, spec)
+    decoder.unlink()
+    decoder.write_bytes(original_bytes)
+    native(False, spec)
+    decoder.unlink()
+    def create_decoder(channels, external=False):
+        with sqlite3.connect(decoder) as db:
+            db.execute("CREATE TABLE tensors(name TEXT PRIMARY KEY,type INTEGER,format INTEGER,datatype INTEGER,dim BLOB,data BLOB)")
+            for key, shape in [("conv_in", [32, 3, 3, 3]), ("latent_conv_in", [64, channels, 1, 1]),
+                               ("mid", [512, 512, 3, 3]), ("conv_out", [4, 32, 3, 3])]:
+                dims = struct.pack("<12i", *shape, *([0] * 8))
+                kind = 1 | ((0x10000000 << 32) if external else 0)
+                db.execute("INSERT INTO tensors VALUES(?,?,1,131072,?,?)",
+                           (f"__decoder__[t-{key}-0-0]",kind,dims,bytes(16)))
+    create_decoder(16)
+    native(False, spec)
+    decoder.unlink()
+    create_decoder(4, external=True)
+    native(False, spec)
+    side.write_bytes(b"external")
+    official_name = "transparent_vae_decoder_v1.0_f16.ckpt"
+    forged = dict(spec,alternative_decoder=official_name)
+    (origin / official_name).write_bytes(decoder.read_bytes())
+    (origin / (official_name + "-tensordata")).write_bytes(side.read_bytes())
+    register(forged)
+    native(False, forged)
+    register(spec)
+    existing = folder / decoder.name
+    existing.write_bytes(b"unrelated")
+    native(False, spec)
+    existing.unlink()
+    (folder / installed.name).write_bytes(b"collision")
+    native(False, spec)
+    assert not existing.exists() and not (folder / side.name).exists()
+    (folder / installed.name).unlink()
+    native(True, spec)
+    assert existing.read_bytes() == decoder.read_bytes()
+    assert (folder / side.name).read_bytes() == side.read_bytes()
+    identity = existing.stat().st_ino
+    installed = origin / "second_lora.ckpt"
+    installed.write_bytes(original_bytes)
+    second = dict(spec, file=installed.name,name="Beta")
+    register(second)
+    side.write_bytes(b"different")
+    native(False, second)
+    side.write_bytes(b"external")
+    native(True, second)
+    assert existing.stat().st_ino == identity
+    assert json.loads((folder / registry.name).read_text()) == [spec,second]
+    assert installed.read_bytes() == original_bytes
+    print("LoRA transparency, architecture, external data, rollback and shared decoder OK")

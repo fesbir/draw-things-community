@@ -228,6 +228,8 @@ La prueba sintética no inicia entrenamiento ni requiere modelos.
     python3 Apps/VideoWorkspaceTests/AdapterChecks.py "Video Workspace.app/Contents/MacOS/VideoWorkspace"
     python3 Apps/VideoWorkspaceTests/TrainingChecks.py "Video Workspace.app/Contents/MacOS/VideoWorkspace"
 
+La prueba incluye dos adaptadores que comparten un decodificador de transparencia sintético. Se comprueba que los conflictos de archivos, las dimensiones incompatibles, los enlaces simbólicos, un resumen oficial incorrecto y la ausencia de datos externos dejan intactos los archivos de destino. El ensayo usa metadatos de formas, sin inferencia.
+
 ## Resultados en el historial
 
 Las copias locales de un proyecto o versión comparten el archivo de resultado. Para trasladar una copia con sus medios, exporta el proyecto. Si mueves un resultado, abre el menú de la versión y elige «Localizar resultado…». También aparece en Proyectos cuando la versión está activa. Selecciona el PNG o MP4 correspondiente. Se actualiza solo la ruta de esa versión. Las otras versiones que apuntaban al mismo archivo conservan sus rutas.

@@ -6973,12 +6973,63 @@ extension DrawThingsCLI {
     return output
   }
 
-  public static func verifyLocalAdapter(_ url:URL,metadata:Data) throws {
+  private static func localAdapterSpec(_ metadata:Data) throws -> LoRAZoo.Specification {
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     let spec = try decoder.decode(LoRAZoo.Specification.self,from:metadata)
-    guard spec.file == url.lastPathComponent, spec.alternativeDecoder == nil else {
-      throw ValidationError("El archivo requiere un decodificador adicional o no coincide con su ficha.")
+    guard (spec.alternativeDecoder == nil) == (spec.alternativeDecoderVersion == nil) else {
+      throw ValidationError("La ficha del decodificador está incompleta.")
+    }
+    return spec
+  }
+
+  public static func adapterDecoder(_ metadata:Data) throws -> String? {
+    try localAdapterSpec(metadata).alternativeDecoder
+  }
+
+  // Match the transparent branch of FirstStage. Only inspect NNC metadata,
+  // never compile the network or place model weights on the GPU during import.
+  private static func checkTransparentDecoder(_ url:URL,version:ModelVersion) throws {
+    let channels:Int
+    switch version {
+    case .v1,.v2,.sdxlBase,.sdxlRefiner,.ssd1b,.svdI2v,.pixart,.auraflow: channels = 4
+    case .sd3,.sd3Large,.flux1,.hiDreamI1,.zImage: channels = 16
+    case .ernieImage,.flux2,.flux2_9b,.flux2_4b,.flux3_5b,.mossImage,.ideogram4,.ideogram4_6: channels = 32
+    default: throw ValidationError("La arquitectura no admite este decodificador de transparencia.")
+    }
+    var input = false, latent = false, output = false, external = false, middle = false
+    DynamicGraph().openStore(url.path,flags:.readOnly) { store in
+      for key in store.keys where key.hasPrefix("__decoder__[") {
+        if store.codec(for:key)?.contains(.externalData) == true { external = true }
+        guard let shape = store.read(like:key)?.shape, shape.count == 4 else { continue }
+        let dims = [shape[1],shape[2],shape[3]].sorted()
+        if shape[0] == 32 && dims == [3,3,3] { input = true }
+        if shape[0] == 64 && dims == [1,1,channels] { latent = true }
+        if shape[0] == 4 && dims == [3,3,32] { output = true }
+        if shape[0] == 512 && dims == [3,3,512] { middle = true }
+      }
+    }
+    guard input && latent && output && middle else {
+      throw ValidationError("El decodificador de transparencia no coincide con la arquitectura del LoRA.")
+    }
+    if external {
+      let data = URL(fileURLWithPath:url.path + "-tensordata")
+      let info = try data.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+      guard info.isRegularFile == true, info.isSymbolicLink != true, (info.fileSize ?? 0) > 0 else {
+        throw ValidationError("Faltan los datos externos del decodificador.")
+      }
+    }
+  }
+
+  public static func verifyLocalAdapter(_ url:URL,metadata:Data) throws {
+    let spec = try localAdapterSpec(metadata)
+    guard spec.file == url.lastPathComponent else {
+      throw ValidationError("El archivo no coincide con su ficha.")
+    }
+    if let name = spec.alternativeDecoder {
+      guard name.hasSuffix(".ckpt"),!name.hasPrefix("."),!name.contains("/"),!name.utf8.contains(0),
+        name != spec.file else { throw ValidationError("Nombre de decodificador incorrecto.") }
+      try checkTransparentDecoder(url.deletingLastPathComponent().appendingPathComponent(name),version:spec.version)
     }
     var valid = false
     DynamicGraph().openStore(url.path,flags:.readOnly) { store in

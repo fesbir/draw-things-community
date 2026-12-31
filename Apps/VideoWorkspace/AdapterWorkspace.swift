@@ -49,6 +49,10 @@ struct AdapterWorkspace:View {
             if ops.busy { ProgressView().controlSize(.small) }
             Text(ops.message).font(.caption).lineLimit(3).textSelection(.enabled)
             if ops.cancellable { Button("Cancelar") { ops.cancel() } }
+            if ops.unresolved != nil && !ops.busy {
+              Button("Consultar índice") { ops.refreshReferences() }
+                .help("Consultar el índice público de SHA-256 de Draw Things")
+            }
           }.padding(.horizontal,15).padding(.vertical,4)
         }
         if tab == 1 {
@@ -89,11 +93,11 @@ struct AdapterWorkspace:View {
       .alert("Copiar adaptador local",isPresented:Binding(get:{native != nil},set:{if !$0 {native = nil}}),presenting:native) { request in
         Button("Cancelar",role:.cancel) {}
         Button("Copiar") { submit(request) }
-      } message: { request in Text("\(request.name)\n\(request.source.path)\nDestino · \(request.directory.path)") }
+      } message: { request in Text(request.copySummary) }
       .alert("Descargar adaptador",isPresented:Binding(get:{pending != nil},set:{if !$0 { pending = nil }}),presenting:pending) { model in
         Button("Cancelar",role:.cancel) {}
         Button("Descargar") { ops.download(model,session:session) }
-      } message: { model in Text(model.name + "\n" + model.components.joined(separator:"\n") + "\n" + session.flow.models.path) }
+      } message: { model in Text(model.name + "\n" + session.components.missing(model.components).joined(separator:"\n") + "\n" + session.flow.models.path) }
       .alert("Importar modelo LoRA",isPresented:$confirm) {
         Button("Cancelar",role:.cancel) {}
         Button("Importar") { install() }
@@ -149,7 +153,11 @@ struct AdapterWorkspace:View {
 
   private var importer:some View {
     VStack(spacing:12) {
-      Button("Copiar un LoRA de otro catálogo local…") { chooseNative() }.disabled(unavailable)
+      VStack(alignment:.leading,spacing:5) {
+        Button("Copiar un LoRA de otro catálogo local…") { chooseNative() }.disabled(unavailable)
+        Text("Incluye el decodificador de transparencia si figura en custom_lora.json. Los archivos existentes se conservan.")
+          .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+      }.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,6)
       ImportSource(operations:ops,adapter:true)
       Card("Versión del Modelo","Usa Automático para detectar la familia. Si el archivo solo contiene algunas capas, elige la arquitectura de origen.") {
         Menu {
@@ -221,14 +229,36 @@ private struct AdapterGroup:View {
         Image(systemName:local ? "cube" : "hexagon").font(.system(size:16))
           .overlay { if !local { Image(systemName:"asterisk").font(.system(size:8)) } }.foregroundStyle(.white)
           .frame(width:37,height:37).background(colors[(index + (local ? 0 : 1)) % 4],in:RoundedRectangle(cornerRadius:9))
+        let decoder = model.components.first { $0 != model.file }
+        let missing = session.components.missing(model.components)
         VStack(alignment:.leading,spacing:4) {
           Text(model.name).lineLimit(1).font(.system(size:12.5,weight:.medium))
           Text(model.family).font(.system(size:10)).foregroundStyle(.secondary)
+          if let decoder {
+            let absent = missing.contains(decoder)
+            Label(absent ? (local ? "Falta el decodificador de transparencia" : "Incluye decodificador de transparencia") :
+              "Decodificador de transparencia instalado",systemImage:absent && local ? "exclamationmark.triangle" : "square.on.square")
+              .font(.system(size:10)).foregroundStyle(absent && local ? Color.orange : Color.secondary)
+              .fixedSize(horizontal:false,vertical:true).help(decoder)
+          }
         }.help(model.file)
         Spacer(minLength:0)
         if local {
+          if !missing.isEmpty && model.builtin {
+            Button { pending = model } label: { Image(systemName:"icloud.and.arrow.down") }
+              .buttonStyle(.plain).disabled(session.service != nil || session.running)
+              .help("Descargar archivos que faltan").accessibilityLabel("Completar " + model.name)
+          }
           Menu {
             Button("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting([session.flow.models.appendingPathComponent(model.file)]) }
+            if let decoder, let bytes = session.components.bytes[decoder] {
+              Button("Mostrar decodificador en Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([session.flow.models.appendingPathComponent(decoder)])
+              }
+              Button("Verificar SHA-256 del decodificador") {
+                ops.verify(decoder,directory:session.flow.models,size:bytes)
+              }
+            }
             if !model.prefix.isEmpty {
               Button("Copiar palabra de activación") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(model.prefix,forType:.string) }
             }

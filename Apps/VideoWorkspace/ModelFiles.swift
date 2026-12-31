@@ -115,6 +115,19 @@ enum AdapterStorage {
     return files.filter { valid($0) && (try? kind(folder.appendingPathComponent($0))) == .typeRegular }.sorted()
   }
 
+  static func requireIdentical(_ name:String,from:URL,to:URL) throws {
+    guard valid(name) else { throw CocoaError(.fileReadInvalidFileName) }
+    for suffix in ["","-tensordata"] {
+      let a = from.appendingPathComponent(name+suffix), b = to.appendingPathComponent(name+suffix)
+      let origin = try kind(a), destination = try kind(b)
+      if !suffix.isEmpty && origin == nil && destination == nil { continue }
+      guard origin == .typeRegular, destination == .typeRegular,
+        FileManager.default.contentsEqual(atPath:a.path,andPath:b.path) else {
+        throw CocoaError(.fileWriteFileExists,userInfo:[NSFilePathErrorKey:b.path])
+      }
+    }
+  }
+
   static func transfer(_ name:String,from:URL,to:URL,copy:Bool) throws {
     guard valid(name) else { throw CocoaError(.fileReadInvalidFileName) }
     let fm = FileManager.default

@@ -11,6 +11,23 @@ struct AdapterImport:Codable, LocalImportRequest {
 
   var metadata:Data?
 
+  static func decoder(_ metadata:Data,adapter:String) throws -> String? {
+    guard let name = try DrawThingsCLI.adapterDecoder(metadata) else { return nil }
+    guard AdapterStorage.valid(name), name.localizedCaseInsensitiveCompare(adapter) != .orderedSame else {
+      throw TrainingError("Nombre de decodificador incorrecto.")
+    }
+    return name
+  }
+
+  var copySummary:String {
+    var text = name + "\n" + source.path
+    if let metadata, let decoder = try? Self.decoder(metadata,adapter:source.lastPathComponent) {
+      text += "\nDecodificador de transparencia · " + decoder
+      text += "\nSi ya existe, se comprobará que sea idéntico."
+    }
+    return text + "\nDestino · " + directory.path
+  }
+
   static func entry(_ url:URL) throws -> (String,Data) {
     let registry = url.deletingLastPathComponent().appendingPathComponent("custom_lora.json")
     try ProjectArchive.check(url)
@@ -21,7 +38,11 @@ struct AdapterImport:Codable, LocalImportRequest {
       let title = item["name"] as? String else {
       throw TrainingError("Selecciona un .ckpt registrado en el custom_lora.json de su carpeta.")
     }
-    return (title,try JSONSerialization.data(withJSONObject:item,options:.sortedKeys))
+    let data = try JSONSerialization.data(withJSONObject:item,options:.sortedKeys)
+    if let decoder = try decoder(data,adapter:url.lastPathComponent) {
+      try ProjectArchive.check(url.deletingLastPathComponent().appendingPathComponent(decoder))
+    }
+    return (title,data)
   }
 
   static func run() -> Int32 {
@@ -60,6 +81,7 @@ struct AdapterImport:Codable, LocalImportRequest {
     defer { try? fm.removeItem(at:folder) }
     let filename:String
     let json:Data
+    var extra:String?
     if let metadata {
       let entry = try Self.entry(source)
       filename = source.lastPathComponent
@@ -68,6 +90,22 @@ struct AdapterImport:Codable, LocalImportRequest {
         !AdapterStorage.items(directory).contains(filename)
       else { throw TrainingError("La ficha cambió o el archivo ya está registrado.") }
       try AdapterStorage.transfer(filename,from:source.deletingLastPathComponent(),to:folder,copy:true)
+      if let decoder = try Self.decoder(metadata,adapter:filename) {
+        guard !AdapterStorage.items(directory).contains(decoder),
+          !list.contains(where:{ $0["file"] as? String == decoder }) else {
+          throw TrainingError("El nombre del decodificador está reservado por otro adaptador.")
+        }
+        try AdapterStorage.transfer(decoder,from:source.deletingLastPathComponent(),to:folder,copy:true)
+        if let digest = DrawThingsCLI.workspaceDigest(decoder) {
+          let result = try ComponentCheck.check(folder.appendingPathComponent(decoder),expected:digest) { _ in }
+          guard result == .verified else {
+            throw TrainingError("El decodificador no coincide con el SHA-256 del catálogo oficial.")
+          }
+        }
+        if try AdapterStorage.kind(directory.appendingPathComponent(decoder)) != nil {
+          try AdapterStorage.requireIdentical(decoder,from:folder,to:directory)
+        } else { extra = decoder }
+      }
       try DrawThingsCLI.verifyLocalAdapter(folder.appendingPathComponent(filename),metadata:metadata)
       json = metadata
     } else {
@@ -80,8 +118,18 @@ struct AdapterImport:Codable, LocalImportRequest {
     else { throw TrainingError("El catálogo ha cambiado. Repite la importación.") }
     list.append(spec)
     let data = try JSONSerialization.data(withJSONObject:list,options:[.prettyPrinted,.sortedKeys])
-    try AdapterStorage.transfer(filename,from:folder,to:directory,copy:false)
-    do { try data.write(to:registry,options:.atomic) }
-    catch { try AdapterStorage.transfer(filename,from:directory,to:folder,copy:false); throw error }
+    var installed = [String]()
+    do {
+      for file in [extra,filename].compactMap({$0}) {
+        try AdapterStorage.transfer(file,from:folder,to:directory,copy:false)
+        installed.append(file)
+      }
+      try data.write(to:registry,options:.atomic)
+    } catch {
+      for file in installed.reversed() {
+        try AdapterStorage.transfer(file,from:directory,to:folder,copy:false)
+      }
+      throw error
+    }
   }
 }
