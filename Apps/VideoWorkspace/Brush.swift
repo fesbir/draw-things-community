@@ -19,7 +19,7 @@ extension Workspace {
       }
       if flow.mode == .still {
         coral.opacity(0.48).mask(Canvas { context, area in
-          context.withCGContext { paint(lines, size:area, mask:true, in:$0) }
+          context.withCGContext { paint(lines, size:area, mask:true, raster:maskPreview, in:$0) }
         })
       }
       if drawing {
@@ -80,10 +80,11 @@ extension Workspace {
         Slider(value:$diameter,in:1...200).tint(coral)
         Menu {
           Button("Capas") { right = 1; session.monitoring = true }
-          Button("Historial") { right = 0; session.monitoring = true }
+          Button("Historial") { right = 3; session.monitoring = true }
           Button("Centrar") { resetZoom(0) }
           Button("Quitar máscara") {
             session.record()
+            session.flow.maskImage = nil
             session.flow.strokes?.removeAll { $0.mask }
             session.redoStrokes.removeAll()
             session.record(action:"Limpieza")

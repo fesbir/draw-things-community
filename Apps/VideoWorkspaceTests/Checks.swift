@@ -118,6 +118,34 @@ import Metal
     let cleared = NSBitmapImageRep(data: try composite(flow))!
     precondition(cleared.colorAt(x:192,y:176)!.greenComponent < 0.1)
     print("Mask orientation, brush and eraser OK")
+    let matte = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:2,pixelsHigh:2,
+      bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,
+      bytesPerRow:0,bitsPerPixel:0)!
+    for y in 0..<2 {
+      let value: CGFloat = y == 0 ? 1 : 0
+      let color = NSColor(deviceRed:value,green:value,blue:value,alpha:1)
+      for x in 0..<2 { matte.setColor(color,atX:x,y:y) }
+    }
+    let png = matte.representation(using:.png,properties:[:])!
+    let file = dir.appendingPathComponent("mask.png")
+    try png.write(to:file)
+    flow.maskImage = file
+    eraser.mask = true
+    flow.strokes!.append(eraser)
+    let imported = try canvasMask(flow)!
+    precondition(imported.bytes[176*768+192] == 3)
+    precondition(imported.bytes[176*768+576] == 2 && imported.bytes[1232*768+576] == 3)
+    let cropped = try CanvasLocation.crop(png,frame:CGRect(x:0,y:0,width:100,height:100),
+      viewport:CGSize(width:100,height:50))
+    let upper = NSBitmapImageRep(data:cropped)!
+    precondition(upper.pixelsWide == 2 && upper.pixelsHigh == 1 && upper.colorAt(x:0,y:0)!.redComponent > 0.95)
+    let viewport = CGSize(width:798,height:1434)
+    let frame = CanvasLocation.frame(flow,viewport:viewport,fit:0,zoom:1,offset:.zero)
+    precondition(frame.width == 768 && frame.height == 1408 && frame.midX == 399 && frame.midY == 717)
+    let location = CanvasLocation(fit:1,zoom:2,x:0.125,y:-0.25)
+    let copy = try JSONDecoder().decode(CanvasLocation.self,from:JSONEncoder().encode(location))
+    precondition(location == copy && copy.valid && !CanvasLocation(fit:3,zoom:1,x:0,y:0).valid)
+    print("Imported masks, mask erasing, viewport crop and canvas location OK")
     let store = RevisionStore(folder:dir.appendingPathComponent("History"))
     let root = Revision(flow:flow)
     var secondFlow = flow

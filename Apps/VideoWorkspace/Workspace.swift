@@ -34,6 +34,10 @@ struct Workspace: View {
   @ViewState var ink = Color.indigo
   @ViewState var diameter: CGFloat = 26
   @ViewState var compact = false
+  @ViewState var viewport = CGSize.zero
+  @ViewState var maskPreview: CGImage?
+  @ViewState var photoDestination = ImageDestination.base
+  @ViewState var pickingPhoto = false
   @ViewState var fit = 0
   @ViewState var offset = CGSize.zero
   @GestureState var drag = CGSize.zero
@@ -132,7 +136,7 @@ struct Workspace: View {
           else { section = index; showLeft = true }
         } label: {
           VStack(spacing: 6) {
-            Image(systemName: ["rectangle.split.3x1","gearshape","point.3.connected.trianglepath.dotted","cube"][index]).font(.system(size: 17))
+            Image(systemName: ["rectangle.split.3x1","sun.max","point.3.connected.trianglepath.dotted","cube"][index]).font(.system(size: 17))
             Text(title).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.72).frame(width: 69)
           }.frame(width: 78, height: 53).contentShape(Rectangle())
             .overlay(alignment: .trailing) {
@@ -144,7 +148,7 @@ struct Workspace: View {
       Spacer()
       icon("square.stack.3d.up", "Capas") { right = 1; session.monitoring = true }
       icon("cpu", "Rendimiento") { right = 2; session.monitoring = true }
-      icon("sidebar.right", "Mostrar u ocultar herramientas") { session.monitoring.toggle() }
+      icon("sidebar.right", "Mostrar u ocultar herramientas") { right = 0; session.monitoring.toggle() }
     }.buttonStyle(.plain).padding(.bottom, 16).background(.thinMaterial)
   }
 

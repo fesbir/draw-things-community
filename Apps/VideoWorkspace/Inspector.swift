@@ -23,6 +23,7 @@ extension Workspace {
             next.audio = flow.audio
             next.layers = flow.layers
             next.strokes = flow.strokes
+            next.maskImage = flow.maskImage
             switchProject(next)
           }.disabled(copied == nil)
           Button("Restablecer ajustes del modelo") { session.flow.select(flow.checkpoint) }

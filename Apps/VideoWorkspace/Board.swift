@@ -41,41 +41,19 @@ extension Workspace {
   func importPhoto() {
     if let url = choose("Imagen",[.image]) { session.setImage(url) }
   }
-  func pastePhoto() {
-    guard let image = NSImage(pasteboard: .general), let bytes = image.tiffRepresentation else {
-      session.status = "No hay una imagen en el portapapeles"
-      return
-    }
-    do {
-      let dir = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,
-        appropriateFor:nil,create:true).appendingPathComponent("VideoWorkspace/Referencias")
-      try FileManager.default.createDirectory(at: dir,withIntermediateDirectories:true)
-      let url = dir.appendingPathComponent(UUID().uuidString + ".tiff")
-      try bytes.write(to:url)
-      session.setImage(url)
-    } catch { session.status = error.localizedDescription }
-  }
-
-  func exportPhoto() {
-    let panel = NSSavePanel()
-    panel.allowedContentTypes = [.png]
-    if panel.runModal() == .OK, let url = panel.url {
-      do { try composite(flow).write(to:url,options:.atomic) }
-      catch { session.status = error.localizedDescription }
-    }
-  }
-
   var projectBar: some View {
     HStack(spacing: 5) {
       Menu {
         Button("Proyectos") { section = 0; showLeft = true }
         ForEach(session.saved) { item in Button(item.name) { switchProject(item) } }
       } label: { Text(flow.name).font(.system(size: 14,weight:.semibold)).lineLimit(1) }
-        .menuStyle(.borderlessButton).frame(maxWidth: 160)
+        .menuStyle(.borderlessButton).frame(minWidth:42,maxWidth:135)
       Divider()
       icon("doc","Nuevo proyecto") { newProject() }
       icon("folder","Abrir imagen") { importPhoto() }
-      icon("square.and.arrow.up","Exportar composición PNG") { exportPhoto() }.disabled(!flow.hasReference)
+      importMenu
+      icon("square.and.arrow.up","Exportar composición PNG") { exportPhoto() }.disabled(!canExport)
+      saveMenu.disabled(!canExport)
       icon("externaldrive","Guardar flujo") { session.save() }
       Divider()
       icon("sidebar.left","Mostrar u ocultar configuraciones") { showLeft.toggle() }
@@ -86,10 +64,8 @@ extension Workspace {
   }
 
   func region(_ size: CGSize) -> some View {
-    let rx = (size.width-30)/CGFloat(flow.width)
-    let ry = (size.height-26)/CGFloat(flow.height)
-    let scale = (fit == 0 ? min(rx,ry) : fit == 1 ? rx : max(rx,ry)) * session.zoom * magnify
-    let width = max(1,CGFloat(flow.width)*scale), height = max(1,CGFloat(flow.height)*scale)
+    let frame = CanvasLocation.frame(flow,viewport:size,fit:fit,zoom:session.zoom*magnify,offset:offset)
+    let width = frame.width, height = frame.height
     return ZStack {
       BoardGrid()
       if session.showingResult, let still = session.resultImage {
@@ -135,11 +111,29 @@ extension Workspace {
         icon("plus.magnifyingglass","Ampliar") { session.zoom = min(6,session.zoom*1.25) }
       }.buttonStyle(.plain).padding(.horizontal,4).background(.regularMaterial,in:Capsule())
       Spacer()
-      Menu(session.zoom.formatted(.percent.precision(.fractionLength(0)))) {
+      Menu {
         Button("Ajustar al ancho") { resetZoom(1) }
         Button("Rellenar") { resetZoom(2) }
         Button("Ajustar al área") { resetZoom(0) }
-        ForEach([50,100,200,300,400],id:\.self) { n in Button("\(n) %") { resetZoom(0,Double(n)/100) } }
+        Divider()
+        ForEach([-10,-5,-3,-1,1,3,5,10],id:\.self) { tick in
+          let delta = Double(tick)/60
+          let next = session.zoom + delta
+          Button((tick > 0 ? "+" : "") + delta.formatted(.percent.precision(.fractionLength(0...2)))) {
+            session.zoom = min(6,max(0.1,next))
+          }.disabled(next < 0.1 || next > 6)
+        }
+        Divider()
+        ForEach([50,100,200,300,400],id:\.self) { n in
+          if abs(session.zoom-Double(n)/100) > 0.0001 {
+            Button("\(n)%") { resetZoom(0,Double(n)/100) }
+          }
+        }
+        Divider()
+        Button("Copiar ubicación del lienzo") { copyLocation() }
+        Button("Pegar ubicación del lienzo") { pasteLocation() }
+      } label: {
+        Label(session.zoom.formatted(.percent.precision(.fractionLength(0...2))),systemImage:"magnifyingglass")
       }.menuStyle(.borderlessButton).fixedSize().padding(.horizontal,10).frame(height:26)
         .tint(.white).foregroundStyle(.white).background(Color(white:0.15),in:Capsule())
     }
@@ -210,6 +204,8 @@ extension Workspace {
       projectBar.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,15).padding(.top,15)
       GeometryReader { area in
         region(area.size)
+          .onAppear { viewport = area.size }
+          .onChange(of:area.size) { viewport = $0 }
       }.contentShape(Rectangle())
         .simultaneousGesture(DragGesture().updating($drag) { value,state,_ in if !drawing { state = value.translation } }
           .onEnded { value in guard !drawing else { return }; offset.width += value.translation.width; offset.height += value.translation.height })
@@ -224,6 +220,14 @@ extension Workspace {
         zoomBar
         promptPanel
       }.frame(maxWidth:640).padding(.horizontal,34).padding(.bottom,15)
+    }
+    .modifier(PhotoSelection(presented:$pickingPhoto) { importData($0,as:photoDestination) })
+    .task(id:flow.maskImage) {
+      maskPreview = nil
+      if let url = flow.maskImage {
+        do { maskPreview = try rasterMask(url) }
+        catch { session.status = "No se pudo abrir la máscara" }
+      }
     }
     .onChange(of: session.flow.id) { _ in draft = nil; brush = .move }
     .onChange(of: session.flow.mode) { _ in draft = nil; brush = .move }

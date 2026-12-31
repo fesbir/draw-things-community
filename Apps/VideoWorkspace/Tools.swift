@@ -4,44 +4,69 @@ extension Workspace {
   var sidePanel: some View {
     VStack(spacing:0) {
       HStack {
-        Text(["Herramientas","Capas","Rendimiento"][right]).font(.system(size:14,weight:.semibold))
+        if right != 0 {
+          icon("chevron.left","Volver a herramientas") { right = 0 }
+        }
+        Menu {
+          Button("Herramientas") { right = 0 }
+          Button("Capas") { right = 1 }
+          Button("Rendimiento") { right = 2 }
+          Button("Historial de Versiones") { right = 3 }
+        } label: {
+          Text(["Herramientas","Capas","Rendimiento","Historial"][right])
+            .font(.system(size:14,weight:.semibold))
+        }.menuStyle(.borderlessButton).fixedSize().help("Cambiar panel")
         Spacer()
         icon("sidebar.right","Ocultar herramientas") { session.monitoring = false }
       }.padding(.horizontal,15).frame(height:40)
       Divider()
-      Picker("Panel",selection:$right) {
-        Image(systemName:"wrench.and.screwdriver").tag(0).help("Herramientas")
-        Image(systemName:"square.stack.3d.up").tag(1).help("Capas")
-        Image(systemName:"cpu").tag(2).help("Rendimiento")
-      }.labelsHidden().pickerStyle(.segmented).padding(10)
       ScrollView {
         VStack(spacing:10) {
-          if right == 2 { monitor }
+          if right == 3 { versions.disabled(session.running) }
+          else if right == 2 { monitor }
           else if right == 1 { layers.disabled(session.running) }
           else {
             AnalysisCards(session:session)
             versions.disabled(session.running)
           }
-        }.padding(.horizontal,10).padding(.bottom,12)
-      }
+        }.padding(.horizontal,10).padding(.vertical,10)
+      }.id(right)
     }.background(.regularMaterial,in:RoundedRectangle(cornerRadius:14))
       .overlay(RoundedRectangle(cornerRadius:14).stroke(.black.opacity(0.15)))
       .shadow(color:.black.opacity(0.1),radius:8,y:3)
   }
 
   var versions: some View {
-    Card("Historial de Versiones","Recupera un guardado, una edición del lienzo o el resultado de una generación.") {
-      Picker("Historial",selection:$historyFilter) {
-        Image(systemName:"clock.arrow.circlepath").tag(0).help("Todas")
-        Image(systemName:"point.3.connected.trianglepath.dotted").tag(1).help("Árbol de versiones")
-        Image(systemName:"cup.and.saucer").tag(2).help("Resultados")
-      }.labelsHidden().pickerStyle(.segmented)
+    VStack(spacing:9) {
+      if right == 0 {
+        Button { right = 3 } label: {
+          HStack(spacing:4) {
+            Image(systemName:"text.magnifyingglass")
+            Text("Historial de Versiones").font(.system(size:13,weight:.semibold))
+            Image(systemName:"chevron.right").font(.caption)
+            Spacer(minLength:0)
+          }.padding(.horizontal,9).padding(.vertical,7).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Ampliar historial")
+      }
+      HStack(spacing:0) {
+        ForEach(0..<3) { i in
+          let title = ["Todas","Árbol de versiones","Resultados"][i]
+          Button { historyFilter = i } label: {
+            Image(systemName:["clock.arrow.circlepath","point.3.connected.trianglepath.dotted","cup.and.saucer"][i])
+              .frame(maxWidth:.infinity,minHeight:21).contentShape(Capsule())
+              .background(historyFilter == i ? Color.white : .clear,in:Capsule())
+          }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+            .accessibilityAddTraits(historyFilter == i ? .isSelected : [])
+        }
+      }.padding(2).background(.black.opacity(0.04),in:Capsule())
       let rows = session.history.rows(historyFilter)
       if rows.isEmpty { Label("Sin versiones",systemImage:"clock").well() }
       LazyVStack(spacing:4) {
         ForEach(rows) { row in revisionRow(row) }
       }
-    }
+    }.padding(6).background(paper,in:RoundedRectangle(cornerRadius:12))
+      .overlay(RoundedRectangle(cornerRadius:12).stroke(.black.opacity(0.09),lineWidth:0.7))
+      .shadow(color:.black.opacity(0.047),radius:4,y:1)
   }
 
   var layers: some View {
@@ -102,7 +127,7 @@ extension Workspace {
         Label(image.lastPathComponent,systemImage:"photo").lineLimit(1).truncationMode(.middle).well()
       }
       if flow.hasReference {
-        Button("Exportar PNG…") { exportPhoto() }.well()
+        Button("Exportar PNG…") { exportPhoto() }.disabled(!canExport).well()
       }
     }
   }

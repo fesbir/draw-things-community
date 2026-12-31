@@ -105,6 +105,7 @@ struct AnalysisCards: View {
       if !downloads.message.isEmpty { Text(downloads.message) }
       if downloads.cancellable { Button("Cancelar descarga") { downloads.cancel() } }
     }.font(.caption).fixedSize(horizontal:false,vertical:true)
+      .padding(.top,!session.analyzing && message.isEmpty && downloads.message.isEmpty ? -10 : 0)
       .onChange(of:session.flow) { _ in invalidate() }
       .onChange(of:session.showingResult) { _ in invalidate() }
       .onChange(of:session.output) { _ in invalidate() }

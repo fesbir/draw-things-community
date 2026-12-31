@@ -50,10 +50,11 @@ struct Workflow: Codable, Identifiable, Equatable {
   var controls: [String: Double]?
   var tiles: Bool?
   var layers: [Layer]?
+  var maskImage: URL?
   var strokes: [Stroke]?
   var hasPaint: Bool { strokes?.contains { !$0.mask && !$0.erase } == true }
   var hasReference: Bool { image != nil || hasPaint || layers?.contains(where: { $0.visible }) == true }
-  var masked: Bool { mode == .still && strokes?.contains { $0.mask && !$0.erase } == true }
+  var masked: Bool { mode == .still && (maskImage != nil || strokes?.contains { $0.mask && !$0.erase } == true) }
   var usesCanvas: Bool { mode != .still || masked || (strength ?? 1) < 1 }
   struct Stroke: Codable, Equatable {
     var points: [CGPoint]

@@ -92,6 +92,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   func setImage(_ url: URL?) {
     guard !running else { return }
     if flow.hasReference && !record() { return }
+    flow.maskImage = nil
     flow.strokes = nil
     redoStrokes = []
     flow.image = url

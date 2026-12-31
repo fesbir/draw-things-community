@@ -37,10 +37,20 @@ func composite(_ flow: Workflow) throws -> Data {
 }
 
 // Keep erasing local to the paint plane, independent of the underlying photo.
-func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, in cg: CGContext) {
+func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, raster: CGImage? = nil, in cg: CGContext) {
   cg.saveGState()
   defer { cg.restoreGState() }
   cg.beginTransparencyLayer(auxiliaryInfo: nil)
+  if mask, let raster {
+    cg.saveGState()
+    cg.translateBy(x:0,y:size.height)
+    cg.scaleBy(x:1,y:-1)
+    let rect = CGRect(origin:.zero,size:size)
+    cg.clip(to:rect,mask:raster)
+    cg.setFillColor(gray:1,alpha:1)
+    cg.fill(rect)
+    cg.restoreGState()
+  }
   cg.setLineCap(.round)
   cg.setLineJoin(.round)
   for stroke in strokes where stroke.mask == mask {
@@ -74,7 +84,7 @@ func canvasMask(_ flow: Workflow) throws -> (width: Int, height: Int, bytes: [UI
   cg.fill(CGRect(x: 0, y: 0, width: w, height: h))
   cg.translateBy(x: 0, y: CGFloat(h))
   cg.scaleBy(x: 1, y: -1)
-  paint(flow.strokes ?? [], size: CGSize(width:w,height:h), mask:true, in:cg)
+  paint(flow.strokes ?? [], size: CGSize(width:w,height:h), mask:true, raster:try flow.maskImage.map(rasterMask), in:cg)
   cg.flush()
   // LocalImageGenerator uses 3 for protected pixels and 2 for the denoising region.
   let pixels = data.assumingMemoryBound(to: UInt8.self)
@@ -86,4 +96,55 @@ func canvasMask(_ flow: Workflow) throws -> (width: Int, height: Int, bytes: [UI
 enum MaskError: LocalizedError {
   case empty
   var errorDescription: String? { "La máscara está vacía. Pinta una zona o quita la máscara." }
+}
+
+// Positions are expressed in canvas fractions, independent of window size.
+struct CanvasLocation: Codable, Equatable {
+  let fit: Int
+  let zoom: Double
+  let x: Double
+  let y: Double
+  var valid: Bool {
+    (0...2).contains(fit) && (0.1...6).contains(zoom) && abs(x) <= 100 && abs(y) <= 100
+  }
+  static func frame(_ flow:Workflow, viewport:CGSize, fit:Int, zoom:Double, offset:CGSize) -> CGRect {
+    let rx = max(1,viewport.width-30)/CGFloat(flow.width)
+    let ry = max(1,viewport.height-26)/CGFloat(flow.height)
+    let scale = (fit == 0 ? min(rx,ry) : fit == 1 ? rx : max(rx,ry)) * zoom
+    let width = max(1,CGFloat(flow.width)*scale), height = max(1,CGFloat(flow.height)*scale)
+    return CGRect(x:(viewport.width-width)/2+offset.width,y:(viewport.height-height)/2+offset.height,
+      width:width,height:height)
+  }
+
+  static func crop(_ png:Data, frame:CGRect, viewport:CGSize) throws -> Data {
+    let visible = frame.intersection(CGRect(origin:.zero,size:viewport))
+    guard !visible.isEmpty, let image = NSBitmapImageRep(data:png)?.cgImage else {
+      throw CocoaError(.fileReadUnknown)
+    }
+    let sx = CGFloat(image.width)/frame.width, sy = CGFloat(image.height)/frame.height
+    let rect = CGRect(x:(visible.minX-frame.minX)*sx,y:(visible.minY-frame.minY)*sy,
+      width:visible.width*sx,height:visible.height*sy).integral
+    guard let crop = image.cropping(to:rect),
+      let result = NSBitmapImageRep(cgImage:crop).representation(using:.png,properties:[:])
+    else { throw CocoaError(.fileWriteUnknown) }
+    return result
+  }
+}
+
+// Convert white regions to opaque mask pixels. Transparent regions stay protected.
+func rasterMask(_ url: URL) throws -> CGImage {
+  guard let image = NSImage(contentsOf:url),
+    let source = image.cgImage(forProposedRect:nil,context:nil,hints:nil),
+    let gray = CGContext(data:nil,width:source.width,height:source.height,bitsPerComponent:8,
+      bytesPerRow:source.width,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue),
+    let data = gray.data else { throw CocoaError(.fileReadCorruptFile) }
+  let rect = CGRect(x:0,y:0,width:source.width,height:source.height)
+  gray.setFillColor(gray:0,alpha:1)
+  gray.fill(rect)
+  gray.draw(source,in:rect)
+  gray.flush()
+  let pixels = data.assumingMemoryBound(to:UInt8.self)
+  for i in 0..<(source.width*source.height) { pixels[i] = pixels[i] >= 128 ? 255 : 0 }
+  guard let result = gray.makeImage() else { throw CocoaError(.fileReadUnknown) }
+  return result
 }

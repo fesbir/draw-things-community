@@ -64,3 +64,16 @@ Importar modelo admite un checkpoint local, nombre, palabra de activación, reso
 En Herramientas, Interrogar usa Qwen 3.5 4B con la [configuración de embeddings compartidos del modelo](https://huggingface.co/Qwen/Qwen3.5-4B/blob/main/config.json). La respuesta se puede editar antes de aplicarla al texto positivo. El interruptor CLIP solicita una primera evaluación y permite recalcular manualmente. Se emplean hasta 77 tokens del texto positivo y la similitud coseno multiplicada por 100, limitada a 0–100. Esta convención aún requiere comparación con la aplicación de referencia.
 
 La entrada es una composición de las capas visibles con los trazos, o un resultado PNG visible. El análisis se ejecuta en un proceso local que recibe las rutas y el texto por una tubería. Requiere pesos oficiales íntegros. El proceso comprueba SHA-256 en cada ejecución, lo que añade tiempo de lectura. La descarga solo comienza tras confirmación. Para comprobar el rechazo de pesos dañados sin descargar ni ejecutar inferencia, usa `python3 Apps/VideoWorkspaceTests/AnalysisChecks.py RUTA_AL_EJECUTABLE`.
+
+## Archivos y posición del lienzo
+
+El desplegable junto a la carpeta permite reemplazar la base, añadir una capa o importar una máscara. Se guarda la ruta del archivo local. Para Fotos y portapapeles se conserva una copia TIFF local. Las máscaras se ajustan a todo el lienzo. El blanco permite regenerar, el negro y la transparencia protegen. El umbral es 128 en escala de grises. Solo se usan en modo de imagen fija. La goma de máscara también actúa sobre la máscara importada.
+
+El menú de zoom copia la escala relativa, el ajuste y el desplazamiento en fracciones del lienzo mediante un tipo privado del portapapeles. Guardar región visible recorta la intersección con la ventana de dibujo a la resolución de la composición, sin incluir la cuadrícula ni los controles. El PNG puede conservar la transparencia.
+
+El paquete macOS debe incluir la clave siguiente en Contents/Info.plist antes de la firma para permitir la acción explícita de guardar en Fotos. La aplicación solicita acceso solo para añadir imágenes. La selección usa el selector de Fotos del sistema.
+
+```xml
+<key>NSPhotoLibraryAddUsageDescription</key>
+<string>Guardar en Fotos la composición o la región visible que elijas.</string>
+```
