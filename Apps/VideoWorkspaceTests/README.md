@@ -161,3 +161,24 @@ python3 Apps/VideoWorkspaceTests/ServerChecks.py .build/release/VideoWorkspace -
 - Este subconjunto no admite lotes, máscaras, LoRA ni controles por HTTP. Los clientes deben enviar su propia referencia. La API no recupera el lienzo abierto ni añade resultados al historial. Para aplicar un cambio en los ajustes iniciales hay que reiniciar el servicio.
 
 El monitor del panel derecho separa los contadores de la app y del proceso auxiliar. Metal, huella y RSS pueden solaparse. Los intervalos miden avisos consecutivos de una misma pasada. Las pruebas sin inferencia comprueban el transporte y el estado en reposo. Los argumentos y el reloj se comprueban en Checks.swift con entradas sintéticas.
+
+## Scripts de Video Workspace
+
+En Scripts, abre el ejemplo o importa un archivo JavaScript UTF-8. Evaluar muestra una consola y hasta 32 propuestas. Aplicar al flujo registra la propuesta seleccionada en el historial. El código siguiente modifica la semilla sin generar contenido.
+
+```js
+const config = pipeline.configuration
+config.seed = (config.seed + 1) >>> 0
+console.log(pipeline.prompts)
+pipeline.run({configuration: config})
+```
+
+Los campos editables son width, height, steps, seed, numFrames, strength, guidanceScale, shift y sampler. Los argumentos prompt y negativePrompt de pipeline.run cambian las descripciones. Se conserva el modelo seleccionado. El proceso usa JavaScriptCore sin funciones de archivos, red o generación. Tiene límites de CPU, tiempo y supervisión del consumo de memoria. Revisa cualquier código de terceros antes de evaluarlo.
+
+Actualizar catálogo obtiene scripts.txt y las fichas de [community-scripts](https://github.com/drawthingsai/community-scripts) y las conserva en las preferencias. La copia opcional de arranque en Contents/Resources/CommunityScripts.json es una lista de metadatos con folder, file, name, author y description. El código se solicita únicamente al elegir Descargar para revisar.
+
+Para probar la interfaz de JavaScript sin inferencia, ejecuta desde la raíz del repositorio el siguiente comando tras compilar.
+
+```sh
+python3 Apps/VideoWorkspaceTests/ScriptChecks.py "$(swift build --show-bin-path)/VideoWorkspace"
+```

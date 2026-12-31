@@ -31,6 +31,7 @@ struct Workspace: View {
   @ViewState var quickPicker = false
   @ViewState var recommendAfterPick = false
   @ViewState var section = 1
+  @ViewState var scriptDraft: ScriptDraft?
   @ViewState var tab = 0
   @ViewState var right = 0
   @ViewState var showLeft = true
@@ -110,8 +111,8 @@ struct Workspace: View {
   var rail: some View {
     VStack(spacing: 0) {
       Spacer().frame(height: 32)
-      ForEach(0..<4) { index in
-        let title = ["Proyectos","Configuraciones","Flujos","Modelos"][index]
+      ForEach([0,1,4,2,3],id: \.self) { index in
+        let title = ["Proyectos","Configuraciones","Flujos","Modelos","Scripts"][index]
         Button {
           if index == 3 { session.search = ""; session.browsing = true }
           else if section == index { showLeft.toggle() }
@@ -120,7 +121,7 @@ struct Workspace: View {
           VStack(spacing: 4) {
             if index == 1 { SettingsGlyph(tab:0) }
             else {
-              Image(systemName: ["rectangle.on.rectangle.angled","sun.max","point.3.connected.trianglepath.dotted","cube"][index])
+              Image(systemName: ["rectangle.on.rectangle.angled","sun.max","point.3.connected.trianglepath.dotted","cube","doc.text"][index])
                 .font(.system(size:15)).frame(height:17)
             }
             Text(title).font(.system(size:10)).lineLimit(2).multilineTextAlignment(.leading).frame(width:68)

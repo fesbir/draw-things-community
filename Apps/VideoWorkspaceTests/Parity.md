@@ -6,10 +6,10 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.27 | Diferencias pendientes |
+| Área | Video Workspace 0.28 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
-| Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
+| Navegación | Proyectos, Configuraciones, Scripts, Flujos y Modelos | Faltan PEFT, cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
 | Modelos | Selector rápido con estado Desactivado, componentes, tamaños, verificación SHA-256 manual, carpeta, filtros por familia, descarga con confirmación, análisis e importación local | Mezcla de modelos, importación desde URL, verificación de archivos sin huella publicada y pruebas de descarga y conversión completas |
@@ -140,3 +140,13 @@ El catálogo permite elegir texto a video en variantes sin modificador de Wan y 
 La lista de cuadros sigue el cálculo de latentes de LocalImageGenerator. Wan, Hunyuan y LongCat avanzan de cuatro en cuatro a partir de cinco, LTX de ocho en ocho a partir de nueve y MiniMax mantiene sus intervalos de diecisiete. Los proyectos con cantidades antiguas incompatibles ofrecen corregirlas antes de continuar. Se conserva el límite del panel de 257 cuadros para modelos distintos de MiniMax.
 
 En la copia de prueba se comprobó con Computer Use el paso de 56 a 73 cuadros a 24 fps, con estimaciones de 2,33 y 3,04 segundos. Se compararon el zoom, el selector del editor y las tarjetas de herramientas con la ventana original. Los ensayos de seis variantes de video validan argumentos con datos sintéticos. Quedan pendientes la inferencia real, la duración del archivo codificado y la validación de modelos personalizados.
+
+## 0.28 · Scripts
+
+La inspección de Draw Things mostró Local con REPL.js, un preajuste de imagen a imagen al 70 %, Red local y nueve entradas de comunidad. El sistema de accesibilidad identificó esas secciones aunque la captura de Scripts devolvió una superficie blanca. La medición visual de esa pantalla original queda pendiente.
+
+Video Workspace implementa un editor de JavaScript, consola, importación, biblioteca local, catálogo público actualizable, lectura de código bajo demanda y preajuste con historial. Se comprobaron en Panel Review la fuerza 0,7, el cambio de 20 a 18 pasos, la persistencia, la reapertura, la eliminación de la rutina sintética y la descarga para lectura de Flux Auto Workflow. El código comunitario no se ejecutó.
+
+La evaluación usa la API compartida del motor con un subconjunto de operaciones. Cada ejecución parte de un contexto nuevo. No hay sesión REPL persistente, descubrimiento de dispositivos, formularios, manipulación del lienzo, archivos, inferencia automática ni compatibilidad completa con las rutinas de terceros. Las propuestas se revisan por separado y se aplican al flujo activo. Generar sigue siendo una acción independiente.
+
+Se contrastó el actualizador nativo con el índice público y se comprobaron los nueve nombres de archivo en orden. La pantalla se bloqueó antes de verificar el botón de actualización con Computer Use.

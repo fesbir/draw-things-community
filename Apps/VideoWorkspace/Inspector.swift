@@ -4,10 +4,12 @@ extension Workspace {
   var inspector: some View {
     VStack(spacing: 0) {
       HStack {
-        Text(section == 1 ? ["Configuración Básica","Configuración Avanzada","Todas las Configuraciones"][tab] : section == 0 ? "Proyectos" : "Flujos")
+        Text(section == 1 ? ["Configuración Básica","Configuración Avanzada","Todas las Configuraciones"][tab] : section == 0 ? "Proyectos" : section == 4 ? "Scripts" : "Flujos")
           .font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
         Spacer()
-        if section == 0 {
+        if section == 4 {
+          icon("plus.square","Nuevo script") { scriptDraft = ScriptDraft() }
+        } else if section == 0 {
           icon("arrow.down.right.circle","Importar proyecto…") { importProject() }
           icon("plus.square","Crear proyecto") { createLocalProject() }
         } else {
@@ -34,6 +36,7 @@ extension Workspace {
       ScrollView {
         VStack(spacing: 10) {
           if section == 0 { localLibrary }
+          if section == 4 { ScriptLibrary(session:session,draft:$scriptDraft) }
           if section == 2 { references; projects }
           if section == 1 {
             if tab != 1 { basic }
@@ -42,6 +45,7 @@ extension Workspace {
         }.padding(.horizontal,10).padding(.bottom,20).padding(.top,section == 1 ? 1 : 10)
       }.id(section * 3 + tab)
     }.disabled(session.running)
+      .sheet(item:$scriptDraft) { draft in ScriptEditor(session:session,initial:draft) }
   }
 
   var projects: some View {

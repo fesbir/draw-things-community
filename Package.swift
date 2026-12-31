@@ -993,7 +993,7 @@ if FileManager.default.fileExists(atPath: localCodePath) {
   package.products.append(.executable(name: "VideoWorkspace", targets: ["VideoWorkspace"]))
   package.targets.append(.executableTarget(
     name: "VideoWorkspace", dependencies: [
-      "DrawThingsCLILib", "ImageGenerator", "WorkspaceTelemetry",
+      "DrawThingsCLILib", "ImageGenerator", "WorkspaceTelemetry", "Scripting",
       .product(name: "NIOCore", package: "swift-nio"),
       .product(name: "NIOPosix", package: "swift-nio"),
       .product(name: "NIOHTTP1", package: "swift-nio"),
