@@ -92,6 +92,41 @@ import Metal
     precondition(config["sampler"] as? Int == 16)
     precondition((config["controls"] as? [[String: Any]])?.first?["weight"] as? Double == 0.75)
     precondition((config["loras"] as? [[String: Any]])?.first?["weight"] as? Double == 0.2)
+    var controlled = flow
+    controlled.strength = 1
+    let network = "local_control.ckpt"
+    controlled.controlSettings = [network:ControlSettings(start:0.2,end:0.85,priority:.prompt,
+      input:"tile",pooling:false,downsampling:2,blocks:"up_blocks.1, mid_block")]
+    let encodedFlow = try JSONEncoder().encode(controlled)
+    let restoredControl = try JSONDecoder().decode(Workflow.self,from:encodedFlow)
+    precondition(restoredControl.controlSettings == controlled.controlSettings)
+    let controlledArgs = try restoredControl.arguments(output:output)
+    precondition(controlledArgs.contains("--image") && controlledArgs.contains("--crop"))
+    let controlledJSON = Data(controlledArgs[controlledArgs.firstIndex(of:"--config-json")! + 1].utf8)
+    let interpreted = try JSONSerialization.jsonObject(with:controlledJSON) as! [String:Any]
+    let settingsJSON = (interpreted["controls"] as! [[String:Any]])[0]
+    precondition(settingsJSON["guidanceStart"] as? Double == 0.2 && settingsJSON["guidanceEnd"] as? Double == 0.85)
+    precondition(settingsJSON["controlImportance"] as? String == "prompt" && settingsJSON["inputOverride"] as? String == "tile")
+    precondition(settingsJSON["targetBlocks"] as? [String] == ["up_blocks.1","mid_block"])
+    precondition(settingsJSON["downSamplingRate"] as? Double == 2)
+    controlled.controlImage = controlled.image
+    controlled.image = nil
+    precondition(!controlled.usesCanvas && controlled.ready && controlled.media.contains(flow.image!))
+    let hintArgs = try controlled.arguments(output:output)
+    precondition(!hintArgs.contains("--image"))
+    let relinkedHint = controlled.relinked([flow.image!:output])
+    precondition(relinkedHint.controlImage == output && relinkedHint.image == nil)
+    controlled.updateAdapter(control:true,replacing:network,with:network,weight:0.5)
+    precondition(controlled.controlSettings == restoredControl.controlSettings)
+    controlled.controlSettings?[network]?.start = 0.9
+    precondition(!controlled.ready)
+    controlled.updateAdapter(control:true,replacing:network,with:nil)
+    precondition(controlled.controlSettings?[network] == nil && controlled.controlImage == nil && !controlled.usesCanvas)
+    controlled.updateAdapter(control:true,replacing:nil,with:network,weight:-0.5)
+    precondition(controlled.controls?[network] == 0)
+    controlled.select(.initial)
+    precondition(controlled.controlSettings == nil)
+    print("Full-strength control canvas, guidance, priority, blocks and persistence OK")
     flow.upscaler = "realesrgan_x4plus_f16.ckpt"
     flow.upscaleFactor = 2
     flow.restoreFace = true
@@ -227,6 +262,9 @@ import Metal
     let copy = try JSONDecoder().decode(CanvasLocation.self,from:JSONEncoder().encode(location))
     precondition(location == copy && copy.valid && !CanvasLocation(fit:3,zoom:1,x:0,y:0).valid)
     print("Imported masks, mask erasing, viewport crop and canvas location OK")
+    let hintURL = dir.appendingPathComponent("Control.png")
+    try png.write(to:hintURL)
+    flow.controlImage = hintURL
     let store = RevisionStore(folder:dir.appendingPathComponent("History"))
     let root = Revision(flow:flow)
     var secondFlow = flow
@@ -262,6 +300,8 @@ import Metal
     precondition(unpacked.entries[0].parent == unpacked.entries[2].id && unpacked.entries[1].parent == unpacked.entries[2].id)
     let restored = unpacked.entries[1].flow
     precondition(restored.id != flow.id && restored.models == dir && restored.image != flow.image)
+    let hintData = try Data(contentsOf:restored.controlImage!)
+    precondition(restored.controlImage != hintURL && hintData == png)
     let actual = try canvasMask(restored)!
     precondition(actual.bytes == imported.bytes)
     let relink = restored.relinked([restored.image!:second])

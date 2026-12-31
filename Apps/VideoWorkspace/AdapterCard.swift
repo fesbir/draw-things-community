@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import DrawThingsCLILib
 
 struct AdapterCard: View {
   @ObservedObject var session: Session
@@ -14,6 +16,29 @@ struct AdapterCard: View {
       if entries.isEmpty {
         AdapterButton(session:session,control:control,file:nil,add:false)
       }
+      if control && !entries.isEmpty {
+        VStack(alignment:.leading,spacing:5) {
+          Text("Imagen de control").font(.caption.bold())
+          Text("Referencia compartida por las redes que admiten una entrada personalizada.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+          HStack {
+            Button {
+              let panel = NSOpenPanel()
+              panel.allowedContentTypes = [.image]
+              guard panel.runModal() == .OK,let url = panel.url,NSImage(contentsOf:url) != nil else { return }
+              session.flow.controlImage = url
+            } label: {
+              Label(session.flow.controlImage?.lastPathComponent ?? "Elegir imagen…",systemImage:"photo")
+                .lineLimit(1).truncationMode(.middle)
+            }.buttonStyle(.plain)
+            Spacer()
+            if session.flow.controlImage != nil {
+              Button { session.flow.controlImage = nil } label: { Image(systemName:"xmark.circle") }
+                .buttonStyle(.plain).accessibilityLabel("Quitar imagen de control")
+            }
+          }.well()
+        }.padding(.horizontal,5)
+      }
       ForEach(entries.keys.sorted(),id:\.self) { file in
         VStack(spacing:5) {
           AdapterButton(session:session,control:control,file:file,add:false)
@@ -22,7 +47,7 @@ struct AdapterCard: View {
           })
           HStack {
             Text("Peso").font(.caption)
-            Slider(value:weight,in:-2...2,step:file == Workflow.turboFile ? 0.0125 : 0.05)
+            Slider(value:weight,in:(control ? 0 : -2)...2,step:file == Workflow.turboFile ? 0.0125 : 0.05)
               .tint(Color(red:0.99,green:0.37,blue:0.3)).accessibilityLabel("Peso de " + file)
             TextField("Peso",value:weight,format:.number.precision(.fractionLength(0...5)))
               .multilineTextAlignment(.trailing).frame(width:61)
@@ -31,6 +56,9 @@ struct AdapterCard: View {
             } label: { Image(systemName:"minus.circle") }
               .buttonStyle(.plain).help("Quitar " + file)
           }.padding(.horizontal,8).padding(.bottom,5)
+          if control {
+            ControlEditor(session:session,file:file)
+          }
         }
       }
     }
@@ -253,5 +281,88 @@ extension View {
         }
       }
     }
+  }
+}
+
+private struct ControlEditor: View {
+  @ObservedObject var session: Session
+  let file: String
+  @ViewState private var expanded = true
+  private var options: ControlSettings { session.flow.controlSettings?[file] ?? ControlSettings() }
+
+  private func binding<T>(_ key: WritableKeyPath<ControlSettings,T>) -> Binding<T> {
+    Binding(get:{ options[keyPath:key] },set:{ value in
+      var item = options
+      item[keyPath:key] = value
+      if key == \ControlSettings.start { item.end = max(item.end,item.start) }
+      if key == \ControlSettings.end { item.start = min(item.end,item.start) }
+      if key == \ControlSettings.input {
+        item.pooling = false
+        item.downsampling = 1
+      }
+      var settings = session.flow.controlSettings ?? [:]
+      settings[file] = item
+      session.flow.controlSettings = settings
+    })
+  }
+
+  private func boundary(_ title: String,_ key: WritableKeyPath<ControlSettings,Double>) -> some View {
+    HStack {
+      Text(title).frame(width:36,alignment:.leading)
+      Slider(value:binding(key),in:0...1,step:0.01).accessibilityLabel(title)
+      Text(options[keyPath:key].formatted(.percent.precision(.fractionLength(0))))
+        .monospacedDigit().frame(width:38,alignment:.trailing)
+    }.font(.caption)
+  }
+
+  var body: some View {
+    let caps = DrawThingsCLI.controlCapabilities(file)
+    let mode = caps.modifier ?? options.input
+    let forced = mode == "shuffle" && (caps.type == "controlnet" || caps.type == "controlnetlora")
+    DisclosureGroup("Ajustes de Control",isExpanded:$expanded) {
+      VStack(alignment:.leading,spacing:7) {
+        if caps.modifier == nil {
+          Picker("Entrada",selection:binding(\.input)) {
+            ForEach(DrawThingsCLI.controlInputs,id:\.self) { value in
+              Text(value.isEmpty ? "Sin especificar" : value.capitalized).tag(value)
+            }
+          }
+          if mode.isEmpty {
+            Text("Selecciona el tipo de entrada para que el motor aplique la red.").foregroundStyle(.orange)
+          }
+        } else {
+          Text("Entrada · " + mode.capitalized).foregroundStyle(.secondary)
+        }
+        Text("Intervalo de aplicación durante el muestreo").foregroundStyle(.secondary)
+        boundary("Inicio",\.start)
+        boundary("Fin",\.end)
+        if forced { Text("Prioridad fija de la red de control") }
+        else {
+          Picker("Prioridad",selection:binding(\.priority)) {
+            Text("Equilibrada").tag(ControlSettings.Priority.balanced)
+            Text("Descripción").tag(ControlSettings.Priority.prompt)
+            Text("Control").tag(ControlSettings.Priority.control)
+          }
+        }
+        if mode == "shuffle" {
+          Toggle("Promedio global",isOn:binding(\.pooling))
+        }
+        if session.flow.controlImage == nil && ["tile","blur","gray","lowquality","low quality"].contains(mode) {
+          Stepper("Reducción · \(options.downsampling.formatted())×",value:binding(\.downsampling),in:1...8,step:0.5)
+        }
+        if caps.type?.hasPrefix("ipadapter") == true {
+          TextField("Bloques de destino",text:binding(\.blocks))
+            .help("Nombres parciales de Diffusers separados por comas. Vacío incluye todos los bloques.")
+        }
+        if session.flow.controlImage == nil && !session.flow.hasReference {
+          Text("Añade una imagen al lienzo para usar Control.").foregroundStyle(.secondary)
+        }
+        if caps.type == nil {
+          Text("Sin ficha de red. Registra la red en el catálogo para usarla.").foregroundStyle(.orange)
+        }
+        Button("Restablecer ajustes") { session.flow.controlSettings?[file] = nil }
+          .disabled(options == ControlSettings())
+      }.font(.caption).padding(.top,3)
+    }.padding(9).background(.white,in:RoundedRectangle(cornerRadius:6))
   }
 }

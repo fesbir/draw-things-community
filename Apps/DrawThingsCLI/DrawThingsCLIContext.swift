@@ -46,6 +46,8 @@ public final class DrawThingsCLIContext {
   let imageGenerationEvent: ((ImageGenerationEvent) -> Void)?
   /// Optional local still-image mask. Row-major, top left first, in generator byte format.
   let canvasMask: (width: Int, height: Int, bytes: [UInt8])?
+  let workspaceControls: Bool
+  let controlImage: URL?
   var offline = false
 
   public init(
@@ -54,6 +56,7 @@ public final class DrawThingsCLIContext {
     executablePath: String? = nil, isStandardOutputTTY: Bool,
     resolvePath: @escaping (String) -> String,
     canvasMask: (width: Int, height: Int, bytes: [UInt8])? = nil,
+    workspaceControls: Bool = false, controlImage: URL? = nil,
     cancellationRequested: @escaping () -> Bool = { false },
     accountProvider: ToolAccountProvider? = nil,
     resolveModelsDirectory: ((URL?, @escaping (Result<URL, Error>) -> Void) -> Void)? = nil,
@@ -62,6 +65,8 @@ public final class DrawThingsCLIContext {
     imageGenerationEvent: ((ImageGenerationEvent) -> Void)? = nil
   ) {
     self.canvasMask = canvasMask
+    self.workspaceControls = workspaceControls
+    self.controlImage = controlImage
     self.input = input
     self.output = output
     self.error = error

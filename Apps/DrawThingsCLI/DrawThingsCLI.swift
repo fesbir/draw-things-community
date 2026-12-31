@@ -4610,6 +4610,21 @@ extension DrawThingsCLI {
           context: context,
           files, modelsDirectory: modelsDirectory, downloadMissing: execution.downloadMissing)
       }
+      if context.workspaceControls {
+        guard !backend.isRemoteOrCloud, configuration.controls.contains(where: { $0.weight > 0 }) else {
+          throw ValidationError("No se pudo activar Control en el motor local.")
+        }
+        for control in configuration.controls where control.weight > 0 {
+          let result = ImageGeneratorUtils.canInjectControls(
+            hasImage: hasCanvas, hasDepth: false, hasHints: [], hasCustom: context.controlImage != nil,
+            shuffleCount: moodboardIndices.count, controls: [control], version: modelSpecification.version,
+            memorizedBy: Set(files))
+          guard result.injectControls || result.injectT2IAdapters || result.injectAttentionKVs ||
+            result.injectPrompts || !result.injectIPAdapterLengths.isEmpty else {
+            throw ValidationError("Control no disponible. Revisa la arquitectura, la entrada, la imagen de control y el preprocesador de " + (control.file ?? "la red"))
+          }
+        }
+      }
       let generationID = context.beginImageGeneration(
         name: modelSpecification.name, version: modelSpecification.version,
         prompt: promptValues.prompt,
@@ -4650,6 +4665,11 @@ extension DrawThingsCLI {
           preserveAlpha: modelSpecification.version == .qwenImage2_1)
       }
       var hints: [(ControlHintType, [(AnyTensor, Float)])] = []
+      if context.workspaceControls, let url = context.controlImage {
+        guard url.isFileURL, !backend.isRemoteOrCloud else { throw ValidationError("Se requiere una imagen local.") }
+        let hint = try loadInputImageTensor(path: url.path, imageWidth: canvasWidth, imageHeight: canvasHeight)
+        hints.append((.custom, [(hint as AnyTensor, Float(1))]))
+      }
       if !moodboardImages.isEmpty {
         hints.append((.shuffle, moodboardImages.map { ($0 as AnyTensor, Float(1)) }))
       }
@@ -6303,6 +6323,15 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
       public let components: [String]
       public let builtin: Bool
       public let prefix: String
+    }
+
+    public static func controlCapabilities(_ file: String) -> (modifier: String?, type: String?) {
+      let spec = ControlNetZoo.specificationForModel(file)
+      return (spec?.modifier?.rawValue, spec?.type.rawValue)
+    }
+
+    public static var controlInputs: [String] {
+      ControlInputType.allCases.map { $0.description.lowercased() }
     }
 
     public static func workspaceDigest(_ file: String) -> String? {

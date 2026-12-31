@@ -329,7 +329,8 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
       let ctx = DrawThingsCLIContext(input: stdin, output: stream, error: stream,
         environment: ProcessInfo.processInfo.environment, isStandardOutputTTY: false,
         resolvePath: { URL(fileURLWithPath: $0, relativeTo: dir).standardizedFileURL.path },
-        canvasMask: mask,
+        canvasMask: mask, workspaceControls: request.hasActiveControls,
+        controlImage: request.hasActiveControls ? request.controlImage : nil,
         imageGenerationEvent: { [weak self] event in
           if case .segmentStarted = event { clock.mark("segment"); return }
           guard case let .progress(_,mark,marks,_) = event else { return }

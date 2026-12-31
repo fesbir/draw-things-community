@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 extension Workflow {
   var media: [URL] {
     var seen = Set<URL>()
-    let items = [image,video,audio,maskImage].compactMap { $0 } + (layers ?? []).map(\.url)
+    let items = [image,video,audio,maskImage,controlImage].compactMap { $0 } + (layers ?? []).map(\.url)
     return items.filter { seen.insert($0).inserted }
   }
 
@@ -13,6 +13,7 @@ extension Workflow {
     video = try video.map(convert)
     audio = try audio.map(convert)
     maskImage = try maskImage.map(convert)
+    controlImage = try controlImage.map(convert)
     if var items = layers {
       for i in items.indices { items[i].url = try convert(items[i].url) }
       layers = items

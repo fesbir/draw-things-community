@@ -49,6 +49,8 @@ struct Workflow: Codable, Identifiable, Equatable {
   var turboWeight: Double?
   var adapters: [String: Double]?
   var controls: [String: Double]?
+  var controlSettings: [String:ControlSettings]?
+  var controlImage: URL?
   var tiles: Bool?
   var decodeGeometry: TileGeometry?
   var diffusionTiles: Bool?
@@ -87,7 +89,10 @@ struct Workflow: Codable, Identifiable, Equatable {
   var hasPaint: Bool { strokes?.contains { !$0.mask && !$0.erase } == true }
   var hasReference: Bool { image != nil || hasPaint || layers?.contains(where: { $0.visible }) == true }
   var masked: Bool { mode == .still && (maskImage != nil || strokes?.contains { $0.mask && !$0.erase } == true) }
-  var usesCanvas: Bool { mode != .still || masked || (strength ?? 1) < 1 }
+  var hasActiveControls: Bool { controls?.values.contains(where:{ $0 > 0 }) == true }
+  var usesCanvas: Bool {
+    mode != .still || masked || (strength ?? 1) < 1 || (hasActiveControls && controlImage == nil)
+  }
   struct Stroke: Codable, Equatable {
     var points: [CGPoint]
     var width: CGFloat
@@ -120,6 +125,9 @@ struct Workflow: Codable, Identifiable, Equatable {
       [width,height].allSatisfy({ (128...2048).contains($0) && $0 % 64 == 0 }) else { return false }
     guard (0...1).contains(strength ?? 1), (0...30).contains(guidance ?? 1),
       Self.samplers.indices.contains(sampler ?? 0) else { return false }
+    for (file,weight) in controls ?? [:] {
+      guard (0...2).contains(weight), controlSettings?[file]?.valid != false else { return false }
+    }
     if mode == .still { return !usesCanvas || hasReference }
     guard hasReference, (2...257).contains(frames) else { return false }
     if mode == .joint { return video != nil && audio != nil && frames >= 22 }
@@ -144,6 +152,8 @@ struct Workflow: Codable, Identifiable, Equatable {
     diffusionGeometry = nil
     adapters = nil
     controls = nil
+    controlSettings = nil
+    controlImage = nil
     checkpoint = next
     mode = next.modes.first ?? .still
     turbo = next.kind == "ref2va"
@@ -156,6 +166,7 @@ struct Workflow: Codable, Identifiable, Equatable {
       throw CocoaError(.fileReadUnknown)
     }
     var files = [models.appendingPathComponent(model)]
+    if hasActiveControls, let controlImage { files.append(controlImage) }
     var args = ["generate", "--local", "--offline", "--no-download-missing", "--models-dir", models.path,
       "--model", model, "--width", String(width), "--height", String(height),
       "--steps", String(steps), "--seed", String(seed), "--prompt", prompt, "--output", output.path]
@@ -210,9 +221,8 @@ struct Workflow: Codable, Identifiable, Equatable {
         var item: [String: Any] = ["file": file, "weight": weight]
         if file == Self.turboFile { item["version"] = "minimax_h3" }
         if key == "controls" {
-          item.merge(["guidanceStart": 0, "guidanceEnd": 1, "noPrompt": false,
-            "globalAveragePooling": false, "downSamplingRate": 1, "controlImportance": "balanced",
-            "inputOverride": "unspecified", "targetBlocks": [String]()]) { a, _ in a }
+          let settings = controlSettings?[file] ?? ControlSettings()
+          item.merge(settings.parameters) { a, _ in a }
         }
         return item
       }
@@ -241,13 +251,42 @@ extension Workflow {
     if let old { entries[old] = nil }
     if let file {
       let value = weight ?? entries[file] ?? (file == Self.turboFile ? turboWeight ?? 0.0625 : 1)
-      entries[file] = min(2,max(-2,value))
+      entries[file] = min(2,max(control ? 0 : -2,value))
     }
-    if control { controls = entries; return }
+    if control {
+      if let old, file != old { controlSettings?[old] = nil }
+      controls = entries
+      if entries.isEmpty { controlImage = nil }
+      return
+    }
     if checkpoint.kind == "ref2va" {
       turbo = entries[Self.turboFile] != nil
       if let value = entries.removeValue(forKey:Self.turboFile) { turboWeight = value }
     }
     adapters = entries
+  }
+}
+
+struct ControlSettings: Codable, Equatable {
+  enum Priority: String, Codable, CaseIterable { case balanced, prompt, control }
+  var start = 0.0
+  var end = 1.0
+  var priority = Priority.balanced
+  var input = ""
+  var pooling = false
+  var downsampling = 1.0
+  var blocks = ""
+
+  var valid: Bool {
+    (0...1).contains(start) && (start...1).contains(end) && (1...8).contains(downsampling)
+  }
+
+  var parameters: [String:Any] {
+    let targets = blocks.split(separator:",").map {
+      $0.trimmingCharacters(in:.whitespacesAndNewlines)
+    }.filter { !$0.isEmpty }
+    return ["guidanceStart":start,"guidanceEnd":end,"noPrompt":false,
+      "globalAveragePooling":pooling,"downSamplingRate":downsampling,
+      "controlImportance":priority.rawValue,"inputOverride":input,"targetBlocks":targets]
   }
 }
