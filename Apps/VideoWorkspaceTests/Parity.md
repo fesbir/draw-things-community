@@ -6,12 +6,12 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.75 | Diferencias pendientes |
+| Área | Video Workspace 0.76 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
 | Clips del historial | Visor por cuadro, forma de onda, pista WAV compartida y navegación desde lista y galería | Falta contrastar reproducción y sincronía con clips reales |
-| Proyectos SQLite | Lectura de Dflat y tensores NNC en una copia privada y exportación experimental de instantáneas e historiales de imagen con capas visibles | Faltan archivos exportados reales, apertura en Draw Things, edición nativa de ramas, verificación de máscaras superpuestas, calibración de coordenadas y sincronía audiovisual con clips reales |
+| Proyectos SQLite | Lectura de Dflat y tensores NNC en una copia privada y exportación experimental de instantáneas, historiales con capas visibles y clips indexados con audio opcional | Faltan archivos exportados reales, apertura en Draw Things, edición nativa de ramas, verificación de máscaras superpuestas, calibración de coordenadas y sincronía audiovisual con clips reales |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Intercambio de JSON del motor y listas de ConfigurationZoo. Falta verificar el tipo privado del portapapeles de Draw Things |
 | Salida avanzada | Dos pasadas con resolución inicial y fuerza editables, seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
@@ -541,7 +541,7 @@ La rama elegida recibe el linaje superior. Los demás finales se recorren hasta 
 
 El conjunto de pruebas cubre siete versiones, bifurcaciones anidadas, un resultado sintético, la selección intermedia, fechas, 66 estados del editor de texto, identificadores duplicados, ciclos y un final ajeno a la rama elegida. Se comprobó visualmente la reapertura de cuatro versiones con dibujo, máscara, texto y selección de rama en vistas SwiftUI aisladas.
 
-La escritura es experimental y se limita a archivos nuevos. No se ha verificado la lectura en Draw Things. Los cambios simultáneos de texto positivo y negativo se codifican como dos modificaciones consecutivas. Las acciones se traducen a los motivos del esquema original. Los historiales con clips o modos de vídeo se rechazan antes de publicar la copia. Los proyectos .vwproject conservan los archivos auxiliares, resultados y capas por separado.
+La escritura es experimental y se limita a archivos nuevos. No se ha verificado la lectura en Draw Things. Los cambios simultáneos de texto positivo y negativo se codifican como dos modificaciones consecutivas. Las acciones se traducen a los motivos del esquema original. Desde 0.76 se admiten los grupos completos de cuadros indexados. Los proyectos .vwproject conservan los archivos auxiliares, resultados y capas por separado.
 
 ## Capas editables en SQLite · 0.75
 
@@ -554,3 +554,11 @@ La copia puede incluir píxeles de capas visibles fuera del lienzo. El diálogo 
 Las pruebas con SQLite y FlatBuffers verifican las coordenadas, el orden, la máscara independiente, el comportamiento sin metadatos propios y el rechazo de coordenadas no enteras en TensorData. La prueba incluye un plano de trazo recortado y comprueba que no se almacene la ruta de su selección. La sesión carga la imagen base incluso al crear el lienzo después de restaurar el proyecto. La compatibilidad directa con la aplicación original todavía no está verificada.
 
 Se comparó una región de 368 × 350 píxeles del lienzo de prueba antes y después de exportar y volver a abrir en Video Workspace. La escena contenía una base al 70 %, dos capas visibles, giro de 32 grados, una capa oculta sin archivo, pintura y máscara. Para cada píxel se midió la mayor diferencia absoluta entre sus canales sRGB, en escala 0–255. Con los trazos rasterizados 1.109 de 128.800 píxeles superaban 5 unidades. Al restaurar los puntos, la diferencia máxima fue 1,77 unidades redondeada hacia arriba y la media fue 0,0031. Es una comparación de la misma aplicación en un caso sintético.
+
+## Historial SQLite de clips · 0.76
+
+Proyectos muestra el número de clips, cuadros y pistas de audio. El intercambio conserva grupos completos de imágenes indexadas, la posición de cada cuadro, las dimensiones y la frecuencia de fotogramas. Cuando faltan cuadros o hay datos incompatibles, la tarjeta indica el motivo y ofrece guardar el proyecto .vwproject. Este último formato conserva también los archivos MP4 y los flujos de vídeo sin cuadros indexados.
+
+La pista de salida se guarda como un tensor de audio mono o estéreo. El espacio video_workspace_audio_rate del diccionario Dflat registra la frecuencia en Hz. Al abrir bases sin este dato se mantiene la estimación anterior. La prueba recupera exactamente 16.000 muestras estéreo por canal a 32 kHz con dos cuadros a 24.000/1.001 fps. Comprueba también un grupo sin audio y el rechazo de índices repetidos, recuentos, frecuencias y pistas incompatibles. Los resultados PNG se cargan aunque la sesión se restaure antes de montar el lienzo.
+
+Se utilizaron imágenes sintéticas y pulsos de prueba sin generar vídeo. La lectura por Draw Things sigue pendiente de verificación.

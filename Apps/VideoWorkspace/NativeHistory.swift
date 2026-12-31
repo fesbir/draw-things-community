@@ -532,6 +532,14 @@ struct NativeHistory:Codable,LocalImportRequest {
     ids.remove(0)
     let images = !ids.isEmpty && db.contains("tensors")
       ? try DrawThingsCLI.historyImages(database:copy,folder:folder,ids:ids) : [:]
+    var sampleRates = [Int64:Int]()
+    for item in try db.rows("dictitem_v_dflat_internal__","WHERE __pk1 = 'video_workspace_audio_rate'") {
+      guard try item.string(1) == "video_workspace_audio_rate", try item.byte(3) == 1,
+        let key = try item.string(0), let id = Int64(key), id > 0,
+        let rate = Int(exactly:try item.long(5)), (8000...192000).contains(rate)
+      else { warnings.insert("frecuencia de audio"); continue }
+      sampleRates[id] = rate
+    }
     var clips = [Int64:ClipFrame](), audioIDs = [Int64:Int64]()
     var clipIndices = [Int64:Set<Int>]()
     for clip in try db.rows("clip","ORDER BY __pk0") {
@@ -775,7 +783,7 @@ struct NativeHistory:Codable,LocalImportRequest {
           if let audio = audioIDs.removeValue(forKey:clipID) {
             if db.contains("tensors") {
               clip.audio = try? DrawThingsCLI.historyAudio(database:copy,folder:folder,id:audio,
-                model:w.model,duration:clip.duration)
+                model:w.model,duration:clip.duration,recordedRate:sampleRates[audio])
             }
             if clip.audio == nil { warnings.insert("audio del clip") }
             clips[clipID] = clip

@@ -389,7 +389,14 @@ private func replaceSound(_ clip: URL, with sound: URL, start: Double, in folder
   @Published var samples: [Sample] = []
   @Published var step = 0
   @Published var output: URL? {
-    didSet { if showingResult && output != oldValue { invalidateAnalysis(.image) } }
+    didSet {
+      guard output != oldValue else { return }
+      if showingResult { invalidateAnalysis(.image) }
+      player?.pause()
+      resultImage = output.flatMap { $0.pathExtension.lowercased() == "png" ? NSImage(contentsOf:$0) : nil }
+      player = output.flatMap { $0.pathExtension.lowercased() == "mp4" ? AVPlayer(url:$0) : nil }
+      showingResult = output != nil
+    }
   }
   @Published var folder: URL?
   private let defaultsKey = "VideoWorkspace.flows.v1"

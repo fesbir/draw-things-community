@@ -7000,9 +7000,46 @@ extension DrawThingsCLI {
     return masks
   }
 
+  // ImageHistoryManager.addAudio uses a planar [channels,samples] Float tensor.
+  // A recorded soundtrack never passes through the inference audio converter.
+  public static func writeHistoryAudio(database:URL,url:URL,id:Int64) throws -> Int {
+    let file = try AVAudioFile(forReading:url)
+    let format = file.processingFormat
+    let channels = Int(format.channelCount)
+    guard (1...2).contains(channels), (1...64_000_000).contains(file.length),
+      let rate = Int(exactly:format.sampleRate), (8000...192000).contains(rate),
+      let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:8192),
+      let planes = buffer.floatChannelData else { throw CocoaError(.fileReadCorruptFile) }
+    let samples = Int(file.length)
+    var tensor = Tensor<Float>(.CPU,.NC(channels,samples))
+    try tensor.withUnsafeMutableBytes { raw in
+      let output = raw.bindMemory(to:Float.self)
+      var start = 0
+      while start < samples {
+        try file.read(into:buffer,frameCount:AVAudioFrameCount(min(8192,samples-start)))
+        let n = Int(buffer.frameLength)
+        guard n > 0 else { throw CocoaError(.fileReadCorruptFile) }
+        for c in 0..<channels {
+          let input = UnsafeBufferPointer(start:planes[c],count:n)
+          guard input.allSatisfy({ $0.isFinite }) else { throw CocoaError(.fileReadCorruptFile) }
+          output.baseAddress!.advanced(by:c*samples+start).update(from:planes[c],count:n)
+        }
+        start += n
+      }
+    }
+    let graph = DynamicGraph(), name = "audio_\(id)"
+    graph.openStore(database.path,flags:[]) { $0.write(name,tensor:tensor,codec:[.fpzip,.zip]) }
+    try graph.openStore(database.path,flags:.readOnly) { store in
+      guard let raw = store.read(name,codec:[.fpzip,.zip]),
+        raw.shape.count == 2, raw.shape[0] == channels, raw.shape[1] == samples
+      else { throw CocoaError(.fileWriteUnknown) }
+    }
+    return rate
+  }
+
   // Native history stores planar Float32 audio without a sample rate. Use the
   // same nominal rate and duration adjustment as the CLI's remote audio path.
-  public static func historyAudio(database:URL,folder:URL,id:Int64,model:String,duration:Double) throws -> URL? {
+  public static func historyAudio(database:URL,folder:URL,id:Int64,model:String,duration:Double,recordedRate:Int? = nil) throws -> URL? {
     var output:URL?
     try DynamicGraph().openStore(database.path,flags:.readOnly) { store in
       guard let raw = store.read("audio_\(id)",codec:[.fpzip,.zip]) else { return }
@@ -7012,7 +7049,7 @@ extension DrawThingsCLI {
       let channels = audio.shape[0], samples = audio.shape[1]
       let nominal = Double(ModelZoo.audioSampleRateForModel(model))
       let inferred = (Double(samples)/duration).rounded()
-      let rate = abs(inferred/nominal-1) > 0.03 ? inferred : nominal
+      let rate = recordedRate.map { Double($0) } ?? (abs(inferred/nominal-1) > 0.03 ? inferred : nominal)
       guard (8000...192000).contains(rate),
         let format = AVAudioFormat(standardFormatWithSampleRate:rate,channels:AVAudioChannelCount(channels)),
         let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:8192),

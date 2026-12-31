@@ -256,3 +256,39 @@ struct ProjectArchive: Codable {
     return archive
   }
 }
+
+extension ProjectArchive {
+  // A stored frame group and a movie file are different kinds of result.
+  // Only the former has one native history address per recorded frame.
+  var clipExportProblem:String? {
+    var groups = [UUID:ClipFrame]()
+    var indices = [UUID:Set<Int>]()
+    var sizes = [UUID:ImageSize]()
+    for item in entries {
+      if let output = item.output, output.pathExtension.lowercased() != "png" {
+        return "Guarda los archivos de vídeo con Exportar el proyecto."
+      }
+      guard let clip = item.clip else {
+        if item.flow.mode != .still { return "Usa Exportar el proyecto para guardar los flujos de vídeo." }
+        continue
+      }
+      guard clip.valid, item.output != nil || item.flow.hasReference,
+        indices[clip.group,default:[]].insert(clip.index).inserted else {
+        return "El clip tiene cuadros ausentes o repetidos."
+      }
+      if let other = groups[clip.group] {
+        guard other.count == clip.count, other.audio == clip.audio, other.fps == clip.fps,
+          sizes[clip.group] == item.flow.imageSize else {
+          return "Los cuadros del clip tienen dimensiones, tiempos o pistas incompatibles."
+        }
+      } else {
+        groups[clip.group] = clip
+        sizes[clip.group] = item.flow.imageSize
+      }
+    }
+    for (id,clip) in groups where indices[id]?.count != clip.count {
+      return "Clip incompleto · \(indices[id]?.count ?? 0) de \(clip.count) cuadros."
+    }
+    return nil
+  }
+}

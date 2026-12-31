@@ -601,6 +601,38 @@ if __name__ == "__main__":
         assert struct.unpack_from("<ff", wav, offset + 8 * 9000) == (0, -0.25)
         assert not any(e["flow"].get("audio") for e in grouped["entries"])
         print("Native clip indices, fractional duration, stereo WAV and isolated output audio OK")
+        exported = root / "ClipHistory.sqlite3"
+        sound = (root / "Clip.vwproject" / clips[2]["audio"]).as_uri()
+
+        def member(seed, index):
+            clip = dict(clips[seed], audio=sound, fps=24000/1001)
+            return dict(id=ids[index], parent=ids[0] if index else None, date=800000000+index,
+                        generated=True, clip=clip, canvas=dict(plan, flow=dict(prepared, seed=seed)))
+
+        one, zero = member(2, 1), member(1503, 0)
+        bundle = dict(flow=prepared, frames=[one, zero], active=zero["id"], head=one["id"],
+                      destination=exported.as_uri())
+        export_snapshot(bundle, True)
+        copied = run("ClipCopy.vwproject", True, exported)
+        pair = {e["flow"]["seed"]: e["clip"] for e in copied["entries"] if "clip" in e}
+        assert pair[2]["index"] == 1 and pair[1503]["index"] == 0
+        assert pair[2]["fps"] == 24000/1001 and pair[2]["audio"] == pair[1503]["audio"]
+        pcm = (root / "ClipCopy.vwproject" / pair[2]["audio"]).read_bytes()
+        assert struct.unpack_from("<HI", pcm, pcm.index(b"fmt ") + 10) == (2, 32000)
+        start = pcm.index(b"data") + 8
+        assert pcm[start:start+16000*8] == wav[offset:offset+16000*8]
+        silent = root / "Silent.sqlite3"
+        export_snapshot(dict(bundle, destination=silent.as_uri(), frames=[
+            dict(frame, clip=dict(frame["clip"], audio=None)) for frame in (one, zero)]), True)
+        muted = run("Silent.vwproject", True, silent)
+        assert sum("clip" in e for e in muted["entries"]) == 2
+        assert all(not e.get("clip", {}).get("audio") for e in muted["entries"])
+        invalid = root / "BadClip.sqlite3"
+        for change in [dict(index=0), dict(count=3), dict(audio=None), dict(fps=0), dict(fps=25)]:
+            bad = dict(one, clip=dict(one["clip"], **change))
+            export_snapshot(dict(bundle, destination=invalid.as_uri(), frames=[bad, zero]), False)
+            assert not invalid.exists()
+        print("SQLite clip export, fractional fps, exact stereo PCM, silent and malformed groups OK")
         db = sqlite3.connect(source)
         db.execute("CREATE TABLE dictitem_v_dflat_internal__(__pk0 TEXT, __pk1 TEXT, p BLOB, UNIQUE(__pk0,__pk1))")
         position(db, "image_seek_to", 0)

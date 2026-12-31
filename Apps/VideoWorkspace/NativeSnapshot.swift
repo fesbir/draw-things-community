@@ -81,6 +81,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     let edits:[PromptPair]?
     let canvas:NativeSnapshot
     var action:String?
+    var clip:ClipFrame?
 
     var reason:Int32 {
       if generated { return 1 }
@@ -103,26 +104,26 @@ struct NativeSnapshot: Codable, LocalImportRequest {
   var editor:PromptHistory?
 
   static func prepare(_ archive:ProjectArchive,in folder:URL,destination:URL) throws -> Self {
-    guard let active = archive.entries.first(where:{ $0.id == archive.active }),
-      archive.entries.allSatisfy({ $0.flow.mode == .still && $0.clip == nil }) else {
-      throw TrainingError("Este historial contiene vídeo. Usa Exportar el proyecto para conservarlo.")
+    guard let active = archive.entries.first(where:{ $0.id == archive.active }) else {
+      throw CocoaError(.fileReadCorruptFile)
     }
+    if let problem = archive.clipExportProblem { throw TrainingError(problem) }
     var request = Self(flow:active.flow,png:nil,mask:nil,destination:destination)
     request.active = active.id
     request.head = archive.head
     request.editor = archive.editor
     request.frames = try archive.entries.map { revision in
       try autoreleasepool {
-        let canvas = try prepare(revision.flow,in:folder,destination:destination,result:revision.output)
+        let canvas = try prepare(revision.flow,in:folder,destination:destination,result:revision.output,recorded:revision.clip != nil)
         return Frame(id:revision.id,parent:revision.parent,date:revision.date,
-          generated:revision.isGeneration,edits:revision.promptEdits,canvas:canvas,action:revision.action ?? "Edición")
+          generated:revision.isGeneration,edits:revision.promptEdits,canvas:canvas,action:revision.action ?? "Edición",clip:revision.clip)
       }
     }
     return request
   }
 
-  static func prepare(_ flow:Workflow,in folder:URL,destination:URL,result:URL? = nil) throws -> Self {
-    guard flow.mode == .still, flow.validParameters else { throw CocoaError(.fileWriteUnknown) }
+  static func prepare(_ flow:Workflow,in folder:URL,destination:URL,result:URL? = nil,recorded:Bool = false) throws -> Self {
+    guard flow.mode == .still || recorded, flow.validParameters else { throw CocoaError(.fileWriteUnknown) }
     var png:URL?, mask:URL?
     if let result {
       try ProjectArchive.check(result)
@@ -211,7 +212,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     let time:Int64
   }
 
-  private func node(_ frame:Frame,at pos:Position,textLine:Int64,edits:Int64,count:Int) throws -> Data {
+  private func node(_ frame:Frame,at pos:Position,textLine:Int64,edits:Int64,count:Int,clipID:Int64?) throws -> Data {
     let w = flow, e = w.extras ?? EngineOptions()
     var b = FlatBufferBuilder()
     var refs = [Int:Offset]()
@@ -269,6 +270,10 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     b.put(50,e.targetImageHeight.map(UInt32.init)); b.put(51,e.targetImageWidth.map(UInt32.init))
     b.put(54,e.zeroNegativePrompt); b.put(56,e.negativeOriginalImageHeight.map(UInt32.init))
     b.put(57,e.negativeOriginalImageWidth.map(UInt32.init)); b.put(60,e.motionScale)
+    if let clipID, let clip = frame.clip {
+      b.put(100,clipID); b.put(101,Int32(clip.index)); b.put(111,clip.audio != nil)
+      b.put(63,UInt32(w.mode == .still ? clip.count : w.frames))
+    }
     b.put(64,w.maskOutset.map(Int32.init)); b.put(67,e.stage2Steps)
     b.put(70,w.tiles); b.put(75,w.preserve); b.put(76,w.diffusionTiles)
     for (slot,geometry) in [(71,w.decodeGeometry),(77,w.diffusionGeometry)] {
@@ -363,6 +368,50 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     return result
   }
 
+  private struct ClipRecord {
+    let id:Int64
+    let info:ClipFrame
+    let size:ImageSize
+    var indices = Set<Int>()
+    var rate:Int?
+    var audioID:Int64 { info.audio == nil ? 0 : 1_800_000_000 + id }
+
+    func encode() -> Data {
+      var b = FlatBufferBuilder()
+      let start = b.startTable(with:6)
+      b.put(0,id); b.put(1,Int32(info.count)); b.put(2,info.fps)
+      b.put(3,Int32(size.width)); b.put(4,Int32(size.height)); b.put(5,audioID)
+      let root = b.done(start)
+      b.finish(offset:root)
+      return b.data
+    }
+  }
+
+  private func clipRecords(_ items:[Frame]) throws -> [UUID:ClipRecord] {
+    var groups = [UUID:ClipRecord]()
+    let invalid = TrainingError("Hay cuadros ausentes, repetidos o incompatibles en el clip.")
+    for item in items {
+      guard let clip = item.clip else { continue }
+      let size = item.canvas.flow.imageSize
+      guard clip.valid, size.valid, item.canvas.png != nil || item.canvas.planes?.isEmpty == false,
+        (1...50000).contains(item.canvas.flow.frames) else { throw invalid }
+      if groups[clip.group] == nil {
+        groups[clip.group] = ClipRecord(id:Int64(groups.count+1),info:clip,size:size)
+      }
+      guard groups[clip.group]?.size == size, groups[clip.group]?.info.count == clip.count,
+        groups[clip.group]?.info.fps == clip.fps, groups[clip.group]?.info.audio == clip.audio,
+        groups[clip.group]?.indices.insert(clip.index).inserted == true else { throw invalid }
+    }
+    for group in groups.values {
+      guard group.indices.count == group.info.count else { throw invalid }
+      if let url = group.info.audio {
+        guard url.pathExtension.lowercased() == "wav" else { throw TrainingError("La pista del clip debe ser WAV.") }
+        try ProjectArchive.check(url)
+      }
+    }
+    return groups
+  }
+
   private func write() throws {
     let fm = FileManager.default
     guard destination.isFileURL, destination.pathExtension == "sqlite3",
@@ -379,12 +428,17 @@ struct NativeSnapshot: Codable, LocalImportRequest {
     try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
     defer { try? fm.removeItem(at:folder) }
     let file = folder.appendingPathComponent("snapshot.sqlite3")
+    var clips = try clipRecords(items)
+    for key in Array(clips.keys) {
+      guard let clip = clips[key], let audio = clip.info.audio else { continue }
+      clips[key]?.rate = try DrawThingsCLI.writeHistoryAudio(database:file,url:audio,id:clip.audioID)
+    }
     var tensors = [[TensorPlane]]()
     var total = 0
     var images = [SHA256.Digest:Int64](), masks = [SHA256.Digest:Int64]()
     for (index,item) in items.enumerated() {
       let canvas = item.canvas, w = canvas.flow
-      guard w.mode == .still, w.validParameters, w.modelDisabled || Preset.validFile(w.model),
+      guard w.mode == .still || item.clip != nil, w.validParameters, w.modelDisabled || Preset.validFile(w.model),
         canvas.frames == nil, !item.generated || canvas.png != nil else { throw CocoaError(.fileWriteUnknown) }
       func imageID(_ url:URL) throws -> Int64 {
         try ProjectArchive.check(url)
@@ -435,7 +489,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
       guard total <= 50_000 else { throw CocoaError(.fileWriteOutOfSpace) }
       tensors.append(list)
     }
-    try records(file,items:items,addresses:addresses,tensors:tensors,cursor:cursor)
+    try records(file,items:items,addresses:addresses,tensors:tensors,cursor:cursor,clips:clips)
     guard !fm.fileExists(atPath:file.path+"-wal"), !fm.fileExists(atPath:file.path+"-journal")
     else { throw CocoaError(.fileWriteUnknown) }
     try fm.moveItem(at:file,to:destination)
@@ -475,7 +529,7 @@ struct NativeSnapshot: Codable, LocalImportRequest {
   }
 
   private func records(_ file:URL,items:[Frame],addresses:[UUID:Position],
-    tensors:[[TensorPlane]],cursor:Position) throws {
+    tensors:[[TensorPlane]],cursor:Position,clips:[UUID:ClipRecord]) throws {
     var db:OpaquePointer?
     defer { sqlite3_close(db) }
     let error = CocoaError(.fileWriteUnknown)
@@ -508,6 +562,15 @@ struct NativeSnapshot: Codable, LocalImportRequest {
       let keys = plane ? "__pk0,__pk1,__pk2" : "__pk0,__pk1"
       try sql("CREATE TABLE \(name)(rowid INTEGER PRIMARY KEY AUTOINCREMENT,__pk0 \(type),__pk1 \(type)\(index),p BLOB,UNIQUE(\(keys)))")
     }
+    if !clips.isEmpty {
+      try sql("CREATE TABLE clip(rowid INTEGER PRIMARY KEY AUTOINCREMENT,__pk0 INTEGER,p BLOB,UNIQUE(__pk0))")
+      for record in clips.values.sorted(by:{ $0.id < $1.id }) {
+        try insert("clip",String(record.id),record.encode())
+        if let rate = record.rate {
+          try bookmark(String(record.audioID),Int64(rate),namespace:"video_workspace_audio_rate")
+        }
+      }
+    }
     var textCursor:Int64 = 0, textLine:Int64 = 0
     for (i,item) in items.enumerated() {
       guard let pos = addresses[item.id] else { throw error }
@@ -518,7 +581,9 @@ struct NativeSnapshot: Codable, LocalImportRequest {
       }
       if item.id == active { textCursor = count; textLine = line }
       let key = "\(pos.line),\(pos.time)"
-      try insert("tensorhistorynode",key,try canvas.node(item,at:pos,textLine:line,edits:count,count:tensors[i].count))
+      let clipID = item.clip.flatMap { clips[$0.group]?.id }
+      try insert("tensorhistorynode",key,try canvas.node(item,at:pos,textLine:line,edits:count,
+        count:tensors[i].count,clipID:clipID))
       for (index,tensor) in tensors[i].enumerated() {
         let address = key + ",\(index)"
         try insert("tensordata",address,canvas.plane(tensor,index:index,at:pos))

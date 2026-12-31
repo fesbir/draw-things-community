@@ -17,12 +17,18 @@ extension Workspace {
     negative = !flow.negative.isEmpty
   }
 
+  private func offersHistory(_ item:Workflow) -> Bool {
+    item.mode == .still || session.versions.contains { $0.flow.id == item.id && $0.clip != nil }
+  }
+
   @ViewBuilder var titleActions:some View {
     Button("Cargar proyecto…") { importProject() }
     Button("Renombrar “" + flow.name + "”") { editName(flow) }
     Button("Exportar el proyecto…") { exportProject(flow,history:true) }
     if flow.mode == .still {
       Button("Exportar instantánea SQLite…") { exportSnapshot(flow) }
+    }
+    if offersHistory(flow) {
       Button("Exportar historial SQLite…") { exportSnapshot(flow,history:true) }
     }
     Button("Comenzar un nuevo proyecto") { newProject() }
@@ -118,18 +124,7 @@ extension Workspace {
   }
 
   private func exportSnapshot(_ item:Workflow,history:Bool = false) {
-    guard !session.running, !session.transferring, item.mode == .still else { return }
-    let panel = NSOpenPanel()
-    panel.canChooseFiles = false
-    panel.canChooseDirectories = true
-    panel.title = history ? "Exportar historial SQLite experimental" : "Exportar instantánea SQLite experimental"
-    panel.prompt = "Exportar copia"
-    panel.message = history
-      ? "Incluye ramas, resultados y textos. En las versiones sin resultado se guardan las capas visibles completas, incluso las zonas fuera del lienzo. Los trazos con selección se guardan como imagen. Para conservar capas ocultas y clips, exporta el proyecto completo."
-      : "Incluye máscara, textos, ajustes y capas visibles completas, incluso las zonas fuera del lienzo. Los trazos con selección se guardan como imagen. Para conservar capas ocultas, historial y resultados, exporta el proyecto completo."
-    guard panel.runModal() == .OK, let folder = panel.url else { return }
-    let prefix = history ? "Historial-" : "Lienzo-"
-    let file = folder.appendingPathComponent(prefix + UUID().uuidString.prefix(8) + ".sqlite3")
+    guard !session.running, !session.transferring, history || item.mode == .still else { return }
     let archive:ProjectArchive? = {
       guard history else { return nil }
       var project = session.archive(item,history:true)
@@ -140,6 +135,21 @@ extension Workspace {
       }
       return project
     }()
+    if let problem = archive?.clipExportProblem {
+      session.status = problem
+      return
+    }
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.title = history ? "Exportar historial SQLite experimental" : "Exportar instantánea SQLite experimental"
+    panel.prompt = "Exportar copia"
+    panel.message = history
+      ? "Incluye ramas, resultados, textos y clips por cuadros con su audio. En las versiones sin resultado se guardan las capas visibles completas, incluso las zonas fuera del lienzo. Los trazos con selección se guardan como imagen. Para conservar capas ocultas y archivos de vídeo, exporta el proyecto completo."
+      : "Incluye máscara, textos, ajustes y capas visibles completas, incluso las zonas fuera del lienzo. Los trazos con selección se guardan como imagen. Para conservar capas ocultas, historial y resultados, exporta el proyecto completo."
+    guard panel.runModal() == .OK, let folder = panel.url else { return }
+    let prefix = history ? "Historial-" : "Lienzo-"
+    let file = folder.appendingPathComponent(prefix + UUID().uuidString.prefix(8) + ".sqlite3")
     session.transferring = true
     Task { @MainActor in
       defer { session.transferring = false }
@@ -201,12 +211,48 @@ extension Workspace {
     Button("Exportar solo esta versión…") { exportProject(item,history:false) }
     if item.mode == .still {
       Button("Exportar instantánea SQLite…") { exportSnapshot(item) }
+    }
+    if offersHistory(item) {
       Button("Exportar historial SQLite…") { exportSnapshot(item,history:true) }
     }
     Button("Renombrar") { editName(item) }
     Button("Duplicar") { duplicateProject(item,name:item.name + " · copia",asFlow:false) }
     Divider()
     Button("Eliminar…",role:.destructive) { pendingRemoval = item }
+  }
+
+  private var sqliteCard:some View {
+    let clips = session.history.entries.compactMap(\.clip)
+    let groups = Set(clips.map(\.group))
+    let audio = Set(clips.filter { $0.audio != nil }.map(\.group))
+    let problem = session.archive(flow,history:true).clipExportProblem
+    return Card("Intercambio SQLite","Guarda una instantánea del lienzo o el historial con sus ramas. Conserva las capas visibles y la máscara. Los trazos sin selección siguen siendo editables. Formato experimental.",symbol:"externaldrive") {
+      if !groups.isEmpty {
+        HStack {
+          Label("\(groups.count) " + (groups.count == 1 ? "clip" : "clips"),systemImage:"film")
+          Spacer()
+          Text(clips.count == 1 ? "1 cuadro" : "\(clips.count) cuadros")
+          if !audio.isEmpty {
+            Label("\(audio.count)",systemImage:"waveform").help("Clips con pista de audio")
+          }
+        }.font(.caption.monospacedDigit()).padding(.horizontal,9)
+      }
+      if let problem {
+        Label(problem,systemImage:"exclamationmark.triangle").font(.caption)
+          .fixedSize(horizontal:false,vertical:true).padding(.horizontal,9)
+        Button("Exportar el proyecto…") { exportProject(flow,history:true) }.buttonStyle(.link).well()
+      }
+      Button { exportSnapshot(flow,history:true) } label: {
+        Label("Exportar historial…",systemImage:"clock.arrow.circlepath")
+          .frame(maxWidth:.infinity).contentShape(Rectangle())
+      }.buttonStyle(.plain).well().disabled(problem != nil)
+      if flow.mode == .still {
+        Button { exportSnapshot(flow) } label: {
+          Label("Exportar instantánea…",systemImage:"square.and.arrow.up")
+            .frame(maxWidth:.infinity).contentShape(Rectangle())
+        }.buttonStyle(.plain).well()
+      }
+    }
   }
 
   var localLibrary: some View {
@@ -260,18 +306,7 @@ extension Workspace {
           }
         }
       }
-      if flow.mode == .still {
-        Card("Intercambio SQLite","Guarda una instantánea del lienzo o el historial con sus ramas. Conserva las capas visibles y la máscara. Los trazos sin selección siguen siendo editables. Formato experimental.",symbol:"externaldrive") {
-          Button { exportSnapshot(flow,history:true) } label: {
-            Label("Exportar historial…",systemImage:"clock.arrow.circlepath")
-              .frame(maxWidth:.infinity).contentShape(Rectangle())
-          }.buttonStyle(.plain).well()
-          Button { exportSnapshot(flow) } label: {
-            Label("Exportar instantánea…",systemImage:"square.and.arrow.up")
-              .frame(maxWidth:.infinity).contentShape(Rectangle())
-          }.buttonStyle(.plain).well()
-        }
-      }
+      if offersHistory(flow) { sqliteCard }
       let gallery = session.recentProjects.filter { !session.trash.contains($0.flow.id.uuidString) }
       if !gallery.isEmpty {
         DisclosureGroup("Galería") {
