@@ -59,20 +59,20 @@ struct PromptHistory {
 // Jobs are sequential so each iteration releases its engine context and telemetry handles.
 struct BatchPlan {
   let base: Workflow
-  let count: Int
+  let seeds: [Int]
+  var count: Int { seeds.count }
   private(set) var dispatched = 0
   private(set) var cancelled = false
   init?(_ flow:Workflow) {
-    let count = flow.repetitions ?? 1
-    guard (1...32).contains(count), (0...2147483647).contains(flow.seed) else { return nil }
-    self.count = count
+    seeds = flow.plannedSeeds
+    guard !seeds.isEmpty else { return nil }
     base = flow
   }
   mutating func cancel() { cancelled = true }
   mutating func next() -> Workflow? {
     guard !cancelled, dispatched < count else { return nil }
     var request = base
-    request.seed = (base.seed + dispatched) % 2147483648
+    request.seed = seeds[dispatched]
     request.repetitions = nil
     dispatched += 1
     return request

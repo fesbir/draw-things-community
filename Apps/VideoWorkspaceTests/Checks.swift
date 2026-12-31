@@ -54,6 +54,12 @@ import Metal
         let next = try preset.applying(to:presetTarget,checkpoint:model)
         precondition(next.controlImage == presetTarget.controlImage && next.seed == presetTarget.seed && next.extras != nil)
         if preset.name == "MiniMax H3 [ref2va]" {
+          var changed = next
+          precondition(changed.effectiveNoiseMode == .scaleAlike)
+          changed.effectiveNoiseMode = .torchCPU
+          precondition(changed.effectiveNoiseMode == .torchCPU && changed.extras?.seedMode == nil)
+          changed.effectiveNoiseMode = nil
+          precondition(changed.effectiveNoiseMode == nil && changed.validParameters)
           precondition(next.steps == 50 && next.frames == 124 && !next.turbo && next.extras?.shiftForAudio == 3)
           var test = next
           test.models = dir
@@ -91,14 +97,30 @@ import Metal
     precondition(timeline.items.count == 2 && timeline.items.last?.positive == "clouds")
     var series = flow
     series.repetitions = 3
-    series.seed = 2147483646
+    series.seed = 1503
+    precondition(series.plannedSeeds == [1503,398939586,1385301213])
+    var previousJSON = try JSONSerialization.jsonObject(with:JSONEncoder().encode(series)) as! [String:Any]
+    previousJSON["seedSequence"] = nil
+    let oldSeries = try JSONDecoder().decode(Workflow.self,from:JSONSerialization.data(withJSONObject:previousJSON))
+    precondition(oldSeries.plannedSeeds == [1503,1504,1505])
+    let oldPreset = try Preset(oldSeries,name:"Legacy workflow")
+    let migrated = try oldPreset.applying(to:series,checkpoint:series.checkpoint)
+    precondition(migrated.plannedSeeds == oldSeries.plannedSeeds)
+    series.seedSequence = .fixed
+    precondition(series.plannedSeeds == [1503,1503,1503])
+    series.seedSequence = .incremental
+    series.seed = 4294967294
     var batch = BatchPlan(series)!
     var seeds = [Int]()
     while let item = batch.next() {
       seeds.append(item.seed)
       precondition(item.repetitions == nil && item.id == series.id && item.audio == series.audio)
     }
-    precondition(seeds == [2147483646,2147483647,0] && series.seed == 2147483646)
+    precondition(seeds == [4294967294,4294967295,0] && series.seed == 4294967294)
+    series.seed = 4294967296
+    precondition(BatchPlan(series) == nil && !series.ready)
+    series.seed = 2147483647
+    precondition(series.plannedSeeds == [2147483647,2147483648,2147483649])
     var interrupted = BatchPlan(series)!
     _ = interrupted.next()
     interrupted.cancel()
@@ -111,6 +133,20 @@ import Metal
       try Data([0]).write(to: url)
     }
     let output = dir.appendingPathComponent("out.mp4")
+    for kind in Workflow.NoiseMode.allCases {
+      var original = flow
+      original.seed = 4294967295
+      original.effectiveNoiseMode = kind
+      let preset = try Preset(original,name:"Mode")
+      let pasted = try preset.applying(to:flow,checkpoint:flow.checkpoint)
+      precondition(pasted.effectiveNoiseMode == kind && pasted.seedSequence == .derived)
+      let args = try pasted.arguments(output:output)
+      precondition(args[args.firstIndex(of:"--seed")!+1] == "4294967295")
+      let encoded = Data(args[args.firstIndex(of:"--config-json")!+1].utf8)
+      let decoded = try JSONSerialization.jsonObject(with:encoded) as! [String:Any]
+      precondition(decoded["seedMode"] as? Int == kind.rawValue)
+    }
+    print("UInt32 seed, all noise modes and saved configurations OK")
     for mode in flow.checkpoint.modes {
       flow.mode = mode
       let args = try flow.arguments(output: output)

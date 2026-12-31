@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.19 | Diferencias pendientes |
+| Área | Video Workspace 0.20 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Reducir más la ventana oculta el inspector derecho. La adaptación a varias pantallas requiere pruebas adicionales |
 | Navegación | Proyectos, Configuraciones, Flujos y Modelos | Scripts, PEFT, cuenta y servicios de red del original quedan fuera de esta versión |
@@ -20,7 +20,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Zoom | Ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
 | Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, historial ampliable y deslizador de versiones. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
 | Análisis local | Intérprete Qwen 3.5 4B, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Faltan BLIP2 y las tres variantes de Moondream. Sin validar con pesos reales ni contrastar la escala numérica |
-| Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas sucesivas sin validar con inferencia. Faltan red local, cola persistente y recuperación de resultados movidos |
+| Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Faltan red local, cola persistente y recuperación de resultados movidos |
 | Rendimiento | Monitor en vivo, comparación local de registros, GPU global, Metal, memoria unificada total, no libre y comprimida, huella, RSS, swap, presión y tiempos por pasada | Falta medir el impacto de los mosaicos y contrastar las etapas con inferencia real |
 | Multimedia | Imagen y voz, movimiento, pista de salida y modo conjunto experimental | Pendientes sincronía, calidad y rendimiento de inferencia |
 
@@ -79,3 +79,9 @@ El desplegable de Draw Things y el del fork mostraron 44 resoluciones en el Mac 
 Se verificaron por Computer Use el cambio a 1:1, la escala Normal del modelo instalado, la entrada de 768 × 512, el rechazo de 385 píxeles, la cancelación sin cambios, el arrastre de ancho de 384 a 1920, el incremento accesible a 1984 y el retorno mediante clic a 768 × 1408. No se ejecutó inferencia.
 
 Normal toma como referencia la escala predeterminada del modelo. Pequeña y Grande usan factores estimados de 0,75 y 1,5. Las dimensiones se ajustan a la cuadrícula de 64 píxeles, con prioridad para la proporción exacta cuando la desviación del lado equivalente no supera el 20 %. Esta regla es propia. No se cambiaron parámetros del proyecto original para medir el resultado de cada selección.
+
+## Semilla y muestreo · 0.20
+
+Con el modelo desactivado, el inspector Básico del original termina en el tamaño de imagen. Se revisaron también Avanzado y Todos sin activar un modelo. Las tarjetas adicionales del fork siguen el estilo general observado. Su orden y su geometría con un modelo activo no están verificados en la aplicación original. La acción de semilla sigue la [guía de la comunidad](https://github.com/drawthingsai/community-docs/blob/main/Documentation.docc/1.UI.md). El clic derecho abre un menú de edición y copia.
+
+La prueba aislada verificó la sincronización entre inspector y panel flotante, el límite UInt32, la opción Scale Alike, las semillas previstas para dos tomas y el cambio de secuencia. Se seleccionó DDIM Trailing entre 20 algoritmos, se restauraron ocho pasos para Turbo y se ajustó la guía en una décima. Las pruebas de código comprueban argumentos del motor, no resultados generados. La sucesión derivada utiliza el algoritmo de Scale Alike de LocalImageGenerator, sin garantizar equivalencia con cada modalidad de lote de la aplicación comercial.

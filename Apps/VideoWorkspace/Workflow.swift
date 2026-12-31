@@ -39,7 +39,60 @@ struct Workflow: Codable, Identifiable, Equatable {
   var height = 704
   var frames = 56
   var steps = 8
+  enum NoiseMode: Int, Codable, CaseIterable {
+    case legacy = 0, torchCPU = 1, scaleAlike = 2, nvidiaGPU = 3
+    var label: String {
+      switch self {
+      case .legacy: return "Legacy"
+      case .torchCPU: return "Compatible con Torch CPU"
+      case .scaleAlike: return "Scale Alike"
+      case .nvidiaGPU: return "Compatible con NVIDIA GPU"
+      }
+    }
+  }
+  enum SeedSequence: String, Codable, CaseIterable {
+    case derived, incremental, fixed
+    var label: String {
+      switch self {
+      case .derived: return "Seudoaleatoria reproducible"
+      case .incremental: return "Incrementar en uno"
+      case .fixed: return "Mantener la semilla"
+      }
+    }
+    func next(_ value: UInt32) -> UInt32 {
+      switch self {
+      case .fixed: return value
+      case .incremental: return value &+ 1
+      case .derived:
+        // Match xorshift in LocalImageGenerator's Scale Alike batch noise.
+        var x: UInt32 = value == 0 ? 0xbad_5eed : value
+        x ^= x &<< 13
+        x ^= x &>> 17
+        x ^= x &<< 5
+        return x
+      }
+    }
+  }
+  static let seedRange = 0...Int(UInt32.max)
   var seed = 1503
+  var noiseMode: NoiseMode?
+  var effectiveNoiseMode: NoiseMode? {
+    get { noiseMode ?? extras?.seedMode.flatMap { NoiseMode(rawValue:Int($0)) } }
+    set {
+      noiseMode = newValue
+      extras?.seedMode = nil
+    }
+  }
+  var seedSequence: SeedSequence? = .derived
+  var sequence: SeedSequence { seedSequence ?? .incremental }
+  var plannedSeeds: [Int] {
+    guard let initial = UInt32(exactly:seed), (1...32).contains(repetitions ?? 1) else { return [] }
+    var value = initial
+    return (0..<(repetitions ?? 1)).map { _ in
+      defer { value = sequence.next(value) }
+      return Int(value)
+    }
+  }
   var repetitions: Int?
   var turbo = true
   var soundtrack = true
@@ -133,7 +186,7 @@ struct Workflow: Codable, Identifiable, Equatable {
   var model: String { checkpoint.file }
   var validParameters: Bool {
     guard (1...32).contains(repetitions ?? 1), effectsValid, extras?.valid != false,
-      (0...2147483647).contains(seed), (1...100).contains(steps),
+      Self.seedRange.contains(seed), (1...100).contains(steps),
       imageSize.valid else { return false }
     guard (0...30).contains(shift ?? 1), (0...1).contains(strength ?? 1), (0...50).contains(guidance ?? 1),
       Self.samplers.indices.contains(sampler ?? 0) else { return false }
@@ -161,6 +214,7 @@ struct Workflow: Codable, Identifiable, Equatable {
     shift = nil
     dynamicShift = nil
     sampler = nil
+    noiseMode = nil
     strength = nil
     turboWeight = nil
     upscaler = nil
@@ -217,6 +271,7 @@ struct Workflow: Codable, Identifiable, Equatable {
       config = try JSONSerialization.jsonObject(with:JSONEncoder().encode(extras)) as? [String:Any] ?? [:]
       if let file = extras.refinerModel { files.append(models.appendingPathComponent(file)) }
     }
+    if let effectiveNoiseMode { config["seedMode"] = effectiveNoiseMode.rawValue }
     if let sampler { config["sampler"] = sampler }
     if let shift { config["shift"] = shift }
     if let dynamicShift { config["resolutionDependentShift"] = dynamicShift }

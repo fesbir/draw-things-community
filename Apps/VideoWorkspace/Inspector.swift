@@ -162,24 +162,7 @@ extension Workspace {
       }
       ImageSizeCard(session:session)
       references
-      Card("Muestreo","La semilla fija el ruido inicial. Más pasos aumentan el tiempo de generación.") {
-        HStack {
-          Text("Semilla")
-          TextField("Semilla",value: $session.flow.seed,format:.number.grouping(.never))
-          icon("dice","Semilla aleatoria") { session.flow.seed = .random(in: 0...2147483647) }
-        }.well()
-        Stepper("Pasos   \(flow.steps)",value: $session.flow.steps,in: 1...100).well()
-        Picker("Muestreador",selection:$session.flow.sampler) {
-          Text("Según el modelo").tag(nil as Int?)
-          ForEach(Workflow.samplers.indices,id:\.self) { Text(Workflow.samplers[$0]).tag(Optional($0)) }
-        }.well()
-        if flow.checkpoint.kind != "avatar" {
-          Toggle("Guía manual",isOn: Binding(get: { flow.guidance != nil },set: { session.flow.guidance = $0 ? 1 : nil })).well()
-          if flow.guidance != nil {
-            Stepper("Guía   \((flow.guidance ?? 1).formatted())",value: optional($session.flow.guidance,1),in: 0...50,step: 0.1).well()
-          }
-        }
-      }
+      SamplingCards(flow:$session.flow)
     }
   }
 

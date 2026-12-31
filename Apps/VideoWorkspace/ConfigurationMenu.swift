@@ -151,6 +151,8 @@ struct ConfigurationMenu: View {
         if let guidance = w.guidance { Text("Guía  \(guidance.formatted())") }
         if let shift = w.shift { Text("Desplazamiento  \(shift.formatted())") }
         Text("Semilla  \(String(w.seed))")
+        if let mode = w.effectiveNoiseMode { Text(mode.label) }
+        if (w.repetitions ?? 1) > 1 { Text(w.sequence.label) }
         Text("LoRA  \(w.adapterWeights(control:false).count)  ·  Control  \(w.controls?.count ?? 0)")
         if let negative = item.negative, !negative.isEmpty {
           Toggle("Incluir descripción negativa",isOn:$includeNegative)

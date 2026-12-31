@@ -41,6 +41,9 @@ struct ModelRecommendations: View {
               if validSampler {
                 row("Muestreador",flow.sampler.flatMap { Workflow.samplers.indices.contains($0) ? Workflow.samplers[$0] : nil } ?? "Modelo",Workflow.samplers[value.sampler])
               }
+              if let mode = Workflow.NoiseMode(rawValue:value.seedMode) {
+                row("Ruido",flow.effectiveNoiseMode?.label ?? "Modelo",mode.label)
+              }
               if validShift { row("Desplazamiento",number(flow.shift),number(value.shift)) }
               row("Según resolución",flow.dynamicShift.map { $0 ? "Sí" : "No" } ?? "Modelo",value.dynamicShift ? "Sí" : "No")
             }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.white,in:RoundedRectangle(cornerRadius:9))
@@ -67,6 +70,7 @@ struct ModelRecommendations: View {
                   next.updateAdapter(control:false,replacing:Workflow.turboFile,with:nil)
                 }
                 if validSampler { next.sampler = value.sampler }
+                next.effectiveNoiseMode = Workflow.NoiseMode(rawValue:value.seedMode)
                 if validShift { next.shift = value.shift }
                 if validGuide { next.guidance = value.guidance }
                 next.dynamicShift = value.dynamicShift

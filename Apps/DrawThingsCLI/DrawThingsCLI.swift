@@ -6331,7 +6331,7 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
     }
 
     public struct WorkspaceRecommendation {
-      public let width, height, steps, sampler, frames: Int
+      public let width, height, steps, sampler, frames, seedMode: Int
       public let guidance, shift: Double
       public let dynamicShift: Bool
       public let negative: String?
@@ -6355,7 +6355,7 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
         modelsDirectory: directory, allowNetwork: false)
       return WorkspaceRecommendation(width: Int(config.startWidth) * 64,
         height: Int(config.startHeight) * 64, steps: Int(config.steps),
-        sampler: Int(config.sampler.rawValue), frames: Int(config.numFrames),
+        sampler: Int(config.sampler.rawValue), frames: Int(config.numFrames), seedMode: Int(config.seedMode.rawValue),
         guidance: Double(config.guidanceScale), shift: Double(config.shift),
         dynamicShift: config.resolutionDependentShift, negative: negative)
     }

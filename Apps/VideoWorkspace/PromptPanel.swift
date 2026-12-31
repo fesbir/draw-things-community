@@ -95,14 +95,14 @@ extension Workspace {
       Stepper(value:Binding(get:{ count },set:{ session.flow.repetitions = $0 == 1 ? nil : $0 }),in:1...32) {
         Text("\(count)").monospacedDigit().frame(width:18)
       }.controlSize(.small).padding(.horizontal,6).fixedSize()
-        .accessibilityLabel("Cantidad de tomas").help("Tomas consecutivas con semillas sucesivas")
+        .accessibilityLabel("Cantidad de tomas").help("Tomas en serie · \(flow.sequence.label)")
     }.foregroundStyle(session.canStart ? Color.white : .secondary)
       .background(session.canStart ? coral : Color.black.opacity(0.075),in:Capsule())
       .alert("Confirmar lote",isPresented:$batchConfirmation) {
         Button("Cancelar",role:.cancel) {}
         Button("Generar \(count) tomas") { session.start() }
       } message: {
-        Text("Se generarán \(count) \(flow.mode == .still ? "imágenes" : "videos") en serie empezando por la semilla \(flow.seed). Cada toma se guardará por separado.")
+        Text("Se generarán \(count) \(flow.mode == .still ? "imágenes" : "videos") en serie. Cada toma se guardará por separado.\n\n\(flow.sequence.label)\n\(flow.plannedSeeds.map(String.init).joined(separator:", "))")
       }
   }
 
@@ -124,6 +124,7 @@ extension Workspace {
             Image(systemName:session.showingResult ? "photo" : "sparkles.rectangle.stack")
           }.buttonStyle(.plain).help(session.showingResult ? "Referencia" : "Resultado")
         }
+        SeedButton(flow:$session.flow)
         generateControls
       }
     }.padding(.horizontal,12).frame(height:44).padding(.bottom,5)

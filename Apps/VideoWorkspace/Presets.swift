@@ -9,7 +9,7 @@ struct Preset: Codable, Identifiable {
 
   // Use the same allowlist on both sides. A clipboard payload never owns project resources.
   private static let keys: Set<String> = [
-    "mode","width","height","frames","steps","seed","repetitions","turbo","soundtrack",
+    "mode","width","height","frames","steps","seed","noiseMode","seedSequence","repetitions","turbo","soundtrack",
     "guidance","shift","dynamicShift","sampler","strength","turboWeight","adapters","controls",
     "controlSettings","tiles","decodeGeometry","diffusionTiles","diffusionGeometry","upscaler",
     "upscaleFactor","restoreFace","preserve","maskBlur","maskOutset","extras","adapterModes"
@@ -24,7 +24,7 @@ struct Preset: Codable, Identifiable {
     self.name = name
     model = flow.model
     var values = try Self.fields(JSONEncoder().encode(flow))
-    if !keepSeed { values["seed"] = nil }
+    if !keepSeed { values["seed"] = nil; values["seedSequence"] = nil }
     settings = try JSONSerialization.data(withJSONObject:values,options:.sortedKeys)
   }
 
@@ -38,6 +38,7 @@ struct Preset: Codable, Identifiable {
       throw CocoaError(.fileReadCorruptFile)
     }
     var updates = try Self.fields(settings)
+    if updates["seed"] != nil && updates["seedSequence"] == nil { values["seedSequence"] = nil }
     if updates["seed"] == nil, checkpoint.modes.contains(current.mode) {
       updates["mode"] = current.mode.rawValue
       updates["soundtrack"] = current.soundtrack
@@ -121,7 +122,7 @@ struct EngineOptions: Codable, Equatable {
   var originalImageWidth, originalImageHeight, targetImageWidth, targetImageHeight: UInt16?
   var negativeOriginalImageWidth, negativeOriginalImageHeight, cropLeft, cropTop: UInt16?
   var valid: Bool {
-    refinerModel.map(Preset.validFile) != false && seedMode == 2 && (1...12).contains(clipSkip ?? 1)
+    refinerModel.map(Preset.validFile) != false && (0...3).contains(seedMode ?? 0) && (1...12).contains(clipSkip ?? 1)
       && (1...120).contains(fps ?? 24) && (0...1).contains(refinerStart ?? 0)
       && (0...1).contains(hiresFixStrength ?? 0) && (0...30).contains(shiftForAudio ?? 1)
       && (0...50).contains(guidanceEmbed ?? 1)

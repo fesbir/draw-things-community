@@ -117,7 +117,7 @@ struct ProjectArchive: Codable {
       let files = [flow.model] + Array((flow.adapters ?? [:]).keys) + Array((flow.controls ?? [:]).keys)
       guard (1...32).contains(flow.repetitions ?? 1), flow.effectsValid, flow.imageSize.valid,
         (1...100).contains(flow.steps), (2...257).contains(flow.frames),
-        (0...2147483647).contains(flow.seed), Workflow.samplers.indices.contains(flow.sampler ?? 0),
+        Workflow.seedRange.contains(flow.seed), Workflow.samplers.indices.contains(flow.sampler ?? 0),
         files.allSatisfy({ $0.hasSuffix(".ckpt") && !$0.hasPrefix(".") && ($0 as NSString).lastPathComponent == $0 }),
         Set((flow.layers ?? []).map(\.id)).count == (flow.layers ?? []).count,
         (flow.strokes ?? []).allSatisfy({ (0...4).contains($0.width) && $0.points.allSatisfy { abs($0.x) < 100 && abs($0.y) < 100 } })
