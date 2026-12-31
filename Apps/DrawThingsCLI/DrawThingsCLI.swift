@@ -6718,6 +6718,49 @@ extension DrawThingsCLI {
     adapterFamilies.map { ($0.rawValue,ModelZoo.humanReadableNameForVersion($0)) }
   }
 
+  // Read only the staged project, never the user's live database.
+  public static func historyImages(database:URL,folder:URL,ids:Set<Int64>) throws -> [Int64:URL] {
+    var images = [Int64:URL]()
+    try DynamicGraph().openStore(database.path,flags:.readOnly) { store in
+      for id in ids where id > 0 {
+        guard let raw = store.read("tensor_history_\(id)",codec:[.fpzip,.zip]) else { continue }
+        let tensor = Tensor<FloatType>(from:raw)
+        let shape = try imageTensorShape(tensor)
+        guard (1...16384).contains(shape.width), (1...16384).contains(shape.height),
+          shape.width * shape.height <= 64_000_000, (3...4).contains(shape.channels) else { continue }
+        let url = folder.appendingPathComponent(UUID().uuidString + ".png")
+        try writePNG(tensor:tensor,to:url.path)
+        images[id] = url
+      }
+    }
+    return images
+  }
+
+  public static func historyMasks(database:URL,folder:URL,ids:Set<Int64>) throws -> [Int64:URL] {
+    var masks = [Int64:URL]()
+    try DynamicGraph().openStore(database.path,flags:.readOnly) { store in
+      for id in ids where id > 0 {
+        guard let raw = store.read("binary_mask_\(id)",codec:[.fpzip,.zip]) else { continue }
+        let mask = Tensor<UInt8>(raw)
+        guard mask.shape.count == 2 else { continue }
+        let h = mask.shape[0], w = mask.shape[1]
+        guard (1...8192).contains(h), (1...8192).contains(w) else { continue }
+        let bytes = mask.withUnsafeBytes { Array($0) }
+        guard bytes.count == w*h, bytes.contains(2), bytes.allSatisfy({ $0 == 2 || $0 == 3 }) else { continue }
+        let pixels = bytes.map { byte -> PNG.RGBA<UInt8> in
+          let v:UInt8 = byte == 2 ? 255 : 0
+          return PNG.RGBA<UInt8>(v,v,v,255)
+        }
+        let png = PNG.Data.Rectangular(packing:pixels,size:(x:w,y:h),
+          layout:PNG.Layout(format:.rgb8(palette:[],fill:nil,key:nil)))
+        let url = folder.appendingPathComponent(UUID().uuidString + ".png")
+        try PNGFile.write(png,path:url.path)
+        masks[id] = url
+      }
+    }
+    return masks
+  }
+
   public static func verifyLocalAdapter(_ url:URL,metadata:Data) throws {
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase

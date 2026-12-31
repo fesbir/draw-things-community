@@ -261,3 +261,13 @@ El tirador superior ajusta la altura total. El divisor interior permite dedicar 
 En Herramientas de lienzo, activa la varita y pulsa la región que quieras seleccionar. Ajusta Tolerancia y elige Pincel o Borrador. El ojo junto al recuento de píxeles oculta el resaltado sin liberar el trazo. Deseleccionar permite volver a pintar libremente. Los trazos anteriores conservan su propio recorte, también al exportar el proyecto. En modo de imagen puedes usar la misma región con las herramientas de pintura y borrado de máscara.
 
 Los proyectos portátiles con recortes requieren un lector de formato 2, disponible desde la versión 0.41. Sin recortes se sigue exportando el formato 1.
+
+### Proyectos SQLite de Draw Things
+
+Ejecuta desde la raíz con el módulo Python de FlatBuffers, por ejemplo el incluido en el checkout de SwiftPM. Usa la ruta absoluta del ejecutable. La prueba construye los registros en una carpeta temporal, sin red ni inferencia.
+
+```sh
+PYTHONPATH=.build/checkouts/flatbuffers/python python3 Apps/VideoWorkspaceTests/NativeHistoryChecks.py "$(swift build --show-bin-path)/VideoWorkspace"
+```
+
+Comprueba selección de rama, rangos UTF-16, texto directo, configuración, LoRA, imagen y máscara NNC, identidad del origen, WAL y datos truncados.

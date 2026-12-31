@@ -48,8 +48,11 @@ struct ProjectArchive: Codable {
   static func copy(_ source: URL, to directory: URL) throws -> URL {
     try check(source)
     let ext = source.pathExtension.lowercased()
-    guard let type = UTType(filenameExtension:ext),
-      type.conforms(to:.image) || type.conforms(to:.audio) || type.conforms(to:.movie)
+    // PNG is also the format of the local tensor decoder. Its output remains
+    // portable when the helper has no access to Launch Services.
+    let type = UTType(filenameExtension:ext)
+    guard ext == "png" || type?.conforms(to:.image) == true ||
+      type?.conforms(to:.audio) == true || type?.conforms(to:.movie) == true
     else { throw CocoaError(.fileReadUnsupportedScheme) }
     let name = UUID().uuidString + "." + ext
     try FileManager.default.copyItem(at:source,to:directory.appendingPathComponent(name))

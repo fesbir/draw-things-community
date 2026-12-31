@@ -6,9 +6,10 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.44 | Diferencias pendientes |
+| Área | Video Workspace 0.45 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
+| Proyectos SQLite | Lectura experimental de Dflat y tensores NNC en una copia privada | Faltan archivos exportados reales, escritura nativa, máscaras complejas, posición de capas y pistas de video y audio |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
 | Configuración | Básico, Avanzado y Todos, ayudas plegables, búsqueda comunitaria y local, duplicar, guardar como, copiar y pegar ajustes con vista previa, restablecer a lo recomendado | Portapapeles limitado a Video Workspace y opciones dependientes de cada modelo |
 | Salida avanzada | Seis amplificadores oficiales, catálogo local de escaladores, factor nativo o 2×/4×, RestoreFormer y ParseNet, conservación de píxeles fuera de máscara, desenfoque, expansión y copia automática del archivo final | Falta verificar el resultado con pesos reales por arquitectura, especialmente en video |
@@ -265,3 +266,11 @@ El menú del título ofrece cargar, renombrar, exportar y comenzar un proyecto. 
 Se incorporó TextLibrary al módulo TextHistory de SwiftPM para usar las 16 indicaciones integradas del repositorio sin leer archivos personales. La elección sustituye la descripción positiva y conserva la negativa. Con Computer Use se comprobó en la copia aislada la apertura del editor, el texto elegido, el retorno al borrador vacío con Deshacer, un nuevo título y la cancelación del cambio de nombre. No se inició inferencia.
 
 Los lienzos nuevos usan Untitled seguido de un número. Si dos proyectos guardados tienen el mismo nombre, la biblioteca y el submenú muestran sufijos estables derivados de sus identificadores. Las revisiones existentes no cambian. Se revisó la barra con ventanas de 1024 × 768 y 760 × 620 pt.
+
+## 0.45 · Importación experimental de proyectos SQLite
+
+El selector Cargar proyecto admite la carpeta portátil y una copia SQLite consolidada. El proceso auxiliar copia primero la base, lee las tablas de historial y convierte los tensores NNC a PNG. Se rechazan archivos con WAL o diario pendiente. La importación pasa por las comprobaciones del archivo portátil, asigna identificadores nuevos y no instala modelos.
+
+Se usaron los esquemas tensor_history.fbs, tensor_data.fbs y text_history.fbs del repositorio. La prueba de macOS abrió dos bases sintéticas. En la primera, la galería mostró tres versiones y la rama activa dos. La miniatura recuperó el color del tensor y al abrir la raíz se recuperaron los textos positivo y negativo. La segunda usó TensorData y una máscara binaria de valores 2 y 3. El panel Capas mostró la imagen y la máscara por separado. Los dos archivos mantuvieron su SHA-256 tras la importación.
+
+La reconstrucción de padres entre linajes es aproximada. Se selecciona la revisión más reciente del linaje mayor. No se reproduce el cursor guardado, cada ajuste avanzado ni el montaje audiovisual. Las imágenes se convierten a PNG de 8 bits. No se ha verificado un archivo exportado por la interfaz original. La exportación sigue siendo .vwproject.

@@ -114,22 +114,40 @@ extension Workspace {
   }
 
   func importProject() {
-    guard let directory = choose("Seleccionar carpeta .vwproject",[],directory:true) else { return }
+    let panel = NSOpenPanel()
+    panel.title = "Cargar proyecto"
+    panel.message = "Elige una carpeta .vwproject o una copia SQLite cerrada de Draw Things. La lectura de SQLite es experimental. Algunas capas, máscaras y pistas pueden quedar fuera."
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = true
+    guard panel.runModal() == .OK, let directory = panel.url else { return }
     guard session.preserveChanges() else { return }
     let models = flow.models
     session.transferring = true
     Task { @MainActor in
       defer { session.transferring = false }
       do {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let native = try directory.resourceValues(forKeys:[.isDirectoryKey]).isDirectory != true
+        let archiveURL = native ? temp.appendingPathComponent("copy.vwproject") : directory
+        var message = "Proyecto importado"
+        if native {
+          try fm.createDirectory(at:temp,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        }
+        defer { if native { try? fm.removeItem(at:temp) } }
+        if native {
+          let request = NativeHistory(source:directory,destination:archiveURL,catalog:session.catalog)
+          message = try await request.execute(command:"--workspace-history").trimmingCharacters(in:.whitespacesAndNewlines)
+        }
         let archive = try await Task.detached(priority:.utility) {
-          try ProjectArchive.load(from:directory,models:models,store:.local)
+          try ProjectArchive.load(from:archiveURL,models:models,store:.local)
         }.value
         session.versions.append(contentsOf:archive.entries)
         session.versions.sort { $0.date > $1.date }
         if let current = archive.entries.first(where:{ $0.id == archive.active }) {
           session.restore(current.flow,result:current.output,revision:current.id)
           resetZoom(0)
-          session.status = "Proyecto importado"
+          session.status = message
         }
       } catch { session.status = "No se pudo importar. " + error.localizedDescription }
     }

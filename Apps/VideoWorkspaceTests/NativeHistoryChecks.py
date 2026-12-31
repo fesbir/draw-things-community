@@ -1,0 +1,141 @@
+"""Exercise the compiled importer with local SQLite, FlatBuffers and raw NNC tensors."""
+import json
+import sqlite3
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import flatbuffers
+
+
+def node(line, time, seed, image):
+    b = flatbuffers.Builder(1024)
+    model = b.CreateString("sample.ckpt")
+    prompt = b.CreateString("direct")
+    name = b.CreateString("adapter.ckpt")
+    b.StartObject(3)
+    b.PrependUOffsetTRelativeSlot(0, name, 0)
+    b.PrependFloat32Slot(1, 0.0625, 0.6)
+    adapter = b.EndObject()
+    b.StartVector(4, 1, 4)
+    b.PrependUOffsetTRelative(adapter)
+    adapters = b.EndVector()
+    b.StartObject(123)
+    b.PrependInt64Slot(0, line, 0)
+    b.PrependInt64Slot(1, time, 0)
+    b.PrependUint16Slot(2, 8, 0)
+    b.PrependUint16Slot(3, 12, 0)
+    b.PrependUint32Slot(4, seed, 0)
+    b.PrependUint32Slot(5, 8, 0)
+    b.PrependFloat32Slot(6, 1, 0)
+    b.PrependFloat32Slot(7, 0.75, 0)
+    b.PrependUOffsetTRelativeSlot(8, model, 0)
+    b.PrependInt64Slot(9, 0 if line else image, 0)
+    b.PrependInt32Slot(40, 1 if line else 0, 0)
+    b.PrependInt64Slot(11, 1750000000000000 + seed, 0)
+    b.PrependInt64Slot(12, 1, -1)
+    b.PrependInt64Slot(13, 0, -1)
+    b.PrependInt8Slot(15, 2, 0)
+    b.PrependBoolSlot(23, bool(image), True)
+    b.PrependUOffsetTRelativeSlot(30, adapters, 0)
+    if line:
+        b.PrependUOffsetTRelativeSlot(98, prompt, 0)
+    b.Finish(b.EndObject())
+    return b.Output()
+
+
+def textnode():
+    b = flatbuffers.Builder(256)
+    before = b.CreateString("🌙 verde")
+    after = b.CreateString("azul")
+    negative = b.CreateString("niebla")
+    b.StartObject(3)
+    b.PrependUOffsetTRelativeSlot(2, after, 0)
+    b.Prep(4, 8)
+    b.PrependInt32(5)
+    b.PrependInt32(3)
+    b.PrependStructSlot(1, b.Offset(), 0)
+    change = b.EndObject()
+    b.StartVector(4, 1, 4)
+    b.PrependUOffsetTRelative(change)
+    changes = b.EndVector()
+    b.StartObject(6)
+    b.PrependUOffsetTRelativeSlot(3, before, 0)
+    b.PrependUOffsetTRelativeSlot(4, negative, 0)
+    b.PrependUOffsetTRelativeSlot(5, changes, 0)
+    b.Finish(b.EndObject())
+    return b.Output()
+
+
+def fixture(source):
+    db = sqlite3.connect(source)
+    for name in ["tensorhistorynode", "texthistorynode"]:
+        db.execute(f"CREATE TABLE {name}(rowid INTEGER PRIMARY KEY AUTOINCREMENT, __pk0 INTEGER, __pk1 INTEGER, p BLOB, UNIQUE(__pk0,__pk1))")
+    db.execute("INSERT INTO texthistorynode VALUES(NULL,0,0,?)", (textnode(),))
+    for line, time, seed, image in [(0, 0, 1, 0), (0, 1, 2, 0), (1, 1, 1503, 12345)]:
+        db.execute("INSERT INTO tensorhistorynode VALUES(NULL,?,?,?)", (line, time, node(line, time, seed, image)))
+    db.execute("CREATE TABLE tensors(name TEXT PRIMARY KEY,type INTEGER,format INTEGER,datatype INTEGER,dim BLOB,data BLOB)")
+    dim = struct.pack("<12i", 1, 128, 128, 3, *([0] * 8))
+    pixels = struct.pack("<eee", 1, 0, -1) * (128 * 128)
+    db.execute("INSERT INTO tensors VALUES('tensor_history_12345',1,1,131072,?,?)", (dim, pixels))
+    b = flatbuffers.Builder(128)
+    b.StartObject(15)
+    b.PrependInt64Slot(0, 1, 0)
+    b.PrependInt64Slot(1, 1, 0)
+    b.PrependInt64Slot(8, 12345, 0)
+    b.PrependInt64Slot(9, 98765, 0)
+    b.Finish(b.EndObject())
+    db.execute("CREATE TABLE tensordata(__pk0 INTEGER, __pk1 INTEGER, __pk2 INTEGER, p BLOB)")
+    db.execute("INSERT INTO tensordata VALUES(1,1,0,?)", (b.Output(),))
+    maskdim = struct.pack("<12i", 128, 128, *([0] * 10))
+    db.execute("INSERT INTO tensors VALUES('binary_mask_98765',1,1,4096,?,?)",
+               (maskdim, bytes([2, 3]) * (128 * 64)))
+    db.commit()
+    db.close()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        source = root / "Studio.sqlite3"
+        fixture(source)
+
+        def run(name, ok):
+            before = source.read_bytes()
+            target = root / name
+            plan = dict(source=source.as_uri(), destination=target.as_uri(), catalog=[])
+            result = subprocess.run([sys.argv[1], "--workspace-history"], cwd=root, capture_output=True,
+                                    input=json.dumps(plan).encode(), timeout=45)
+            assert before == source.read_bytes()
+            assert result.returncode == (0 if ok else 1), (result.returncode, result.stdout[:400], result.stderr[:400])
+            assert target.exists() == ok
+            if ok:
+                return json.loads((target / "Project.json").read_text())
+
+        archive = run("Test.vwproject", True)
+        entries = {e["flow"]["seed"]: e for e in archive["entries"]}
+        assert set(entries) == {1, 2, 1503}
+        assert entries[1503]["id"] == archive["active"]
+        assert entries[1503]["parent"] == entries[2]["parent"] == entries[1]["id"]
+        flow = entries[1503]["flow"]
+        assert flow["prompt"] == "direct" and flow["negative"] == "niebla"
+        assert entries[1]["flow"]["prompt"] == "🌙 azul"
+        assert (flow["width"], flow["height"], flow["steps"], flow["sampler"]) == (512, 768, 8, 2)
+        assert flow["adapters"] == {"adapter.ckpt": 0.0625}
+        assert flow["image"] == entries[1503]["output"]
+        assert flow["maskImage"] != flow["image"]
+        assert (root / "Test.vwproject" / flow["maskImage"]).is_file()
+        png = (root / "Test.vwproject" / flow["image"]).read_bytes()
+        assert png[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", png[16:24]) == (128, 128)
+        wal = root / "Studio.sqlite3-wal"
+        wal.touch()
+        run("Active", False)
+        wal.unlink()
+        db = sqlite3.connect(source)
+        db.execute("UPDATE tensorhistorynode SET p = x'ffff'")
+        db.commit()
+        db.close()
+        run("Broken", False)
+        print("SQLite import, branches, UTF-16, prompts, settings, LoRA, tensor PNG, WAL and corruption checks OK")
