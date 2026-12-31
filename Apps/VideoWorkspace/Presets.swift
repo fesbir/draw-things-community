@@ -283,7 +283,8 @@ struct EngineOptions: Codable, Equatable {
   var solAttentionStart, cfgZeroInitSteps:Int32?
   var colorCalibration:String?
   var valid: Bool {
-    guard (0...10000).contains(teaCacheStart ?? 0), (-1...10000).contains(teaCacheEnd ?? -1),
+    guard (0...1).contains(teaCacheThreshold ?? 0.06), (0...4).contains(solAttentionTau ?? 0.5),
+      (0...10000).contains(teaCacheStart ?? 0), (-1...10000).contains(teaCacheEnd ?? -1),
       (0...10000).contains(teaCacheMaxSkipSteps ?? 0), (0...4096).contains(causalInference ?? 0),
       (0...4096).contains(causalInferencePad ?? 0) else { return false }
     guard (0...1000).contains(imagePriorSteps ?? 0),(0...1000).contains(stage2Steps ?? 0),

@@ -77,6 +77,17 @@ def node(line, time, seed, image, positioned=False, frame=None, edit=1, text_lin
     b.PrependBoolSlot(23, bool(image), True)
     b.PrependUOffsetTRelativeSlot(30, adapters, 0)
     if refiner is not None:
+        b.PrependInt32Slot(91, 2, 5)
+        b.PrependInt32Slot(92, 6, -1)
+        b.PrependFloat32Slot(93, 0.125, 0.06)
+        b.PrependBoolSlot(94, True, False)
+        b.PrependInt32Slot(97, 1, 3)
+        b.PrependBoolSlot(102, True, False)
+        b.PrependInt32Slot(103, 4, 3)
+        b.PrependInt32Slot(104, 1, 0)
+        b.PrependBoolSlot(115, True, False)
+        b.PrependInt32Slot(116, 3, 2)
+        b.PrependFloat32Slot(117, 0.75, 0.5)
         b.PrependBoolSlot(83, True, False)
         b.PrependUOffsetTRelativeSlot(84, clip_text, 0)
         b.PrependUOffsetTRelativeSlot(86, open_text, 0)
@@ -265,6 +276,10 @@ if __name__ == "__main__":
         assert flow["extras"]["refinerModel"] == "refiner.ckpt" and flow["extras"]["refinerStart"] == 0.625
         assert entries[2]["flow"]["adapterModes"]["adapter.ckpt"] == "all"
         for key, expected, fallback in [
+            ("teaCacheStart", 2, 5), ("teaCacheEnd", 6, -1), ("teaCacheThreshold", 0.125, 0.06),
+            ("teaCache", True, False), ("teaCacheMaxSkipSteps", 1, 3),
+            ("causalInference", 4, 0), ("causalInferencePad", 1, 0),
+            ("usesSolAttention", True, False), ("solAttentionStart", 3, 2), ("solAttentionTau", 0.75, 0.5),
             ("stage2Steps", 22, 10), ("stage2Guidance", 3.25, 1), ("stage2Shift", 1.5, 1),
             ("clipWeight", 0.75, 1), ("negativePromptForImagePrior", False, True),
             ("imagePriorSteps", 12, 5), ("motionScale", 192, 127),

@@ -247,6 +247,9 @@ extension Workspace {
   var advanced: some View {
     Group {
       if !flow.modelDisabled {
+        if let model = session.models.first(where:{ !$0.isAdapter && $0.file == flow.model }) {
+          AccelerationCards(flow:$session.flow,version:model.version,cache:model.supportsTeaCache)
+        }
         let family = ModelSampling(rawValue:session.baseVersion ?? "")
         if let family { ModelSamplingCard(flow:$session.flow,family:family) }
         if family != .cascade { HighResolutionCard(session:session) }

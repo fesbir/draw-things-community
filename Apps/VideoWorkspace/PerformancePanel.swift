@@ -158,6 +158,12 @@ struct PerformancePanel: View {
       LabeledContent("Total observado",value:number(item.intervals.reduce(0,+)," s"))
       LabeledContent("Media/paso",value:number(item.measuredMean," s"))
       LabeledContent("Mediana/paso",value:number(item.measuredMedian," s"))
+      let pressure = item.windows.reduce(0) { $0 + $1.pressureReadings }
+      let elevated = item.windows.reduce(0) { $0 + $1.pressureCount }
+      if pressure > 0 {
+        LabeledContent("Presión elevada",value:"\(elevated)/\(pressure)")
+          .help("Muestras de presión amarilla o roja durante los intervalos de muestreo")
+      }
       if item.reconstructed {
         Text("Estimación entre avisos de progreso. La media original puede incluir preparación.").foregroundStyle(.secondary).font(.caption)
       }
@@ -166,18 +172,9 @@ struct PerformancePanel: View {
           .foregroundStyle(window.pressureCount > 0 ? Color.orange : Color.blue)
       }.frame(height:82)
       DisclosureGroup("Por paso · \(item.windows.count)") {
-        Text("Naranja indica presión elevada durante alguna lectura. GPU y swap corresponden a todo el Mac.").font(.caption)
+        Text("Naranja indica presión elevada durante alguna lectura. GPU, memoria no libre, comprimida y swap corresponden a todo el Mac. Los picos son máximos observados.").font(.caption)
         ForEach(Array(item.windows.enumerated()),id:\.offset) { _, w in
-          VStack(alignment:.leading,spacing:3) {
-            let title = w.pass == 0 ? "Paso \(w.step)" : "P\(w.pass) · Paso \(w.step)"
-            LabeledContent(title,value:number(w.duration," s")).bold()
-            LabeledContent("GPU media",value:number(w.gpu," %"))
-            LabeledContent("Pico huella",value:number(w.peakFootprint))
-            LabeledContent("Aumento swap",value:number(w.swapRise))
-            if w.pressureReadings > 0 {
-              LabeledContent("Presión alta",value:"\(w.pressureCount)/\(w.pressureReadings)")
-            }
-          }.font(.caption).padding(.vertical,4)
+          StepMemoryRow(w:w)
           Divider()
         }
       }
@@ -244,5 +241,28 @@ struct PerformancePanel: View {
       }.pickerStyle(.segmented).labelsHidden()
       if mode == 0 { live } else { comparisons }
     }.font(.system(size:11.5)).monospacedDigit()
+  }
+}
+
+struct StepMemoryRow:View {
+  let w:RunMetrics.Window
+  private func number(_ value:Double?,_ unit:String = " GB") -> String {
+    value.map { String(format:"%.2f",$0) + unit } ?? "—"
+  }
+  var body:some View {
+    VStack(alignment:.leading,spacing:3) {
+      let title = w.pass == 0 ? "Paso \(w.step)" : "P\(w.pass) · Paso \(w.step)"
+      LabeledContent(title,value:number(w.duration," s")).bold()
+      LabeledContent("GPU media",value:number(w.gpu," %"))
+      LabeledContent("Pico Metal",value:number(w.peakMetal))
+      LabeledContent("Pico RSS",value:number(w.peakRSS))
+      LabeledContent("Pico huella",value:number(w.peakFootprint))
+      LabeledContent("Mac no libre",value:number(w.peakNonfree))
+      LabeledContent("Comprimida",value:number(w.peakCompressed))
+      LabeledContent("Aumento swap",value:number(w.swapRise))
+      if w.pressureReadings > 0 {
+        LabeledContent("Presión alta",value:"\(w.pressureCount)/\(w.pressureReadings)")
+      }
+    }.font(.caption).padding(.vertical,4)
   }
 }

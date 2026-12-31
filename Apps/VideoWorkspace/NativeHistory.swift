@@ -320,7 +320,16 @@ struct NativeHistory:Codable,LocalImportRequest {
     if drafts != EncoderPrompts() { w.encoderPrompts = drafts }
     extras.speedUpWithGuidanceEmbed = try row.byte(87,1) != 0
     extras.guidanceEmbed = try row.real(88,3.5)
+    extras.teaCacheStart = try row.value(91,Int32(5))
+    extras.teaCacheEnd = try row.value(92,Int32(-1))
     extras.teaCache = try row.byte(94) != 0
+    extras.teaCacheMaxSkipSteps = try row.value(97,Int32(3))
+    let causal = try row.byte(102) != 0
+    extras.causalInference = causal ? try row.value(103,Int32(3)) : 0
+    extras.causalInferencePad = causal ? try row.value(104,Int32(0)) : 0
+    extras.usesSolAttention = try row.byte(115) != 0
+    extras.solAttentionStart = try row.value(116,Int32(2))
+    extras.solAttentionTau = try row.real(117,0.5)
     extras.teaCacheThreshold = try row.real(93,0.06)
     extras.expandPromptToJson = try row.byte(113) != 0
     extras.shiftForAudio = try row.real(114,3)

@@ -6445,6 +6445,7 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
 
     public struct WorkspaceModel {
       fileprivate var architecture:ModelVersion? = nil
+      public var supportsTeaCache = false
       public var latentUpscalers:[String:String] = [:]
 
       public func canRefine(_ base:WorkspaceModel) -> Bool {
@@ -6543,6 +6544,8 @@ private func parseWeightsMemoryValue(_ value: Any?) throws -> LoRATrainer.Weight
         }
         let fps = kind == "image" ? nil : spec.framesPerSecond ?? ModelZoo.framesPerSecondForModel(spec.file)
         return WorkspaceModel(architecture:spec.version,
+          supportsTeaCache:spec.teaCacheCoefficients.map { $0.count == 5 } ??
+            [.minimaxH3,.flux1,.hunyuanVideo,.hiDreamI1].contains(spec.version),
           latentUpscalers:(spec.latentsUpscalers ?? []).reduce(into:[String:String]()) { $0[$1.scale.rawValue] = $1.file },
           modifier:spec.modifier?.rawValue,defaultSide:Int(spec.defaultScale) * 64,videoFPS:fps,textVideo:textVideo,
           file:spec.file,name:spec.name,kind:kind,

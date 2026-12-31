@@ -41,6 +41,7 @@ struct RunMetrics: Identifiable {
     var gpu: Double?
     var pressureCount = 0
     var pressureReadings = 0
+    var peakMetal, peakRSS, peakNonfree, peakCompressed: Double?
     var peakFootprint: Double?
     var swapRise: Double?
   }
@@ -64,7 +65,7 @@ struct RunMetrics: Identifiable {
 
   private struct Reading {
     let time: Double
-    let gpu, pressure, footprint, swap: Double?
+    let gpu, pressure, footprint, swap, metal, rss, nonfree, compressed: Double?
   }
 
   // Older CLI output has a timestamp and ANSI cursor movements before each progress label.
@@ -114,6 +115,10 @@ struct RunMetrics: Identifiable {
           windows[i].pressureReadings += 1
           if pressure > 1 { windows[i].pressureCount += 1 }
         }
+        if let value = r.metal { windows[i].peakMetal = max(windows[i].peakMetal ?? 0,value) }
+        if let value = r.rss { windows[i].peakRSS = max(windows[i].peakRSS ?? 0,value) }
+        if let value = r.nonfree { windows[i].peakNonfree = max(windows[i].peakNonfree ?? 0,value) }
+        if let value = r.compressed { windows[i].peakCompressed = max(windows[i].peakCompressed ?? 0,value) }
         if let value = r.footprint { windows[i].peakFootprint = max(windows[i].peakFootprint ?? 0,value) }
         if let swap = r.swap, let initialSwap {
           windows[i].swapRise = max(windows[i].swapRise ?? 0,swap-initialSwap)
@@ -125,13 +130,14 @@ struct RunMetrics: Identifiable {
 
   // Numeric run indices keep filenames, descriptions, settings and source URLs out of exports.
   static func csv(_ runs:[Self]) -> String {
-    var rows = ["run,source,pass,step,start_s,end_s,interval_s,gpu_system_pct,pressure_elevated_samples,pressure_samples,peak_footprint_GB,swap_above_baseline_GB"]
+    var rows = ["run,source,pass,step,start_s,end_s,interval_s,gpu_system_pct,pressure_elevated_samples,pressure_samples,peak_footprint_GB,swap_above_baseline_GB,peak_metal_GB,peak_rss_GB,peak_mac_nonfree_GB,peak_compressed_GB"]
     func field(_ value:Double?) -> String { value.map { String($0) } ?? "" }
     for (offset,run) in runs.enumerated() {
       for w in run.windows {
         let fields = [String(offset+1),run.reconstructed ? "log" : "events",w.pass == 0 ? "" : String(w.pass),
           String(w.step),field(w.start),field(w.end),field(w.duration),field(w.gpu),
-          String(w.pressureCount),String(w.pressureReadings),field(w.peakFootprint),field(w.swapRise)]
+          String(w.pressureCount),String(w.pressureReadings),field(w.peakFootprint),field(w.swapRise),
+          field(w.peakMetal),field(w.peakRSS),field(w.peakNonfree),field(w.peakCompressed)]
         rows.append(fields.joined(separator:","))
       }
     }
@@ -194,7 +200,10 @@ struct RunMetrics: Identifiable {
       result.peakSwap = maximum(result.peakSwap,swap)
       let rawGPU = value(legacy ? "gpu_pct" : "gpu_system_pct")
       readings.append(Reading(time:time,gpu:rawGPU.flatMap { $0 <= 100 ? $0 : nil },pressure:value("pressure"),
-        footprint:value(legacy ? "phys_footprint_bytes" : "footprint_GB",scale:scale),swap:swap))
+        footprint:value(legacy ? "phys_footprint_bytes" : "footprint_GB",scale:scale),swap:swap,
+        metal:value("metal_GB"),rss:value(legacy ? "rss_bytes" : "rss_GB",scale:scale),
+        nonfree:value(legacy ? "mac_nonfree_bytes" : "mac_nonfree_GB",scale:scale),
+        compressed:value("compressed_GB")))
       result.pressure = maximum(result.pressure,value("pressure"))
       if let gpu = value(legacy ? "gpu_pct" : "gpu_system_pct"), gpu <= 100 {
         utilization += gpu

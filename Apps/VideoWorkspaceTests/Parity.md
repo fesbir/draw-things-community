@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.66 | Diferencias pendientes |
+| Área | Video Workspace 0.67 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -462,3 +462,11 @@ La primera activación copia la descripción positiva. Desactivar un campo conse
 Las configuraciones compartidas excluyen los textos y sus interruptores. Un proyecto completo sí contiene estos datos. La importación de ajustes externos indica los campos de texto omitidos. El lector de historial nativo conserva los textos por rama, incluidos borradores inactivos y campos activos vacíos.
 
 Se revisaron el panel a 1024 × 768 y 836 × 650 y el editor aislado de HiDream I1. Se probaron argumentos locales, ajustes compartidos, archivo de proyecto e historial sintético. Pendiente comparar el menú original con un modelo compatible activo y validar la inferencia.
+
+## Aceleración y memoria por paso · 0.67
+
+- Avanzado y Todos muestran TeaCache según el catálogo y los coeficientes del motor. MiniMax H3 usa First Block Cache, que compara cada modalidad por separado. Se puede ajustar el umbral, el intervalo y el número máximo de saltos consecutivos.
+- MiniMax H3 admite Sol Attention con inicio y tau. Su uso efectivo requiere Metal Flash Attention habilitado. Wan permite ajustar el bloque y el contexto de la inferencia causal. Los controles no activan automáticamente estas opciones al seleccionar un modelo.
+- Se conservan los parámetros en JSON y al recuperar ramas del historial nativo. Se verificaron las tarjetas de MiniMax H3, Wan y FLUX.1 en SwiftUI a 1024 × 768.
+- Comparar tomas muestra la fracción de lecturas con presión elevada y los picos observados de Metal, RSS, memoria no libre y comprimida por intervalo. La exportación añade estas cuatro columnas al final. Un dato ausente queda vacío. Los intervalos incluyen la hora inicial y excluyen la final.
+- Verificación con muestras sintéticas y lectura de registros anteriores. Queda por medir la aceleración, la calidad y la sincronía con inferencias controladas y contrastar el aspecto con los modelos activos en el original.

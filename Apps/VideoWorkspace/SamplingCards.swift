@@ -157,11 +157,12 @@ struct SamplingCards: View {
   }
 }
 
-struct ModelSamplingCard:View {
-  @Binding var flow:Workflow
-  let family:ModelSampling
+private protocol SamplingFields:View {
+  var flow:Workflow { get nonmutating set }
+}
 
-  private func field<T>(_ path:WritableKeyPath<EngineOptions,T?>, _ fallback:T) -> Binding<T> {
+private extension SamplingFields {
+  func field<T>(_ path:WritableKeyPath<EngineOptions,T?>, _ fallback:T) -> Binding<T> {
     Binding(get:{ flow.extras?[keyPath:path] ?? fallback },set:{ value in
       var options = flow.extras ?? EngineOptions()
       options[keyPath:path] = value
@@ -169,13 +170,13 @@ struct ModelSamplingCard:View {
     })
   }
 
-  private func integer(_ title:String,_ value:Binding<UInt32>,_ bounds:ClosedRange<UInt32>) -> some View {
+  func integer(_ title:String,_ value:Binding<UInt32>,_ bounds:ClosedRange<UInt32>) -> some View {
     let numeric = Binding<Double>(get:{ Double(value.wrappedValue) },
       set:{ value.wrappedValue = UInt32($0.rounded()) })
     return parameter(title,numeric,Double(bounds.lowerBound)...Double(bounds.upperBound),step:1)
   }
 
-  private func parameter(_ title:String,_ value:Binding<Double>,_ bounds:ClosedRange<Double>,
+  func parameter(_ title:String,_ value:Binding<Double>,_ bounds:ClosedRange<Double>,
                          step:Double = 0.01,percent:Bool = false) -> some View {
     let slider = Binding<Double>(get:{ value.wrappedValue },set:{ raw in
       value.wrappedValue = min(bounds.upperBound,max(bounds.lowerBound,(raw/step).rounded()*step))
@@ -193,6 +194,12 @@ struct ModelSamplingCard:View {
         .accessibilityAdjustableAction { slider.wrappedValue += $0 == .increment ? step : -step }
     }.padding(.horizontal,9).padding(.vertical,3)
   }
+
+}
+
+struct ModelSamplingCard:SamplingFields {
+  @Binding var flow:Workflow
+  let family:ModelSampling
 
   private var reset:some View {
     Button("Usar ajustes del modelo") { family.reset(&flow) }
@@ -224,5 +231,85 @@ struct ModelSamplingCard:View {
         reset
       }
     }
+  }
+}
+
+struct AccelerationCards:SamplingFields {
+  @Binding var flow:Workflow
+  let version:String
+  let cache:Bool
+
+  private func count(_ title:String,_ key:WritableKeyPath<EngineOptions,Int32?>,
+                     _ fallback:Int32,_ bounds:ClosedRange<Int32>) -> some View {
+    let value = field(key,fallback)
+    let numeric = Binding<Double>(get:{ Double(value.wrappedValue) },set:{ value.wrappedValue = Int32($0.rounded()) })
+    return parameter(title,numeric,Double(bounds.lowerBound)...Double(bounds.upperBound),step:1)
+  }
+
+  private var cacheCard:some View {
+    let enabled = field(\.teaCache,false)
+    let end = field(\.teaCacheEnd,-1)
+    let options = flow.extras ?? EngineOptions()
+    let steps = Int32(flow.steps)
+    let first = options.teaCacheStart ?? 5
+    let h3 = version == "minimaxH3"
+    return Card(h3 ? "First Block Cache" : "TeaCache",h3
+      ? "Reutiliza cálculos si el primer bloque cambia poco. Se comprueban el audio y el vídeo por separado. Un umbral alto puede reducir el detalle."
+      : "Reutiliza cálculos entre pasos similares. Un umbral alto permite más reutilización y puede cambiar el resultado.") {
+      Toggle("Reutilizar cálculos",isOn:enabled).toggleStyle(InspectorSwitch()).well()
+      if enabled.wrappedValue {
+        parameter("Umbral",field(\.teaCacheThreshold,0.06),0...1,step:0.001)
+        count("Inicio",\.teaCacheStart,5,0...max(steps,first))
+        Toggle("Hasta el final",isOn:Binding(get:{ end.wrappedValue < 0 },set:{
+          end.wrappedValue = $0 ? -1 : max(0,steps-1)
+        })).toggleStyle(InspectorSwitch()).well()
+        if end.wrappedValue >= 0 { count("Fin",\.teaCacheEnd,steps,0...max(steps,end.wrappedValue)) }
+        count("Máx. de saltos",\.teaCacheMaxSkipSteps,3,1...max(3,steps,options.teaCacheMaxSkipSteps ?? 3))
+        if first >= steps || (end.wrappedValue >= 0 && end.wrappedValue < first) {
+          Text("Revisa el intervalo para los \(flow.steps) pasos de esta toma.").font(.caption).foregroundStyle(.orange)
+        } else if options.teaCacheThreshold == 0 || options.teaCacheMaxSkipSteps == 0 {
+          Text("Con el umbral o el máximo de saltos a cero no se reutilizan cálculos.").font(.caption).foregroundStyle(.orange)
+        }
+      }
+    }
+  }
+
+  private var sol:some View {
+    let enabled = field(\.usesSolAttention,false)
+    let first = flow.extras?.solAttentionStart ?? 2
+    return Card("Sol Attention","Aproxima la atención de los tokens de vídeo a partir del paso indicado. Requiere Metal Flash Attention. Tau ajusta el umbral de aproximación.") {
+      Toggle("Aproximar atención",isOn:enabled).toggleStyle(InspectorSwitch()).well()
+      if enabled.wrappedValue {
+        count("Inicio",\.solAttentionStart,2,0...max(2,Int32(flow.steps),first))
+        parameter("Tau",field(\.solAttentionTau,0.5),0...4)
+        if first >= flow.steps {
+          Text("El inicio queda fuera de los pasos de la toma.").font(.caption).foregroundStyle(.orange)
+        }
+      }
+    }
+  }
+
+  private var causal:some View {
+    let size = field(\.causalInference,0)
+    let pad = field(\.causalInferencePad,0)
+    let frames = Int32(max(1,(flow.frames-1)/4+1))
+    return Card("Inferencia causal","Divide la atención temporal de Wan en bloques de cuadros latentes. El contexto amplía la información disponible en cada bloque.") {
+      Toggle("Dividir en bloques",isOn:Binding(get:{ size.wrappedValue > 0 },set:{
+        size.wrappedValue = $0 ? 3 : 0
+      })).toggleStyle(InspectorSwitch()).well()
+      if size.wrappedValue > 0 {
+        count("Bloque",\.causalInference,3,1...max(3,frames,size.wrappedValue))
+        count("Contexto",\.causalInferencePad,0,0...max(frames,pad.wrappedValue))
+        if size.wrappedValue + pad.wrappedValue >= frames {
+          Text("El bloque y el contexto cubren los cuadros previstos. Sin referencias adicionales no se dividirá la secuencia.").font(.caption).foregroundStyle(.orange)
+        }
+      }
+    }
+  }
+
+  var body:some View {
+    if cache { cacheCard }
+    if version == "minimaxH3" { sol }
+    if ["wan21_1_3b","wan21_14b","wan22_5b"].contains(version) { causal }
   }
 }

@@ -347,6 +347,25 @@ import Metal
       precondition(draft.encoderPrompts == nil)
       print("Encoder overrides, arguments, privacy and project round trip OK")
     }
+    do {
+      var draft = Workflow.emptyCanvas()
+      draft.select(Checkpoint(file:"cache.ckpt",name:"Test",kind:"image"))
+      draft.extras = EngineOptions(teaCache:true,teaCacheStart:2,teaCacheEnd:-1,teaCacheMaxSkipSteps:2,
+        causalInference:4,causalInferencePad:1,teaCacheThreshold:0.125,usesSolAttention:true,
+        solAttentionTau:0.75,solAttentionStart:3)
+      let json = try Preset.exportSettings(draft)
+      let next = try Preset.exchange(json)[0].applying(to:Workflow.emptyCanvas(),checkpoint:draft.checkpoint)
+      let settings = try next.inferenceSettings()
+      precondition(settings["teaCacheThreshold"] as? Double == 0.125 && settings["teaCacheEnd"] as? Int == -1)
+      precondition(settings["causalInference"] as? Int == 4 && settings["causalInferencePad"] as? Int == 1)
+      precondition(settings["usesSolAttention"] as? Bool == true && settings["solAttentionTau"] as? Double == 0.75)
+      draft.extras?.teaCacheThreshold = 1.2
+      precondition(!draft.validParameters)
+      draft.extras?.teaCacheThreshold = nil
+      draft.extras?.solAttentionTau = -0.1
+      precondition(!draft.validParameters)
+      print("Sampling acceleration JSON and range checks OK")
+    }
     var source = Workflow()
     source.prompt = "private text"
     source.image = dir.appendingPathComponent("private.png")
@@ -1539,6 +1558,13 @@ import Metal
     try (Sample.header+"\n0.1,0,"+sample.csv+"\n").write(to:metrics,atomically:true,encoding:.utf8)
     let summary = try RunMetrics.read(dir)
     precondition(summary.intervals == [2,3,4] && summary.peakMetal == sample.metal && summary.count == 1)
+    let memoryRows = Sample.header + "\n0,0,10,1,2,3,0,1,4,0.2\n3,1,20,7,8,9,1,1,10,0.5\n4,1,30,6,8,11,1,2,12,1\n5,2,40,2,3,4,2,1,5,0.1\n"
+    try memoryRows.write(to:metrics,atomically:true,encoding:.utf8)
+    let memory = try RunMetrics.read(dir)
+    precondition(memory.windows.map(\.peakMetal) == [7,2,nil] && memory.windows.map(\.peakRSS) == [11,4,nil])
+    precondition(memory.windows.map(\.peakNonfree) == [12,5,nil] && memory.windows.map(\.peakCompressed) == [1,0.1,nil])
+    precondition(RunMetrics.csv([memory]).contains(",7.0,11.0,12.0,1.0\n"))
+    print("Step memory boundaries, peaks and unavailable samples OK")
     let old = "seconds,pressure,phys_footprint_bytes,rss_bytes,mac_nonfree_bytes,swap_MB,gpu_pct,rc,step,percent,status\n0,1,1000000000,2000000000,3000000000,100,70,0,0,0,ok\n1,2,7,1,2,0,90,0,1,30,ok\n"
     try old.write(to:metrics,atomically:true,encoding:.utf8)
     try "[5.000] Total generation time (including model loading): 4.50 s\nSampling step time (2 step(s)): avg 550 ms, median 550 ms\n".write(to:dir.appendingPathComponent("motor.log"),atomically:true,encoding:.utf8)
@@ -1557,6 +1583,8 @@ import Metal
     let recovered = try RunMetrics.read(pilot)
     precondition(recovered.reconstructed && recovered.intervals == [1,3])
     precondition(recovered.windows.map(\.gpu) == [70,90] && recovered.windows.map(\.pressureCount) == [0,1])
+    precondition(recovered.windows[0].peakRSS == 2 && recovered.windows[0].peakMetal == nil)
+    precondition(recovered.windows[0].peakNonfree == 3 && recovered.windows[0].peakCompressed == nil)
     precondition(recovered.swapRise == 0 && recovered.measuredMedian == 2)
     let export = RunMetrics.csv([summary,recovered])
     precondition(!export.contains(dir.path) && !export.contains("legacy") && export.contains("2,log,,2,1.0,4.0,3.0,90.0,1,1,"))
