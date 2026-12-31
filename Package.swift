@@ -985,3 +985,10 @@ if FileManager.default.fileExists(atPath: localCodePath) {
     ),
   ]
 }
+
+#if os(macOS)
+  package.products.append(.executable(name: "VideoWorkspace", targets: ["VideoWorkspace"]))
+  package.targets.append(.executableTarget(
+    name: "VideoWorkspace", dependencies: ["DrawThingsCLILib", "ImageGenerator"],
+    path: "Apps/VideoWorkspace"))
+#endif
