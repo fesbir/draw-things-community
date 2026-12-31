@@ -222,6 +222,22 @@ extension Workspace {
       scale:{ session.zoom = min(6,max(0.1,session.zoom*$0)) },
       fit:{ resetZoom($0) },copy:copyLocation,paste:pasteLocation))
     .modifier(PhotoSelection(presented:$pickingPhoto) { importData($0,as:photoDestination) })
+    .task(id:flow.clipFiles()) {
+      let sources = flow.clipFiles()
+      var cache = strokeClips.filter { sources.contains($0.key) || $0.key == brushRegion?.file }
+      for url in sources where cache[url] == nil {
+        let image = await Task.detached(priority:.userInitiated) { () -> CGImage? in
+          guard (try? ProjectArchive.check(url)) != nil else { return nil }
+          return try? rasterMask(url)
+        }.value
+        guard !Task.isCancelled else { return }
+        if let image { cache[url] = image }
+        else { session.status = "Falta una selección de dibujo. Revisa las referencias del proyecto." }
+      }
+      if !Task.isCancelled { strokeClips = cache }
+    }
+    .onChange(of:session.canvasEpoch) { _ in endSelection() }
+    .onChange(of:flow.imageSize) { _ in endSelection() }
     .task(id:flow.maskImage) {
       maskPreview = nil
       if let url = flow.maskImage {

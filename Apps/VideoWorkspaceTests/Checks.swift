@@ -640,6 +640,56 @@ import Metal
     precondition(!backgroundRegion.hasVisiblePixels && backgroundRegion.count == 2)
     let selectionFile = dir.appendingPathComponent("selected.png")
     try top.png(asMask:true).write(to:selectionFile)
+    do {
+      var drawing = flow
+      drawing.image = nil
+      drawing.layers = nil
+      drawing.maskImage = nil
+      drawing.imageSize = ImageSize(256,256)
+      let line = Workflow.Stroke(points:[CGPoint(x:0.5,y:0.05),CGPoint(x:0.5,y:0.95)],width:0.2,
+        red:0,green:1,blue:0,erase:false,mask:false,clip:selectionFile)
+      drawing.strokes = [line]
+      let clipped = NSBitmapImageRep(data:try composite(drawing))!
+      precondition(clipped.colorAt(x:128,y:64)!.greenComponent > 0.95)
+      precondition(clipped.colorAt(x:128,y:192)!.alphaComponent < 0.01)
+      var full = line
+      full.clip = nil
+      var rubber = line
+      rubber.erase = true
+      drawing.strokes = [full,rubber]
+      let erased = NSBitmapImageRep(data:try composite(drawing))!
+      precondition(erased.colorAt(x:128,y:64)!.alphaComponent < 0.01)
+      precondition(erased.colorAt(x:128,y:192)!.greenComponent > 0.95)
+      var masking = line
+      masking.mask = true
+      drawing.strokes = [full,rubber,masking]
+      let selectedMask = try canvasMask(drawing)!
+      precondition(selectedMask.bytes[64*256+128] == 2 && selectedMask.bytes[192*256+128] == 3)
+      var maskFull = full
+      maskFull.mask = true
+      var unmask = rubber
+      unmask.mask = true
+      drawing.strokes = [full,rubber,maskFull,unmask]
+      let remaining = try canvasMask(drawing)!
+      precondition(remaining.bytes[64*256+128] == 3 && remaining.bytes[192*256+128] == 2)
+      precondition(drawing.media.filter { $0 == selectionFile }.count == 1)
+      let projectURL = dir.appendingPathComponent("Selections.vwproject")
+      let entry = Revision(flow:drawing)
+      try ProjectArchive(active:entry.id,entries:[entry]).export(to:projectURL)
+      let manifest = try Data(contentsOf:projectURL.appendingPathComponent("Project.json"))
+      let encoded = try JSONDecoder().decode(ProjectArchive.self,from:manifest)
+      precondition(encoded.format == 2 && !String(decoding:manifest,as:UTF8.self).contains(dir.path))
+      let imported = try ProjectArchive.load(from:projectURL,models:dir,
+        store:RevisionStore(folder:dir.appendingPathComponent("SelectionStore"))).entries[0].flow
+      precondition(imported.clipFiles().count == 1 && !imported.media.contains(selectionFile))
+      let copied = try canvasMask(imported)!
+      precondition(copied.bytes == remaining.bytes)
+      let offline = drawing.relinked([selectionFile:dir.appendingPathComponent("missing-region.png")])
+      precondition((try? composite(offline)) == nil && (try? canvasMask(offline)) == nil)
+      let legacy = try JSONDecoder().decode(Workflow.Stroke.self,from:JSONEncoder().encode(full))
+      precondition(legacy.clip == nil)
+      print("Bounded brush, eraser, masking, unmasking, portable clips and missing selection rejection OK")
+    }
     var regionFlow = flow
     regionFlow.strokes = nil
     regionFlow.maskImage = selectionFile
@@ -789,6 +839,7 @@ import Metal
     let unpacked = try ProjectArchive.load(from:portable,models:dir,store:importedStore)
     let persisted = try importedStore.read()
     precondition(persisted.failed == 0 && persisted.entries.count == 3)
+    precondition(unpacked.format == 1)
     precondition(unpacked.active != left.id && unpacked.entries[1].id == unpacked.active)
     precondition(unpacked.entries[0].parent == unpacked.entries[2].id && unpacked.entries[1].parent == unpacked.entries[2].id)
     precondition(unpacked.entries[0].flow.frames == 362)

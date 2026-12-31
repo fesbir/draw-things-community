@@ -217,8 +217,10 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     if keepBranch { timelineHead = head }
   }
 
+  @Published var canvasEpoch = UUID()
   func restore(_ next: Workflow, result: URL? = nil, revision: UUID? = nil) {
     guard !running else { return }
+    canvasEpoch = UUID()
     currentRevision = revision ?? versions.first(where: { $0.flow == next })?.id
     timelineHead = currentRevision
     redoStrokes = []
@@ -239,6 +241,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
   func setImage(_ url: URL?) {
     guard !running else { return }
     if flow.hasReference && !record() { return }
+    canvasEpoch = UUID()
     flow.maskImage = nil
     flow.strokes = nil
     redoStrokes = []
@@ -442,6 +445,7 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     var inputs = [URL]()
     if request.usesCanvas {
       inputs += [request.image,request.maskImage].compactMap { $0 }
+      inputs += (request.strokes ?? []).compactMap(\.clip)
       inputs += (request.layers ?? []).filter(\.visible).map(\.url)
     }
     if request.hasActiveControls, let control = request.controlImage { inputs.append(control) }

@@ -5,7 +5,7 @@ extension Workflow {
   var media: [URL] {
     var seen = Set<URL>()
     let items = [image,video,audio,maskImage,controlImage].compactMap { $0 } + (layers ?? []).map(\.url)
-    return items.filter { seen.insert($0).inserted }
+    return (items + (strokes ?? []).compactMap(\.clip)).filter { seen.insert($0).inserted }
   }
 
   mutating func mapMedia(_ convert:(URL) throws -> URL) rethrows {
@@ -14,6 +14,10 @@ extension Workflow {
     audio = try audio.map(convert)
     maskImage = try maskImage.map(convert)
     controlImage = try controlImage.map(convert)
+    if var lines = strokes {
+      for i in lines.indices { lines[i].clip = try lines[i].clip.map(convert) }
+      strokes = lines
+    }
     if var items = layers {
       for i in items.indices { items[i].url = try convert(items[i].url) }
       layers = items
@@ -66,6 +70,8 @@ struct ProjectArchive: Codable {
       return local
     }
     var archive = self
+    // Older readers ignore unknown stroke fields, which would remove the clipping boundary.
+    archive.format = entries.contains { !$0.flow.clipFiles().isEmpty } ? 2 : 1
     for i in archive.entries.indices {
       archive.entries[i].flow.models = URL(string:"models")!
       try archive.entries[i].flow.mapMedia(portable)
@@ -87,7 +93,7 @@ struct ProjectArchive: Codable {
       bytes <= limit else { throw CocoaError(.fileReadTooLarge) }
     var archive = try JSONDecoder().decode(Self.self,from:Data(contentsOf:manifest))
     let ids = Set(archive.entries.map(\.id))
-    guard archive.format == 1, ids.contains(archive.active), ids.count == archive.entries.count,
+    guard (1...2).contains(archive.format), ids.contains(archive.active), ids.count == archive.entries.count,
       Set(archive.entries.map(\.flow.id)).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
     let project = UUID()
     let newIDs = Dictionary(uniqueKeysWithValues:ids.map { ($0,UUID()) })

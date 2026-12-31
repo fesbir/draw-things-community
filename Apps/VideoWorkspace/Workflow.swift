@@ -212,6 +212,8 @@ struct Workflow: Codable, Identifiable, Equatable {
     var blue: Double
     var erase: Bool
     var mask: Bool
+    // A selection is a shared, immutable grayscale asset, independent of the generation mask.
+    var clip: URL?
   }
   struct Layer: Identifiable, Codable, Equatable {
     var id = UUID()

@@ -44,6 +44,7 @@ extension Workspace {
         icon("wand.and.stars","Seleccionar por color") {
           if selectingColor { endSelection() }
           else {
+            finishRegion()
             brushOptions = false
             session.showingResult = false
             compact = false

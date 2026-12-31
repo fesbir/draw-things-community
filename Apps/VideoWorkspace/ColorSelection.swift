@@ -1,15 +1,46 @@
 import SwiftUI
 
+struct BrushRegion {
+  let image: CGImage
+  let count: Int
+  let png: Data
+  var file: URL?
+}
+
 extension Workspace {
-  func toggleBrush(_ mode: BrushMode) {
+  func constrainBrush(_ mode:BrushMode) {
+    guard let selection = colorSelection, let image = colorPreview, let png = selectionPNG,
+      selectedFlow == flow, !session.running else { return }
     endSelection()
+    brushRegion = BrushRegion(image:image,count:selection.count,png:png)
+    showRegion = true
+    brushOptions = true
+    brush = mode
+    compact = false
+  }
+
+  func finishRegion() {
+    draft = nil
+    brushRegion = nil
+  }
+
+  func toggleBrush(_ mode: BrushMode) {
+    if selectingColor && colorSelection != nil {
+      constrainBrush(mode)
+      return
+    }
+    if selectingColor && colorJob != nil { return }
+    if selectingColor { endSelection() }
     compact = false
     brushOptions = !brushOptions || brush != mode
     brush = brushOptions ? mode : .move
     if brushOptions { session.showingResult = false }
+    else { finishRegion() }
   }
 
   func endSelection() {
+    if brushRegion != nil { brushOptions = false; brush = .move }
+    finishRegion()
     colorJob?.cancel()
     colorJob = nil
     selectedFlow = nil
@@ -17,6 +48,7 @@ extension Workspace {
     colorPoint = nil
     colorSelection = nil
     colorPreview = nil
+    selectionPNG = nil
     selectionMessage = ""
   }
 
@@ -24,6 +56,7 @@ extension Workspace {
     colorJob?.cancel()
     colorSelection = nil
     colorPreview = nil
+    selectionPNG = nil
     colorPoint = point
     let snapshot = flow
     let limit = Int(tolerance)
@@ -36,13 +69,16 @@ extension Workspace {
       }
       let worker = Task.detached(priority:.userInitiated) {
         try Task.checkCancellation()
-        return try ColorSelection(png:composite(snapshot),point:point,tolerance:limit)
+        let result = try ColorSelection(png:composite(snapshot),point:point,tolerance:limit)
+        try Task.checkCancellation()
+        return (result,try result.png(asMask:true))
       }
       do {
-        let result = try await withTaskCancellationHandler(operation:{ try await worker.value },
+        let (result,png) = try await withTaskCancellationHandler(operation:{ try await worker.value },
           onCancel:{ worker.cancel() })
         guard !Task.isCancelled, selectingColor, flow == snapshot else { return }
         colorPreview = try result.image(asMask:true)
+        selectionPNG = png
         colorSelection = result
         selectionMessage = result.hasVisiblePixels ? "\(result.count.formatted()) píxeles" : "Zona transparente"
       } catch {
@@ -55,7 +91,7 @@ extension Workspace {
     guard let selection = colorSelection, selectedFlow == flow, !session.running,
       mask ? flow.mode == .still : selection.hasVisiblePixels else { return }
     do {
-      let bytes = try selection.png(asMask:mask)
+      let bytes = try (mask ? selectionPNG : nil) ?? selection.png(asMask:mask)
       let url = try saveReference(bytes,extension:"png")
       receiveImage(url,as:mask ? .mask : .layer)
       guard flow.maskImage == url || flow.layers?.last?.url == url else {
@@ -76,7 +112,10 @@ extension Workspace {
       }
       Color.clear.contentShape(Rectangle()).onTapGesture(coordinateSpace:.local) { point in
         selectRegion(CGPoint(x:point.x/size.width,y:point.y/size.height))
-      }
+      }.accessibilityElement()
+        .accessibilityLabel("Seleccionar color en el centro del lienzo")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { selectRegion(CGPoint(x:0.5,y:0.5)) }
     }.frame(width:size.width,height:size.height)
   }
 
@@ -94,6 +133,14 @@ extension Workspace {
       }
       Text(selectionMessage.isEmpty ? "Pulsa una zona de color en la imagen." : selectionMessage)
         .lineLimit(2).foregroundStyle(.secondary)
+      if colorSelection != nil {
+        HStack {
+          Button { constrainBrush(.paint) } label: { Label("Pincel",systemImage:"paintbrush") }
+          Button { constrainBrush(.erase) } label: { Label("Borrador",systemImage:"eraser") }
+          Spacer()
+          Text("Solo en la selección").foregroundStyle(.secondary)
+        }.controlSize(.small)
+      }
       HStack {
         Button("Cancelar") { endSelection() }
         Spacer()

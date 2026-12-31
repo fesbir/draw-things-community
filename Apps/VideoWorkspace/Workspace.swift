@@ -84,6 +84,10 @@ struct Workspace: View {
   @ViewState var selectingColor = false
   @ViewState var tolerance = 24.0
   @ViewState var colorSelection: ColorSelection?
+  @ViewState var selectionPNG: Data?
+  @ViewState var brushRegion: BrushRegion?
+  @ViewState var strokeClips: [URL:CGImage] = [:]
+  @ViewState var showRegion = true
   @ViewState var colorPreview: CGImage?
   @ViewState var colorJob: Task<Void,Never>?
   @ViewState var colorPoint: CGPoint?

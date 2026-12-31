@@ -255,3 +255,9 @@ En la ventana del lienzo, ⌘− reduce, ⌘+ amplía y ⌘0 vuelve al encuadre 
 ### Editor de prompts
 
 El tirador superior ajusta la altura total. El divisor interior permite dedicar más espacio a una descripción. Un doble clic en cada tirador restaura su ajuste inicial. Las flechas y el deslizador recuperan las dos descripciones juntas. Desplaza la barra inferior horizontalmente para acceder a todos los controles. El menú de opciones también incluye abrir y pegar imágenes.
+
+### Dibujo limitado a una selección
+
+En Herramientas de lienzo, activa la varita y pulsa la región que quieras seleccionar. Ajusta Tolerancia y elige Pincel o Borrador. El ojo junto al recuento de píxeles oculta el resaltado sin liberar el trazo. Deseleccionar permite volver a pintar libremente. Los trazos anteriores conservan su propio recorte, también al exportar el proyecto. En modo de imagen puedes usar la misma región con las herramientas de pintura y borrado de máscara.
+
+Los proyectos portátiles con recortes requieren un lector de formato 2, disponible desde la versión 0.41. Sin recortes se sigue exportando el formato 1.

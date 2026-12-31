@@ -31,14 +31,31 @@ func composite(_ flow: Workflow) throws -> Data {
     cg.translateBy(x: 0, y: size.height)
     cg.scaleBy(x: 1, y: -1)
     cg.setAlpha(flow[.paint].opacity)
-    paint(flow.strokes ?? [], size: size, mask: false, in: cg)
+    paint(flow.strokes ?? [], size:size, mask:false, clips:try flow.loadClips(mask:false), in:cg)
   }
   guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
   return data
 }
 
+extension Workflow {
+  func clipFiles(mask:Bool? = nil) -> Set<URL> {
+    Set((strokes ?? []).compactMap { line in
+      mask == nil || mask == line.mask ? line.clip : nil
+    })
+  }
+
+  func loadClips(mask:Bool) throws -> [URL:CGImage] {
+    var result = [URL:CGImage]()
+    for url in clipFiles(mask:mask) {
+      try ProjectArchive.check(url)
+      result[url] = try rasterMask(url)
+    }
+    return result
+  }
+}
+
 // Keep erasing local to the paint plane, independent of the underlying photo.
-func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, raster: CGImage? = nil, in cg: CGContext) {
+func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, raster: CGImage? = nil, clips:[URL:CGImage] = [:], in cg: CGContext) {
   cg.saveGState()
   defer { cg.restoreGState() }
   cg.beginTransparencyLayer(auxiliaryInfo: nil)
@@ -56,6 +73,18 @@ func paint(_ strokes: [Workflow.Stroke], size: CGSize, mask: Bool, raster: CGIma
   cg.setLineJoin(.round)
   for stroke in strokes where stroke.mask == mask {
     guard let first = stroke.points.first else { continue }
+    cg.saveGState()
+    defer { cg.restoreGState() }
+    if let url = stroke.clip {
+      // A pending or missing mask must never turn a clipped mark into a full stroke.
+      guard let image = clips[url] else { continue }
+      cg.interpolationQuality = .none
+      cg.translateBy(x:0,y:size.height)
+      cg.scaleBy(x:1,y:-1)
+      cg.clip(to:CGRect(origin:.zero,size:size),mask:image)
+      cg.translateBy(x:0,y:size.height)
+      cg.scaleBy(x:1,y:-1)
+    }
     let width = stroke.width * size.width
     let start = CGPoint(x: first.x * size.width, y: first.y * size.height)
     cg.setBlendMode(stroke.erase ? .clear : .normal)
@@ -85,7 +114,7 @@ func canvasMask(_ flow: Workflow) throws -> (width: Int, height: Int, bytes: [UI
   cg.fill(CGRect(x: 0, y: 0, width: w, height: h))
   cg.translateBy(x: 0, y: CGFloat(h))
   cg.scaleBy(x: 1, y: -1)
-  paint(flow.strokes ?? [], size: CGSize(width:w,height:h), mask:true, raster:try flow.maskImage.map(rasterMask), in:cg)
+  paint(flow.strokes ?? [], size: CGSize(width:w,height:h), mask:true, raster:try flow.maskImage.map(rasterMask), clips:try flow.loadClips(mask:true), in:cg)
   cg.flush()
   // LocalImageGenerator uses 3 for protected pixels and 2 for the denoising region.
   let pixels = data.assumingMemoryBound(to: UInt8.self)
