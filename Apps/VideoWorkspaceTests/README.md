@@ -220,3 +220,9 @@ Durante el entrenamiento, la fila de estado inferior permite solicitar la cancel
 La prueba sintética no inicia entrenamiento ni requiere modelos.
 
     python3 Apps/VideoWorkspaceTests/TrainingChecks.py "Video Workspace.app/Contents/MacOS/VideoWorkspace"
+
+## Resultados en el historial
+
+Las copias locales de un proyecto o versión comparten el archivo de resultado. Para trasladar una copia con sus medios, exporta el proyecto. Si mueves un resultado, abre el menú de la versión y elige «Localizar resultado…». También aparece en Proyectos cuando la versión está activa. Selecciona el PNG o MP4 correspondiente. Se actualiza solo la ruta de esa versión. Las otras versiones que apuntaban al mismo archivo conservan sus rutas.
+
+La variable opcional `WORKSPACE_TEST_EXISTING_MOVIE` permite comprobar la revinculación de un MP4 existente en memoria con el ejecutable de pruebas. La prueba solo lee el archivo.

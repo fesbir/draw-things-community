@@ -1,4 +1,7 @@
 import Foundation
+import AVFoundation
+import ImageIO
+import UniformTypeIdentifiers
 
 struct Revision: Identifiable, Codable {
   var id = UUID()
@@ -8,6 +11,38 @@ struct Revision: Identifiable, Codable {
   var parent: UUID?
   var action: String?
   var initial: Bool?
+  var isGeneration: Bool { output != nil && action != "Renombrado" && action != "Duplicado" }
+
+  func duplicate(named name: String) -> Revision {
+    var copy = flow
+    copy.id = UUID()
+    copy.name = name
+    return Revision(flow:copy,output:output,action:"Duplicado")
+  }
+
+  func locatingResult(at url:URL) async throws -> Revision {
+    guard let output, url.isFileURL, url.pathExtension.lowercased() == output.pathExtension.lowercased()
+    else { throw CocoaError(.fileReadCorruptFile) }
+    try ProjectArchive.check(url)
+    switch url.pathExtension.lowercased() {
+    case "png":
+      guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
+        CGImageSourceGetType(source) as String? == UTType.png.identifier,
+        CGImageSourceCreateThumbnailAtIndex(source,0,[
+          kCGImageSourceCreateThumbnailFromImageAlways:true,
+          kCGImageSourceThumbnailMaxPixelSize:128] as CFDictionary) != nil
+      else { throw CocoaError(.fileReadCorruptFile) }
+    case "mp4":
+      let asset = AVURLAsset(url:url)
+      guard try await asset.load(.isPlayable), try await !asset.loadTracks(withMediaType:.video).isEmpty
+      else { throw CocoaError(.fileReadCorruptFile) }
+    default: throw CocoaError(.fileReadUnknown)
+    }
+    var repaired = self
+    repaired.output = url
+    return repaired
+  }
+
   var title: String { action ?? (output == nil ? "Configuración" : "Generación") }
 }
 
@@ -65,7 +100,7 @@ struct ProjectHistory {
     switch filter {
     case .edits: return entries
     case .recent: return ancestry(of:entries.first?.id)
-    case .generated: return entries.filter { $0.output != nil && $0.action != "Renombrado" }
+    case .generated: return entries.filter(\.isGeneration)
     }
   }
 
@@ -80,7 +115,7 @@ struct ProjectHistory {
 
   func rows(_ filter: Int) -> [HistoryRow] {
     if filter != 1 {
-      return entries.filter { filter == 0 || $0.output != nil }
+      return entries.filter { filter == 0 || $0.isGeneration }
         .map { HistoryRow(revision:$0,depth:0,fork:false) }
     }
     let ids = Set(entries.map(\.id))
@@ -104,7 +139,8 @@ struct ProjectHistory {
   func snapshot(_ flow: Workflow, after current: UUID?, output: URL?, action: String) -> Revision? {
     let parent = entries.first { $0.id == current }
     if output == nil, parent?.flow == flow { return nil }
-    return Revision(flow:flow,output:output,parent:parent?.id,action:action)
+    let result = action == "Renombrado" ? parent?.output : output
+    return Revision(flow:flow,output:result,parent:parent?.id,action:action)
   }
 }
 

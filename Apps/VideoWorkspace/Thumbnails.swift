@@ -1,18 +1,20 @@
 import SwiftUI
 import AVFoundation
 import ImageIO
+import UniformTypeIdentifiers
 
 private actor ThumbnailRenderer {
   static let shared = ThumbnailRenderer()
-  private let cache = NSCache<NSUUID, NSImage>()
+  private let cache = NSCache<NSString, NSImage>()
 
   func image(_ version: Revision) async -> NSImage? {
-    if let cached = cache.object(forKey:version.id as NSUUID) { return cached }
+    let key = (version.id.uuidString + (version.output?.absoluteString ?? "")) as NSString
+    if let cached = cache.object(forKey:key) { return cached }
     guard !Task.isCancelled else { return nil }
     let image: NSImage?
     if let output = version.output {
       let frame: CGImage?
-      if output.pathExtension == "mp4" {
+      if output.pathExtension.lowercased() == "mp4" {
         let generator = AVAssetImageGenerator(asset:AVURLAsset(url:output))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width:180,height:180)
@@ -33,7 +35,7 @@ private actor ThumbnailRenderer {
     } else { image = nil }
     if let image {
       cache.countLimit = 128
-      cache.setObject(image,forKey:version.id as NSUUID)
+      cache.setObject(image,forKey:key)
     }
     return image
   }
@@ -49,11 +51,11 @@ struct RevisionThumbnail: View {
       if let thumbnail {
         Image(nsImage:thumbnail).resizable().scaledToFit()
       } else {
-        Image(systemName:large || entry.flow.hasReference || entry.output != nil ? "photo" : "square.dashed")
+        Image(systemName:large || entry.flow.hasReference || entry.output != nil ? "photo" : "square.grid.2x2")
           .font(.system(size:large ? 30 : 15)).symbolVariant(.none).foregroundStyle(.gray)
       }
     }.clipShape(RoundedRectangle(cornerRadius:5))
-      .task(id:entry.id) {
+      .task(id:entry.id.uuidString + (entry.output?.absoluteString ?? "")) {
         thumbnail = nil
         let result = await ThumbnailRenderer.shared.image(entry)
         if !Task.isCancelled { thumbnail = result }
@@ -85,16 +87,28 @@ extension Workspace {
       .contextMenu { revisionActions(entry) }
   }
 
+  func locateResult(_ entry:Revision) {
+    guard let old = entry.output,
+      let url = choose("Localizar " + old.lastPathComponent,
+        old.pathExtension.lowercased() == "mp4" ? [.mpeg4Movie] : [.png]) else { return }
+    Task { await session.locateResult(entry,at:url) }
+  }
+
   @ViewBuilder func revisionActions(_ entry:Revision) -> some View {
     Button("Abrir versión") { session.open(entry) }
     Button("Crear proyecto desde esta versión") {
-      duplicateProject(entry.flow,name:entry.flow.name + " · copia",asFlow:false)
+      if session.duplicate(entry,named:entry.flow.name + " · copia") { resetZoom(0) }
     }
     Button("Exportar esta versión…") {
       exportProject(entry.flow,history:false,revision:entry)
     }.disabled(session.transferring)
     if let url = entry.output {
-      Button("Mostrar resultado en Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+      if FileManager.default.isReadableFile(atPath:url.path) {
+        Button("Mostrar resultado en Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+      } else {
+        Button("Localizar resultado…") { locateResult(entry) }
+          .disabled(session.running || session.transferring)
+      }
     }
   }
 }

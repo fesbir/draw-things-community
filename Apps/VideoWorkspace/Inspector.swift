@@ -76,10 +76,7 @@ extension Workspace {
   }
 
   func switchProject(_ item: Workflow) {
-    if session.running { return }
-    if session.currentRevision != nil || flow.media.count > 0 || !flow.prompt.isEmpty || !flow.negative.isEmpty || flow.hasReference || session.saved.contains(where: { $0.id == flow.id }) {
-      guard session.record() else { return }
-    }
+    guard session.preserveChanges() else { return }
     session.restore(item)
     resetZoom(0)
   }

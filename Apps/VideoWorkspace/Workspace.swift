@@ -12,7 +12,10 @@ struct VideoWorkspace: App {
       Workspace(session: session)
         .preferredColorScheme(.light)
         .frame(minWidth: 760, minHeight: 580)
-        .onDisappear { session.stopService(); if session.trainingWorker != nil { session.stop() } }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in
+          session.preserveChanges()
+        }
+        .onDisappear { session.preserveChanges(); session.stopService(); if session.trainingWorker != nil { session.stop() } }
         .onAppear {
           NSApp.setActivationPolicy(.regular)
           NSApp.activate(ignoringOtherApps: true)

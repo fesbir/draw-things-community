@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.33 | Diferencias pendientes |
+| Área | Video Workspace 0.34 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula de 24 pt, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Navegación | Proyectos, Configuraciones, Scripts, PEFT, Flujos y Modelos | Faltan cuenta y parte de los servicios de red |
@@ -20,7 +20,7 @@ Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. 
 | Zoom | Ajustes por ancho, relleno y área, ocho incrementos finos, niveles del 50 al 400 % y copiar y pegar ubicación dentro de Video Workspace | No se ha verificado la interoperabilidad del portapapeles con Draw Things |
 | Herramientas | Referencias, capas, métricas, miniaturas, árbol, filtro de resultados, galería de tres columnas y deslizador por rama. Editor de altura ajustable con descripciones positiva y negativa simultáneas, historial de texto, buscador de estilos en cuadrícula y lista, plantillas locales | Estilos propios. Faltan las categorías completas del original y verificar miniaturas de resultados de generación |
 | Análisis local | Intérpretes Qwen 3.5 4B, BLIP2, Moondream 1 y dos variantes de Moondream 2, edición de la respuesta y cálculo manual con CLIP ViT-L/14, confirmación de descarga y comprobación SHA-256 | Falta validar los resultados con pesos reales y contrastar la escala numérica |
-| Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Faltan red local, cola persistente y recuperación de resultados movidos |
+| Persistencia | Lista local, galería, papelera recuperable, flujos, versiones comprimidas, revinculación de referencias y carpetas .vwproject con medios y ramas de historial | Sin compatibilidad demostrada con el formato de Draw Things. Lotes secuenciales con semillas configurables sin validar con inferencia. Faltan red local y cola persistente. Se puede localizar un resultado movido por versión |
 | API local | gRPC con TLS, HTTP con opciones, txt2img e img2img, clave por sesión y cierre desde la barra | Inferencia con cliente externo sin verificar. HTTP admite una sola imagen, sin lotes, máscaras ni adaptadores |
 | Rendimiento | Monitor en vivo, comparación local de registros, GPU global, Metal, memoria unificada total, no libre y comprimida, huella, RSS, swap, presión, intervalos por paso y exportación CSV | Falta medir el impacto de los mosaicos y contrastar las etapas con inferencia real |
 | Multimedia | Imagen y voz, movimiento, pista de salida y modo conjunto experimental | Pendientes sincronía, calidad y rendimiento de inferencia |
@@ -182,3 +182,11 @@ Se revisó el renderizado fuera de pantalla de la barra y las tarjetas. La secci
 ## Ventanas de la versión 0.33
 
 Se verificó la disposición con vistas nativas aisladas en 760 × 580, 986 × 680, 987 × 680, 1024 × 768 y 1440 × 900. El cambio de tamaño conserva las decisiones de cierre manual. El botón lateral recupera la herramienta seleccionada. La comparación con la captura de referencia de 1024 × 768 permitió ajustar la barra de proyecto, las tarjetas, los títulos y los márgenes. Queda pendiente comparar las ventanas compactas con la aplicación original desbloqueada.
+
+## Proyectos y recuperación de resultados · 0.34
+
+Al salir de un proyecto se conservan también los cambios de configuración sin imágenes ni texto. El lienzo inicial sin cambios sigue siendo temporal. La ventana intenta guardar al cerrarse y al finalizar la aplicación si no hay una tarea en ejecución. No se ha validado el cierre con macOS ni la recuperación ante un cierre forzado.
+
+Duplicar una versión crea un proyecto independiente que comparte la ruta al resultado. Renombrar y duplicar no añaden generaciones al contador. Si falta el resultado se ofrece localizarlo desde su versión o desde Proyectos. Se actualiza solo esa versión y se conserva su identificador, fecha y rama. La comprobación del formato no garantiza que el archivo elegido sea idéntico al original.
+
+Una sesión aislada verificó el estado inicial, la reapertura tras cambios de semilla, pasos y ancho, la duplicación con resultado, el rechazo de datos dañados y la recuperación de un PNG reubicado. Se usó una imagen del panel como archivo de prueba. AVFoundation validó en memoria la revinculación de un MP4 reproducible existente y rechazó un PNG con extensión MP4. Falta comprobar la reproducción tras el cambio desde la interfaz y contrastar el comportamiento con la aplicación original.

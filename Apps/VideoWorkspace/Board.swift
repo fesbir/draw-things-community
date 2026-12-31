@@ -225,8 +225,8 @@ extension Workspace {
     }
     .onChange(of: session.output) { url in
       session.player?.pause()
-      session.resultImage = url.flatMap { $0.pathExtension == "png" ? NSImage(contentsOf: $0) : nil }
-      session.player = url.flatMap { $0.pathExtension == "mp4" ? AVPlayer(url: $0) : nil }
+      session.resultImage = url.flatMap { $0.pathExtension.lowercased() == "png" ? NSImage(contentsOf: $0) : nil }
+      session.player = url.flatMap { $0.pathExtension.lowercased() == "mp4" ? AVPlayer(url: $0) : nil }
       session.showingResult = url != nil
     }
     .onChange(of: session.showingResult) { show in if !show { session.player?.pause() } }

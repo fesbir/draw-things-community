@@ -159,13 +159,49 @@ private func replaceSound(_ clip: URL, with sound: URL, in folder: URL) async th
     }
   }
 
+  // A new, untouched canvas is transient. A settings-only edit is a real revision.
+  @discardableResult func preserveChanges() -> Bool {
+    guard !running else { return false }
+    if let initialRevision, initialRevision.flow == flow { return true }
+    if let currentRevision, versions.first(where:{ $0.id == currentRevision })?.flow == flow {
+      return true
+    }
+    return record()
+  }
+
+  func duplicate(_ source:Revision,named name:String) -> Bool {
+    guard preserveChanges() else { return false }
+    let copy = source.duplicate(named:name)
+    do { try RevisionStore.local.write(copy) }
+    catch { status = "No se pudo duplicar el proyecto. " + error.localizedDescription; return false }
+    versions.insert(copy,at:0)
+    restore(copy.flow,result:copy.output,revision:copy.id)
+    return true
+  }
+
+  func locateResult(_ revision:Revision,at url:URL) async {
+    guard !running, !transferring, revision.output != nil else { return }
+    transferring = true
+    defer { transferring = false }
+    do {
+      let repaired = try await revision.locatingResult(at:url)
+      guard !running, let index = versions.firstIndex(where:{ $0.id == revision.id }),
+        versions[index].output == revision.output else { return }
+      try RevisionStore.local.write(repaired)
+      versions[index] = repaired
+      if currentRevision == revision.id {
+        output = url
+        folder = url.deletingLastPathComponent()
+        showingResult = true
+      }
+      status = "Resultado localizado"
+    } catch { status = "No se pudo localizar el resultado. " + error.localizedDescription }
+  }
+
   func open(_ revision: Revision, scrubbing: Bool = false) {
     guard !running else { return }
     if revision.id == displayedRevision && flow == revision.flow && revision.output == nil { return }
-    if flow.hasReference || !flow.media.isEmpty || !flow.prompt.isEmpty || !flow.negative.isEmpty || currentRevision != nil ||
-        (revision.flow.id == flow.id && flow != initialRevision?.flow) {
-      guard record() else { return }
-    }
+    guard preserveChanges() else { return }
     let head = timelineHead
     let keepBranch = revision.flow.id == flow.id &&
       (scrubbing || branch.contains(where:{ $0.id == revision.id }))

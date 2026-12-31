@@ -15,13 +15,18 @@ extension Workspace {
   }
 
   func duplicateProject(_ item:Workflow,name:String,asFlow:Bool) {
+    if !asFlow {
+      let result = item.id == flow.id
+        ? (session.showingResult ? session.output : session.history.entries.first(where:{ $0.id == session.currentRevision && $0.flow == item })?.output)
+        : session.recentProjects.first(where:{ $0.flow.id == item.id })?.output
+      if session.duplicate(Revision(flow:item,output:result),named:name) { resetZoom(0) }
+      return
+    }
     var copy = item
     copy.id = UUID()
     copy.name = name
     switchProject(copy)
-    guard flow.id == copy.id else { return }
-    if asFlow { session.save() }
-    else { session.record(action:"Duplicado") }
+    if flow.id == copy.id { session.save() }
   }
 
   func editName(_ item:Workflow,asCopy:Bool = false) {
@@ -70,9 +75,7 @@ extension Workspace {
 
   func importProject() {
     guard let directory = choose("Seleccionar carpeta .vwproject",[],directory:true) else { return }
-    if flow.hasReference || !flow.media.isEmpty || !flow.prompt.isEmpty || !flow.negative.isEmpty || session.currentRevision != nil {
-      guard session.record() else { return }
-    }
+    guard session.preserveChanges() else { return }
     let models = flow.models
     session.transferring = true
     Task { @MainActor in
@@ -132,6 +135,14 @@ extension Workspace {
               .accessibilityLabel("Opciones de " + item.name)
           }.padding(.horizontal,9).background(current ? Color.black.opacity(0.045) : .clear,in:RoundedRectangle(cornerRadius:5))
             .contextMenu { projectActions(item) }
+        }
+      }
+      if let entry = session.versions.first(where:{ $0.id == session.currentRevision }),
+        let url = entry.output, !FileManager.default.isReadableFile(atPath:url.path) {
+        Card("Resultado ausente","Selecciona el archivo original para volver a enlazarlo a esta versión.") {
+          Button { locateResult(entry) } label: {
+            Label("Localizar " + url.lastPathComponent,systemImage:"folder.badge.questionmark").lineLimit(1)
+          }.buttonStyle(.plain).well().help(url.path)
         }
       }
       if !missing.isEmpty {

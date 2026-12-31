@@ -3,7 +3,7 @@ import Foundation
 import Metal
 
 @main struct Checks {
-  static func main() throws {
+  static func main() async throws {
     var layout = PanelLayout()
     for width in [1024,987,986,760,987,1440] {
       layout.width = CGFloat(width)
@@ -573,6 +573,43 @@ import Metal
     precondition(gallery.gallery(.generated).map(\.id) == [right.id])
     precondition(gallery.timeline(current:root.id,head:left.id).map(\.id) == [root.id,left.id])
     precondition(gallery.timeline(current:right.id,head:left.id).map(\.id) == [root.id,right.id])
+    let duplicate = right.duplicate(named:"Copia")
+    precondition(duplicate.id != right.id && duplicate.flow.id != right.flow.id)
+    precondition(duplicate.flow.name == "Copia" && duplicate.output == output && duplicate.parent == nil)
+    precondition(!duplicate.isGeneration && right.isGeneration)
+    let missing = Revision(flow:flow,output:dir.appendingPathComponent("missing.png"),parent:root.id)
+    let relocatedPNG = dir.appendingPathComponent("relocatedPNG.PNG")
+    try png.write(to:relocatedPNG)
+    let repaired = try await missing.locatingResult(at:relocatedPNG)
+    precondition(repaired.output == relocatedPNG && repaired.id == missing.id && repaired.parent == root.id)
+    precondition(repaired.flow == flow && repaired.date == missing.date)
+    try Data([1,2,3]).write(to:relocatedPNG)
+    for invalid in [missing,right,root] {
+      do {
+        _ = try await invalid.locatingResult(at:relocatedPNG)
+        preconditionFailure("Invalid result accepted")
+      } catch {}
+    }
+    let badMovie = dir.appendingPathComponent("invalid.mp4")
+    try png.write(to:badMovie)
+    do {
+      _ = try await right.locatingResult(at:badMovie)
+      preconditionFailure("Image accepted as movie")
+    } catch {}
+    print("Relinked PNG, preserved branch metadata, rejected corrupt or mismatched media")
+    if let path = ProcessInfo.processInfo.environment["WORKSPACE_TEST_EXISTING_MOVIE"], !path.isEmpty {
+      let existing = URL(fileURLWithPath:path)
+      let linked = try await right.locatingResult(at:existing)
+      precondition(linked.output == existing && linked.id == right.id && linked.parent == right.parent)
+      print("Existing MP4 passed AVFoundation validation without modifying the source")
+    }
+    var renamed = right.flow
+    renamed.name = "Nuevo nombre"
+    let rename = gallery.snapshot(renamed,after:right.id,output:nil,action:"Renombrado")!
+    precondition(rename.output == right.output && !rename.isGeneration)
+    let renamedHistory = ProjectHistory([rename,right,left,root],project:flow.id)
+    precondition(renamedHistory.gallery(.generated).map(\.id) == [right.id])
+    precondition(renamedHistory.rows(2).map(\.id) == [right.id])
     initial.parent = left.id
     let cycle = ProjectHistory([initial,left],project:flow.id)
     precondition(cycle.ancestry(of:left.id).count == 2)
