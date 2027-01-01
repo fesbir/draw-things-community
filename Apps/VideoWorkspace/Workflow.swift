@@ -11,7 +11,7 @@ struct Checkpoint: Codable, Identifiable, Hashable {
   var id: String { file }
   var modes: [Workflow.Mode] {
     switch kind {
-    case "ref2va": return [.voice, .motion, .joint, .animate]
+    case "ref2va": return [.voice, .motion, .joint, .animate, .textVideo]
     case "avatar": return [.voice]
     case "video":
       guard textVideo == true else { return [.animate] }
@@ -108,6 +108,10 @@ struct Workflow: Codable, Identifiable, Equatable {
     }
   }
   var repetitions: Int?
+  var optimizeH3Memory: Bool?
+  var h3MemoryEnabled: Bool {
+    (checkpoint.kind == "ref2va" || checkpoint.miniMaxVideo == true) && optimizeH3Memory != false
+  }
   var turbo = true
   var soundtrack = true
   // Optional additions keep previously saved workflows decodable.
@@ -460,7 +464,7 @@ struct Workflow: Codable, Identifiable, Equatable {
       files += adapterWeights(control:control).keys.map { models.appendingPathComponent($0) }
     }
     if !config.isEmpty {
-      let json = try JSONSerialization.data(withJSONObject: config)
+      let json = try JSONSerialization.data(withJSONObject: config, options: [.sortedKeys])
       args += ["--config-json", String(decoding: json, as: UTF8.self)]
     }
     for url in files where !url.isFileURL || !FileManager.default.isReadableFile(atPath: url.path) {

@@ -6,7 +6,7 @@ La interfaz se implementa con SwiftUI. Referencias de comportamiento en la [guí
 
 Se inspeccionaron la ventana y sus controles de accesibilidad con Computer Use. La aplicación de referencia tenía el modelo desactivado. Las opciones dependientes del modelo se contrastaron con el código del motor. No se ejecutó una inferencia en esta revisión.
 
-| Área | Video Workspace 0.76 | Diferencias pendientes |
+| Área | Video Workspace 0.77 | Diferencias pendientes |
 | --- | --- | --- |
 | Distribución | Barra de 78 pt, inspector de 292 pt, herramientas de 236 pt, cuadrícula alineada al área de generación, panel inferior flotante y paneles plegables | Por debajo de 987 pt se prioriza el último panel solicitado y al ampliar se recuperan los paneles abiertos. Falta probar varias pantallas y comparar la transición en vivo |
 | Tablero de referencias | Referencias ponderadas, selección de archivos, Fotos, pegar, soltar, ordenar y desactivar. Entrada local shuffle y lectura SQLite | Falta comparar el panel con un proyecto real y comprobar el efecto de cada familia |
@@ -562,3 +562,16 @@ Proyectos muestra el número de clips, cuadros y pistas de audio. El intercambio
 La pista de salida se guarda como un tensor de audio mono o estéreo. El espacio video_workspace_audio_rate del diccionario Dflat registra la frecuencia en Hz. Al abrir bases sin este dato se mantiene la estimación anterior. La prueba recupera exactamente 16.000 muestras estéreo por canal a 32 kHz con dos cuadros a 24.000/1.001 fps. Comprueba también un grupo sin audio y el rechazo de índices repetidos, recuentos, frecuencias y pistas incompatibles. Los resultados PNG se cargan aunque la sesión se restaure antes de montar el lienzo.
 
 Se utilizaron imágenes sintéticas y pulsos de prueba sin generar vídeo. La lectura por Draw Things sigue pendiente de verificación.
+
+## Memoria local de MiniMax H3 · 0.77
+
+El generador de una toma prepara los vocabularios a demanda y desactiva la caché de pesos de su espacio temporal. Libera temporales del grafo tras codificar el texto y antes de decodificar. La opción se guarda en cada flujo. El motor confirma la versión H3 antes de aplicar los cambios.
+
+Pruebas sintéticas en macOS con dos procesos por modo y por caso, en orden activado, desactivado, desactivado, activado. Sin cargar pesos ni generar contenido. La preparación incluye construir el generador y acceder al tokenizador Qwen3 de H3. Metal se mide como incremento de currentAllocatedSize respecto al inicio del ensayo.
+
+| Temporal FP16 | Preparación base / optimizada | RSS máximo medio base / optimizado | Metal retenido base / optimizado |
+| --- | --- | --- | --- |
+| Tensor independiente | 5,79 / 0,48 s | 781 / 374 MB | 2,51 / 2,51 MB |
+| Suma del grafo | 6,20 / 0,53 s | 786 / 378 MB | 271,01 / 2,57 MB |
+
+La suma de un tensor de 16384 × 8192 consigo mismo dejó 256 MiB menos retenidos tras la etapa. La asignación durante la operación fue igual en ambos modos. Se verificaron los 1 048 576 elementos de un tensor independiente de 1024 × 1024 conservado por el llamador. Los argumentos de inferencia coinciden con la opción activada y desactivada. Queda pendiente medir el muestreo y comparar la calidad de salida con pesos reales.

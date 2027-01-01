@@ -64,9 +64,25 @@ public struct LocalImageGenerator: ImageGenerator {
   public var tokenizerGemma3: SentencePieceTokenizer { tokenizerGemma3Factory() }
   let queue: DispatchQueue
   private let weightsCache: WeightsCache
+  private let optimizeH3Memory: Bool
+
+  // Only drain temporaries between stages. Live conditioning tensors remain owned
+  // by the caller. Never vacuum process-wide pipelines or collect inside a step.
+  private func encodePrompt<T>(
+    _ result: @autoclosure () -> T, version: ModelVersion, graph: DynamicGraph
+  ) -> T {
+    #if os(macOS)
+      if optimizeH3Memory && version == .minimaxH3 {
+        let encoded = autoreleasepool(invoking: result)
+        graph.garbageCollect()
+        return encoded
+      }
+    #endif
+    return result()
+  }
   public init(
     queue: DispatchQueue, configurations: FetchedResult<GenerationConfiguration>,
-    workspace: Workspace,
+    workspace: Workspace, optimizeH3Memory: Bool = false,
     tokenizerV1: @autoclosure @escaping () -> TextualInversionAttentionCLIPTokenizer,
     tokenizerV2: @autoclosure @escaping () -> TextualInversionAttentionCLIPTokenizer,
     tokenizerXL: @autoclosure @escaping () -> TextualInversionAttentionCLIPTokenizer,
@@ -84,6 +100,7 @@ public struct LocalImageGenerator: ImageGenerator {
     tokenizerGemma3: @autoclosure @escaping () -> SentencePieceTokenizer
   ) {
     self.queue = queue
+    self.optimizeH3Memory = optimizeH3Memory
     tokenizerV1Factory = tokenizerV1
     tokenizerV2Factory = tokenizerV2
     tokenizerXLFactory = tokenizerXL
@@ -100,7 +117,7 @@ public struct LocalImageGenerator: ImageGenerator {
     tokenizerMistral3Factory = tokenizerMistral3
     tokenizerGemma3Factory = tokenizerGemma3
     weightsCache = WeightsCache(
-      maxTotalCacheSize: DeviceCapability.maxTotalWeightsCacheSize,
+      maxTotalCacheSize: optimizeH3Memory ? 0 : DeviceCapability.maxTotalWeightsCacheSize,
       memorySubsystem: DeviceCapability.isUMA ? .UMA : .dGPU)
     modelPreloader = ModelPreloader(
       queue: queue, weightsCache: weightsCache, configurations: configurations, workspace: workspace
@@ -4686,7 +4703,7 @@ extension LocalImageGenerator {
       } else {
         textImages = image.map { [$0] } ?? []
       }
-      let textEncodings = modelPreloader.consumeTextModels(
+      let textEncodings = encodePrompt(modelPreloader.consumeTextModels(
         textEncoder.encode(
           tokenLengthUncond: &tokenLengthUncond, tokenLengthCond: &tokenLengthCond,
           tokens: tokensTensors, positions: positionTensors, mask: embedMask,
@@ -4694,7 +4711,7 @@ extension LocalImageGenerator {
           lengthsOfUncond: lengthsOfUncond, lengthsOfCond: lengthsOfCond,
           injectedTextEmbeddings: injectedTextEmbeddings, modifier: modifier,
           textModels: modelPreloader.retrieveTextModels(textEncoder: textEncoder)),
-        textEncoder: textEncoder)
+        textEncoder: textEncoder), version: modelVersion, graph: graph)
       var c: [DynamicGraph.Tensor<FloatType>]
       var extraProjection: DynamicGraph.Tensor<FloatType>?
       DynamicGraph.setSeed(configuration.seed)
@@ -4980,6 +4997,8 @@ extension LocalImageGenerator {
       if DeviceCapability.isLowPerformance {
         graph.garbageCollect()
         DynamicGraph.vacuum()
+      } else if optimizeH3Memory && modelVersion == .minimaxH3 {
+        graph.garbageCollect()
       }
       if modelVersion == .v2 || modelVersion == .sdxlBase || modelVersion == .sdxlRefiner
         || modelVersion == .ssd1b || modelVersion == .wurstchenStageC
@@ -6026,7 +6045,7 @@ extension LocalImageGenerator {
       } else {
         textImages = [image]
       }
-      let textEncodings = modelPreloader.consumeTextModels(
+      let textEncodings = encodePrompt(modelPreloader.consumeTextModels(
         textEncoder.encode(
           tokenLengthUncond: &tokenLengthUncond, tokenLengthCond: &tokenLengthCond,
           tokens: tokensTensors, positions: positionTensors, mask: embedMask,
@@ -6035,7 +6054,7 @@ extension LocalImageGenerator {
           lengthsOfCond: lengthsOfCond, injectedTextEmbeddings: injectedTextEmbeddings,
           modifier: modifier,
           textModels: modelPreloader.retrieveTextModels(textEncoder: textEncoder)),
-        textEncoder: textEncoder)
+        textEncoder: textEncoder), version: modelVersion, graph: graph)
       var c: [DynamicGraph.Tensor<FloatType>]
       var extraProjection: DynamicGraph.Tensor<FloatType>?
       DynamicGraph.setSeed(configuration.seed)
@@ -6445,6 +6464,8 @@ extension LocalImageGenerator {
       if DeviceCapability.isLowPerformance {
         graph.garbageCollect()
         DynamicGraph.vacuum()
+      } else if optimizeH3Memory && modelVersion == .minimaxH3 {
+        graph.garbageCollect()
       }
       if modelVersion == .v2 || modelVersion == .sdxlBase || modelVersion == .sdxlRefiner
         || modelVersion == .ssd1b
@@ -7526,7 +7547,7 @@ extension LocalImageGenerator {
       } else {
         textImages = [image]
       }
-      let textEncodings = modelPreloader.consumeTextModels(
+      let textEncodings = encodePrompt(modelPreloader.consumeTextModels(
         textEncoder.encode(
           tokenLengthUncond: &tokenLengthUncond, tokenLengthCond: &tokenLengthCond,
           tokens: tokensTensors, positions: positionTensors, mask: embedMask,
@@ -7535,7 +7556,7 @@ extension LocalImageGenerator {
           lengthsOfCond: lengthsOfCond, injectedTextEmbeddings: injectedTextEmbeddings,
           modifier: modifier,
           textModels: modelPreloader.retrieveTextModels(textEncoder: textEncoder)),
-        textEncoder: textEncoder)
+        textEncoder: textEncoder), version: modelVersion, graph: graph)
       var c: [DynamicGraph.Tensor<FloatType>]
       var extraProjection: DynamicGraph.Tensor<FloatType>?
       DynamicGraph.setSeed(configuration.seed)
@@ -7939,6 +7960,8 @@ extension LocalImageGenerator {
       if DeviceCapability.isLowPerformance {
         graph.garbageCollect()
         DynamicGraph.vacuum()
+      } else if optimizeH3Memory && modelVersion == .minimaxH3 {
+        graph.garbageCollect()
       }
       if modelVersion == .v2 || modelVersion == .sdxlBase || modelVersion == .sdxlRefiner
         || modelVersion == .ssd1b
@@ -8492,7 +8515,7 @@ extension LocalImageGenerator {
       } else {
         textImages = [image]
       }
-      let textEncodings = modelPreloader.consumeTextModels(
+      let textEncodings = encodePrompt(modelPreloader.consumeTextModels(
         textEncoder.encode(
           tokenLengthUncond: &tokenLengthUncond, tokenLengthCond: &tokenLengthCond,
           tokens: tokensTensors, positions: positionTensors, mask: embedMask,
@@ -8501,7 +8524,7 @@ extension LocalImageGenerator {
           lengthsOfCond: lengthsOfCond, injectedTextEmbeddings: injectedTextEmbeddings,
           modifier: modifier,
           textModels: modelPreloader.retrieveTextModels(textEncoder: textEncoder)),
-        textEncoder: textEncoder)
+        textEncoder: textEncoder), version: modelVersion, graph: graph)
       var c: [DynamicGraph.Tensor<FloatType>]
       var extraProjection: DynamicGraph.Tensor<FloatType>?
       DynamicGraph.setSeed(configuration.seed)
@@ -9102,6 +9125,8 @@ extension LocalImageGenerator {
       if DeviceCapability.isLowPerformance {
         graph.garbageCollect()
         DynamicGraph.vacuum()
+      } else if optimizeH3Memory && modelVersion == .minimaxH3 {
+        graph.garbageCollect()
       }
       if modelVersion == .v2 || modelVersion == .sdxlBase || modelVersion == .sdxlRefiner
         || modelVersion == .ssd1b

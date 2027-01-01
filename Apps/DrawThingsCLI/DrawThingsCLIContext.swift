@@ -51,6 +51,7 @@ public final class DrawThingsCLIContext {
   let colorPalette:Data?
   let motionStart: Double
   let audioStart: Double
+  let optimizeH3Memory: Bool
   let workspaceControls: Bool
   let controlImage: URL?
   let depthImage: URL?
@@ -67,6 +68,7 @@ public final class DrawThingsCLIContext {
     poseRGBA:Data? = nil,
     colorPalette:Data? = nil,
     motionStart: Double = 0, audioStart: Double = 0,
+    optimizeH3Memory: Bool = false,
     workspaceControls: Bool = false, controlImage: URL? = nil, depthImage: URL? = nil,
     workspaceMoodboard: [(URL,Float)] = [],
     cancellationRequested: @escaping () -> Bool = { false },
@@ -82,6 +84,7 @@ public final class DrawThingsCLIContext {
     self.colorPalette = colorPalette
     self.motionStart = motionStart
     self.audioStart = audioStart
+    self.optimizeH3Memory = optimizeH3Memory
     self.workspaceControls = workspaceControls
     self.controlImage = controlImage
     self.depthImage = depthImage

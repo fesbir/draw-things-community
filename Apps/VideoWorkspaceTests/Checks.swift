@@ -639,7 +639,8 @@ import Metal
     for mode in flow.checkpoint.modes {
       flow.mode = mode
       let args = try flow.arguments(output: output)
-      precondition(args.contains("--image") && args.contains("--offline") && args.contains("--local"))
+      precondition(args.contains("--image") == (mode != .textVideo))
+      precondition(args.contains("--offline") && args.contains("--local"))
       precondition(args.contains("--video") == (mode == .motion || mode == .joint))
       precondition(args.contains("--audio") == (mode == .voice || mode == .joint))
       precondition(args.contains("--experimental-joint-references") == (mode == .joint))
@@ -647,6 +648,26 @@ import Metal
       let restored = try JSONDecoder().decode(Workflow.self, from: JSONEncoder().encode(flow))
       precondition(restored.mode == mode && restored.image == flow.image)
       print(mode.rawValue, "OK")
+    }
+    do {
+      var cine = flow
+      cine.mode = .textVideo
+      cine.image = nil
+      cine.audio = nil
+      cine.video = nil
+      cine.frames = 243
+      cine.imageSize = ImageSize(1344,768)
+      precondition(cine.h3MemoryEnabled && cine.ready)
+      let optimized = try cine.arguments(output:output)
+      precondition(!optimized.contains("--image") && !optimized.contains("--audio") && !optimized.contains("--video"))
+      cine.optimizeH3Memory = false
+      let restored = try JSONDecoder().decode(Workflow.self,from:JSONEncoder().encode(cine))
+      let baseline = try restored.arguments(output:output)
+      precondition(!restored.h3MemoryEnabled && baseline == optimized)
+      cine.optimizeH3Memory = true
+      cine.select(Checkpoint(file:"other.ckpt",name:"Other",kind:"image"))
+      precondition(!cine.h3MemoryEnabled)
+      print("H3 memory policy, persistence and identical inference arguments OK")
     }
     flow.mode = .joint
     precondition(flow.frameChoices.prefix(3).elementsEqual([22,39,56]) && flow.frameChoices.last == 362)

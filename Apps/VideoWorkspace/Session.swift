@@ -710,6 +710,7 @@ private func replaceSound(_ clip: URL, with sound: URL, start: Double, in folder
         colorPalette:request.hasPalette && usesGuide("color",request:request)
           ? request.palette?.resized(to:request.imageSize).rgb : nil,
         motionStart: request.motionStart ?? 0, audioStart: request.audioStart ?? 0,
+        optimizeH3Memory: request.h3MemoryEnabled,
         workspaceControls: request.hasActiveControls,
         controlImage: request.hasActiveControls ? request.activeControlImage : nil,
         depthImage: request.hasActiveControls ? request.activeDepth : nil,

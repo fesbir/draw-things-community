@@ -37,6 +37,18 @@ struct PerformancePanel: View {
           }
         }.chartYScale(domain:0...100).chartXAxis(.hidden).frame(height:78).padding(.horizontal,6)
       }
+      if session.flow.checkpoint.kind == "ref2va" || session.flow.checkpoint.miniMaxVideo == true {
+        Card("MiniMax H3","Libera buffers de Metal entre etapas y evita guardar pesos para otra toma. Conserva la precisión y los pasos. Se aplica al motor local.",symbol:"memorychip") {
+          Toggle("Liberar entre etapas",isOn:Binding(
+            get:{ session.flow.h3MemoryEnabled },
+            set:{ session.flow.optimizeH3Memory = $0 }
+          )).toggleStyle(InspectorSwitch()).disabled(session.running || session.service != nil).well()
+          if let device {
+            LabeledContent("Metal recomendado",value:number(Double(device.recommendedMaxWorkingSetSize)/1e9))
+              .font(.caption).padding(.horizontal,8).help("Tamaño de trabajo recomendado por Metal para la aplicación. No es un límite estricto.")
+          }
+        }
+      }
       Card("Memoria unificada","La memoria no libre incluye cachés. Las cifras del proceso y Metal se solapan. No deben sumarse.",symbol:"memorychip") {
         VStack(spacing:8) {
           LabeledContent("No libre",value:number(s?.nonfree))

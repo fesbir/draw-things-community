@@ -281,3 +281,9 @@ Las pruebas de historial también comprueban la posición y escala de dos planos
 ### Referencias audiovisuales
 
 Para incluir videos existentes en las comprobaciones de lectura, define la variable de entorno `REFERENCE_TEST_FOLDER` al ejecutar VideoWorkspaceChecks. El directorio debe contener al menos un MP4 válido. Se lee el primer cuadro de cada MP4 junto con un WAV de prueba, sin iniciar inferencia ni escribir en el directorio de entrada.
+
+## MiniMax H3 local
+
+Ref2VA permite seleccionar vídeo desde texto sin referencias. En Rendimiento → En vivo → MiniMax H3, «Liberar entre etapas» viene activado y se guarda con el flujo. Desactívalo para recuperar la gestión anterior. El cambio se aplica a la siguiente toma local y queda registrado en la consola como `H3 phase memory: on` u `off`. Metal recomendado indica el tamaño de trabajo que sugiere el dispositivo.
+
+Para una comparación controlada, mantén el mismo modelo, LoRA, referencias, texto, semilla, dimensiones, cuadros, pasos, guidance y muestreador. Separa preparación y decodificación del tiempo por paso. Registra también Metal, presión y variación del swap. Las pruebas de Checks.swift comparan los argumentos de ambos modos sin iniciar inferencia.

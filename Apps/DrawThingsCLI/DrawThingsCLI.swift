@@ -1956,7 +1956,7 @@ private func localCLIPTokenizers(for version: ModelVersion?) -> (
   return (tokenizerV1, tokenizerV2)
 }
 
-private func createLocalImageGenerator(queue: DispatchQueue, version: ModelVersion?) throws -> (String, LocalImageGenerator)
+private func createLocalImageGenerator(queue: DispatchQueue, version: ModelVersion?, optimizeH3: Bool) throws -> (String, LocalImageGenerator)
 {
   let tempDir = try createTemporaryDirectory()
   let workspace = SQLiteWorkspace(
@@ -1964,31 +1964,36 @@ private func createLocalImageGenerator(queue: DispatchQueue, version: ModelVersi
   let configurations = workspace.fetch(for: GenerationConfiguration.self).where(
     GenerationConfiguration.id == 0, limit: .limit(0))
 
-  let (tokenizerV1, tokenizerV2) = localCLIPTokenizers(for: version)
-  let tokenizerKandinsky = SentencePieceTokenizer(
+  // This SQLite workspace belongs to one runner. Never alter the host app's cache.
+  if optimizeH3 {
+    workspace.dictionary["total_weights_cache", Int.self] = 0
+  }
+  // LocalImageGenerator takes escaping autoclosures, accessed on the serial generator queue.
+  // Avoid parsing every vocabulary before the first prompt.
+  lazy var clip = localCLIPTokenizers(for: version)
+  lazy var tokenizerKandinsky = SentencePieceTokenizer(
     data: BinaryResources.xlmroberta_bpe_model, startToken: 0,
     endToken: 2, tokenShift: 1)
-  let tokenizerXL = tokenizerV2
-  let tokenizerT5 = SentencePieceTokenizer(
+  lazy var tokenizerT5 = SentencePieceTokenizer(
     data: BinaryResources.t5_spiece_model, startToken: nil,
     endToken: 1, tokenShift: 0)
-  let tokenizerPileT5 = SentencePieceTokenizer(
+  lazy var tokenizerPileT5 = SentencePieceTokenizer(
     data: BinaryResources.pile_t5_spiece_model, startToken: nil,
     endToken: 2, tokenShift: 0)
-  let tokenizerChatGLM3 = SentencePieceTokenizer(
+  lazy var tokenizerChatGLM3 = SentencePieceTokenizer(
     data: BinaryResources.chatglm3_spiece_model, startToken: nil,
     endToken: nil, tokenShift: 0)
-  let tokenizerLlama3 = TiktokenTokenizer(
+  lazy var tokenizerLlama3 = TiktokenTokenizer(
     vocabulary: BinaryResources.vocab_llama3_json, merges: BinaryResources.merges_llama3_txt,
     specialTokens: [
       "<|start_header_id|>": 128006, "<|end_header_id|>": 128007, "<|eot_id|>": 128009,
       "<|begin_of_text|>": 128000, "<|end_of_text|>": 128001,
     ], unknownToken: "<|end_of_text|>", startToken: "<|begin_of_text|>",
     endToken: "<|end_of_text|>")
-  let tokenizerUMT5 = SentencePieceTokenizer(
+  lazy var tokenizerUMT5 = SentencePieceTokenizer(
     data: BinaryResources.umt5_spiece_model, startToken: nil,
     endToken: 1, tokenShift: 0)
-  let tokenizerQwen25 = TiktokenTokenizer(
+  lazy var tokenizerQwen25 = TiktokenTokenizer(
     vocabulary: BinaryResources.vocab_qwen2_5_json, merges: BinaryResources.merges_qwen2_5_txt,
     specialTokens: [
       "</tool_call>": 151658, "<tool_call>": 151657, "<|box_end|>": 151649, "<|box_start|>": 151648,
@@ -1999,7 +2004,7 @@ private func createLocalImageGenerator(queue: DispatchQueue, version: ModelVersi
       "<|quad_start|>": 151650, "<|repo_name|>": 151663, "<|video_pad|>": 151656,
       "<|vision_end|>": 151653, "<|vision_pad|>": 151654, "<|vision_start|>": 151652,
     ], unknownToken: "<|endoftext|>", startToken: "<|endoftext|>", endToken: "<|endoftext|>")
-  let tokenizerQwen3 = TiktokenTokenizer(
+  lazy var tokenizerQwen3 = TiktokenTokenizer(
     vocabulary: BinaryResources.vocab_qwen3_json, merges: BinaryResources.merges_qwen3_txt,
     specialTokens: [
       "<|endoftext|>": 151643, "<|im_start|>": 151644, "<|im_end|>": 151645,
@@ -2014,7 +2019,7 @@ private func createLocalImageGenerator(queue: DispatchQueue, version: ModelVersi
       "<|bor_token|>": 151670, "<|eor_token|>": 151671, "<|bot_token|>": 151672,
       "<|tms_token|>": 151673,
     ], unknownToken: "<|endoftext|>", startToken: "<|endoftext|>", endToken: "<|endoftext|>")
-  let tokenizerQwen3MinimaxH3 = TiktokenTokenizer(
+  lazy var tokenizerQwen3MinimaxH3 = TiktokenTokenizer(
     vocabulary: BinaryResources.vocab_qwen3_json, merges: BinaryResources.merges_qwen3_txt,
     specialTokens: [
       "<|endoftext|>": 151643, "<|im_start|>": 151644, "<|im_end|>": 151645,
@@ -2030,8 +2035,8 @@ private func createLocalImageGenerator(queue: DispatchQueue, version: ModelVersi
       "<|lyrics_start|>": 151672, "<|lyrics_end|>": 151673,
       "<|caption_start|>": 151674, "<|caption_end|>": 151675,
     ], unknownToken: "<|endoftext|>", startToken: "<|endoftext|>", endToken: "<|endoftext|>")
-  let tokenizerQwen35 = makeQwen35Tokenizer()
-  let tokenizerMistral3 = TiktokenTokenizer(
+  lazy var tokenizerQwen35 = makeQwen35Tokenizer()
+  lazy var tokenizerMistral3 = TiktokenTokenizer(
     vocabulary: BinaryResources.vocab_mistral3_json, merges: BinaryResources.merges_mistral3_txt,
     specialTokens: [
       "<unk>": 0, "<s>": 1, "</s>": 2, "[INST]": 3, "[/INST]": 4, "[AVAILABLE_TOOLS]": 5,
@@ -2039,11 +2044,17 @@ private func createLocalImageGenerator(queue: DispatchQueue, version: ModelVersi
       "[IMG]": 10, "<pad>": 11, "[IMG_BREAK]": 12, "[IMG_END]": 13, "[PREFIX]": 14, "[MIDDLE]": 15,
       "[SUFFIX]": 16, "[SYSTEM_PROMPT]": 17, "[/SYSTEM_PROMPT]": 18, "[TOOL_CONTENT]": 19,
     ], unknownToken: "<unk>", startToken: "<s>", endToken: "</s>")
-  let tokenizerGemma3 = SentencePieceTokenizer(
+  lazy var tokenizerGemma3 = SentencePieceTokenizer(
     data: BinaryResources.gemma3_spiece_model, startToken: 2, endToken: nil, tokenShift: 0)
+  if !optimizeH3 {
+    // Preserve the standard runner's eager initialization and timing for comparison.
+    _ = (clip, tokenizerKandinsky, tokenizerT5, tokenizerPileT5, tokenizerChatGLM3,
+      tokenizerLlama3, tokenizerUMT5, tokenizerQwen25, tokenizerQwen3, tokenizerQwen3MinimaxH3,
+      tokenizerQwen35, tokenizerMistral3, tokenizerGemma3)
+  }
   let generator = LocalImageGenerator(
-    queue: queue, configurations: configurations, workspace: workspace, tokenizerV1: tokenizerV1,
-    tokenizerV2: tokenizerV2, tokenizerXL: tokenizerXL, tokenizerKandinsky: tokenizerKandinsky,
+    queue: queue, configurations: configurations, workspace: workspace, optimizeH3Memory: optimizeH3,
+    tokenizerV1: clip.0, tokenizerV2: clip.1, tokenizerXL: clip.1, tokenizerKandinsky: tokenizerKandinsky,
     tokenizerT5: tokenizerT5, tokenizerPileT5: tokenizerPileT5,
     tokenizerChatGLM3: tokenizerChatGLM3, tokenizerLlama3: tokenizerLlama3,
     tokenizerUMT5: tokenizerUMT5, tokenizerQwen25: tokenizerQwen25,
@@ -2210,7 +2221,12 @@ private final class LocalGenerationRunner {
   init(context: DrawThingsCLIContext, version: ModelVersion? = nil) throws {
     try context.prepareForLocalModelExecution()
     self.context = context
-    let (temporaryDirectory, imageGenerator) = try createLocalImageGenerator(queue: queue, version: version)
+    let optimizeH3 = context.optimizeH3Memory && version == .minimaxH3
+    let (temporaryDirectory, imageGenerator) = try createLocalImageGenerator(
+      queue: queue, version: version, optimizeH3: optimizeH3)
+    if version == .minimaxH3 {
+      context.print("H3 phase memory: " + (optimizeH3 ? "on" : "off"))
+    }
     self.temporaryDirectory = temporaryDirectory
     self.imageGenerator = imageGenerator
     DeviceCapability.cacheUri = URL(fileURLWithPath: temporaryDirectory)
