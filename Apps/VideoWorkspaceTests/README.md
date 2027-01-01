@@ -287,3 +287,7 @@ Para incluir videos existentes en las comprobaciones de lectura, define la varia
 Ref2VA permite seleccionar vídeo desde texto sin referencias. En Rendimiento → En vivo → MiniMax H3, «Liberar entre etapas» viene activado y se guarda con el flujo. Desactívalo para recuperar la gestión anterior. El cambio se aplica a la siguiente toma local y queda registrado en la consola como `H3 phase memory: on` u `off`. Metal recomendado indica el tamaño de trabajo que sugiere el dispositivo.
 
 Para una comparación controlada, mantén el mismo modelo, LoRA, referencias, texto, semilla, dimensiones, cuadros, pasos, guidance y muestreador. Separa preparación y decodificación del tiempo por paso. Registra también Metal, presión y variación del swap. Las pruebas de Checks.swift comparan los argumentos de ambos modos sin iniciar inferencia.
+
+## Voz local 0.79
+
+Ver [preparación del entorno MLX](../VoiceMLX/README.md). Verifica que el panel de Voz pueda abrir un WAV sin métricas y una toma con metrics.json. Con la transcripción o la frase vacía, la síntesis debe quedar deshabilitada. La generación de vídeo se controla por separado. Comprueba que un WAV inexistente produzca un error antes de cargar pesos.

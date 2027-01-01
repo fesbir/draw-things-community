@@ -8,6 +8,7 @@ import AVKit
 struct CanvasCommands:FocusedValueKey {
   typealias Value = CanvasCommands
   let navigate: ((WorkspaceDestination) -> Void)?
+  let voice: () -> Void
   let busy: Bool
   let scale:(Double)->Void
   let fit:(Int)->Void
@@ -26,6 +27,11 @@ extension FocusedValues {
 private struct CanvasMenu:Commands {
   @FocusedValue(\.canvasCommands) var canvas
   var body:some Commands {
+    CommandMenu("Voz") {
+      Button("Sintetizar con Qwen3-TTS…") { canvas?.voice() }
+        .keyboardShortcut("v",modifiers:[.command,.option,.shift])
+        .disabled(canvas?.busy != false)
+    }
     CommandMenu("Imagen") {
       Button("Generar") { canvas?.generate?() }.disabled(canvas?.generate == nil)
     }
@@ -74,6 +80,7 @@ struct VideoWorkspace: App {
 
 struct Workspace: View {
   @ObservedObject var session: Session
+  @ViewState var showingVoice = false
   @ViewState var savingAs = false
   @ViewState var renameItem: Workflow?
   @ViewState var pendingRemoval: Workflow?
@@ -331,6 +338,7 @@ struct Workspace: View {
         Button("Cancelar",role:.cancel) {}
         Button("Mover a la papelera",role:.destructive) { session.removeProject(item) }
       } message: { item in Text("Podrás restaurar «" + item.name + "» y sus versiones en Proyectos. Los medios originales se conservarán.") }
+      .sheet(isPresented:$showingVoice) { VoiceStudio(session:session) }
       .sheet(isPresented:$session.peftOpen,onDismiss:{
         if session.showModelsAfterTraining {
           session.showModelsAfterTraining = false

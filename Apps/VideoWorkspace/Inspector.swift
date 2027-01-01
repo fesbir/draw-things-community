@@ -134,6 +134,9 @@ extension Workspace {
           if session.flow.audio != $0 { session.flow.audioStart = nil }
           session.flow.audio = $0
         })).well()
+        Button { showingVoice = true } label: {
+          Label("Sintetizar voz con Qwen3-TTS…",systemImage:"waveform.badge.plus")
+        }.disabled(session.running).well()
         Toggle(isOn:$session.flow.soundtrack) {
           HStack { Text("Usar esta pista en el MP4"); Spacer() }
         }.toggleStyle(InspectorSwitch()).disabled(flow.audio == nil).well()

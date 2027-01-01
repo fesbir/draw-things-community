@@ -327,7 +327,7 @@ extension Workspace {
     }
     .focusedSceneValue(\.canvasCommands,CanvasCommands(
       navigate:session.transferring || session.browsing || session.peftOpen ? nil : { navigate($0) },
-      busy:session.running,
+      voice:{ showingVoice = true }, busy:session.running || session.transferring,
       scale:{ session.zoom = min(6,max(0.1,session.zoom*$0)) },
       fit:{ resetZoom($0) },copy:copyLocation,paste:pasteLocation,
       generate:session.canStart && !session.transferring && !session.browsing && !configurationOpen
