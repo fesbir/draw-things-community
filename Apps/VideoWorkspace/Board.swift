@@ -2,6 +2,30 @@ import SwiftUI
 import AVKit
 import UniformTypeIdentifiers
 
+// Keep playback in a concrete AppKit view when the first movie replaces the canvas.
+private struct CanvasMovie: NSViewRepresentable {
+  let player: AVPlayer
+
+  func makeNSView(context: Context) -> AVPlayerView {
+    let view = AVPlayerView()
+    view.controlsStyle = .floating
+    view.videoGravity = .resizeAspect
+    view.player = player
+    return view
+  }
+
+  func updateNSView(_ view: AVPlayerView, context: Context) {
+    guard view.player !== player else { return }
+    view.player?.pause()
+    view.player = player
+  }
+
+  static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
+    view.player?.pause()
+    view.player = nil
+  }
+}
+
 struct GenerationBounds:PreferenceKey {
   static var defaultValue:Anchor<CGRect>? { nil }
   static func reduce(value:inout Anchor<CGRect>?,nextValue:()->Anchor<CGRect>?) {
@@ -159,7 +183,7 @@ extension Workspace {
       if session.showingResult, let still = session.resultImage {
         Image(nsImage: still).resizable().scaledToFit()
       } else if session.showingResult, let player = session.player {
-        VideoPlayer(player:player)
+        CanvasMovie(player:player)
       } else if flow.hasReference {
         if flow.hasBase, let image = session.image { Image(nsImage:image).resizable().scaledToFit().opacity(flow[.base].opacity) }
         else if flow.hasBase { Button("Volver a localizar imagen") { if let url = flow.image { relink(url) } }.disabled(session.running) }
